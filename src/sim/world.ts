@@ -1,5 +1,6 @@
 import { updateBasicAttack } from './combat';
 import { ARENA_RADIUS, HERO, MATCH_DURATION } from './data';
+import { updateDrops } from './drops';
 import { updateEnemies } from './enemies';
 import { createRng } from './rng';
 import { updateSkills } from './skills';
@@ -68,6 +69,7 @@ export function step(w: World, intent: Intent, dt: number): void {
   } else {
     updateBasicAttack(w, dt);
     updateSkills(w, intent, dt);
+    updateDrops(w, dt);
     if (w.time >= MATCH_DURATION) w.status = 'won';
   }
   w.enemies = w.enemies.filter((e) => e.hp > 0);

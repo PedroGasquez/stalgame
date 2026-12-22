@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { dropItem } from '../src/sim/drops';
 import { spawnEnemy } from '../src/sim/enemies';
 import { choose } from '../src/sim/progression';
 import { densestTarget, updateSkills, vagalumePositions } from '../src/sim/skills';
@@ -282,12 +283,13 @@ describe('skills na partida', () => {
     expect(w.stats.maxHit).toBeGreaterThan(100);
   });
 
-  it('subir de nível no meio do golpe pausa recargas e zonas, sem perder nada', () => {
+  it('subir de nível no meio do passo pausa recargas e zonas, sem perder nada', () => {
     const w = world({ chuvaDeBrasas: 1 });
     w.player.attackTimer = Infinity;
     w.player.baseXp = 19;
     spawnEnemy(w, 'novelo', { x: 8, z: 0 }).hp = 1;
     sturdy(w, 8.5);
+    dropItem(w, 'xp', 3, { x: 0, z: 0 }); // the level comes from this pickup, after the skills
     step(w, pressQ, DT);
     expect(w.status).toBe('choosing');
     expect(w.stats.kills).toBe(1);

@@ -62,7 +62,15 @@ export type Enemy = {
   contactTimer: number;
 };
 
-export type Drop = { id: number; kind: 'xp' | 'sucata' | 'pocao'; pos: Vec; value: number };
+export type Drop = {
+  id: number;
+  kind: 'xp' | 'sucata' | 'pocao';
+  pos: Vec;
+  /** XP, sucata, or the fraction of maximum HP a potion heals. */
+  value: number;
+  /** Caught by the magnet: it flies to the hero until collected. */
+  pulled: boolean;
+};
 
 export type GameEvent =
   | { type: 'damage'; enemyId: number; pos: Vec; amount: number; crit: boolean; total?: number }

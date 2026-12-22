@@ -1,5 +1,5 @@
-import { BASIC_ATTACK, DAMAGE, ENEMIES } from './data';
-import { gainXp } from './progression';
+import { BASIC_ATTACK, DAMAGE } from './data';
+import { spawnDrops } from './drops';
 import type { Enemy, Stat, Vec, World } from './types';
 
 export function damageRoll(w: World, mult: number, stat: Stat): { amount: number; crit: boolean } {
@@ -35,7 +35,7 @@ export function hitEnemy(w: World, e: Enemy, mult: number, stat: Stat, total?: n
   if (e.hp <= 0) {
     w.stats.kills++;
     w.events.push({ type: 'kill', kind: e.kind, pos: { ...e.pos } });
-    gainXp(w, ENEMIES[e.kind].xp);
+    spawnDrops(w, e);
   }
   return amount;
 }

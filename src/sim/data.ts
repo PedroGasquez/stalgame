@@ -126,5 +126,23 @@ export const SKILLS = {
   },
 };
 
+export const DROPS = {
+  sucataChance: 0.15,
+  /** Sucata is worth a whole number between these, all equally likely. */
+  sucataMin: 1,
+  sucataMax: 3,
+  pocaoChance: 0.015,
+  /** Fraction of maximum HP a potion heals. */
+  pocaoHeal: 0.25,
+  /** Distance from a creature to each of the items it drops. */
+  scatter: 0.4,
+  /** An item this close to the hero is caught and flies to them at magnetSpeed. */
+  magnetRadius: 2.5,
+  magnetSpeed: 12,
+  pickupRadius: 0.6,
+  /** Beyond this, the oldest item on the ground is collected at once. */
+  maxOnGround: 250,
+};
+
 /** Radius that counts a creature's neighbours when aiming at a group. */
 export const DENSITY_RADIUS = 3;

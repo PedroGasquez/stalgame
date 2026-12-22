@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hitEnemy } from '../src/sim/combat';
 import { spawnEnemy } from '../src/sim/enemies';
+import { dropItem, updateDrops } from '../src/sim/drops';
 import { baseXpToNext, choose, classXpToNext, gainXp } from '../src/sim/progression';
 import type { SkillId, World } from '../src/sim/types';
 import { createWorld, step } from '../src/sim/world';
@@ -222,9 +223,10 @@ describe('classe', () => {
 });
 
 describe('XP na partida', () => {
-  it('matar dá o XP da criatura', () => {
+  it('matar solta o XP da criatura, que conta ao ser coletado', () => {
     const w = createWorld(1);
-    hitEnemy(w, spawnEnemy(w, 'relojim', { x: 3, z: 0 }), 100, 'forca');
+    hitEnemy(w, spawnEnemy(w, 'relojim', { x: 1.5, z: 0 }), 100, 'forca');
+    for (let i = 0; i < 60; i++) updateDrops(w, 1 / 60);
     expect(w.player).toMatchObject({ baseXp: 8, classXp: 8 });
   });
 
@@ -246,11 +248,11 @@ describe('XP na partida', () => {
     expect(w.player.stats.forca).toBe(1);
   });
 
-  it('golpe que sobe de nível no último passo não impede a vitória', () => {
+  it('subir de nível no último passo não impede a vitória', () => {
     const w = createWorld(1);
     w.time = 599.999;
     w.player.baseXp = 19;
-    spawnEnemy(w, 'novelo', { x: 3, z: 0 }).hp = 1;
+    dropItem(w, 'xp', 3, { x: 0, z: 0 });
     step(w, { move: { x: 0, z: 0 }, cast: [false, false] }, 1 / 60);
     expect(w.player.baseLevel).toBe(2);
     expect(w.status).toBe('won');
