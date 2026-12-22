@@ -157,6 +157,7 @@ describe('criaturas', () => {
   it('Novelo não aparece antes de 60 s', () => {
     const w = createWorld(1);
     w.player.hp = Infinity;
+    w.player.attackTimer = Infinity; // no kills, so no level-up pauses the match
     const kinds = new Set<EnemyKind>();
     const collect = () => w.enemies.forEach((e) => kinds.add(e.kind));
     run(w, 59.9, collect);

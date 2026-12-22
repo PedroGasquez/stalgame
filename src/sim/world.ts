@@ -33,6 +33,7 @@ export function createWorld(seed: number): World {
     enemies: [],
     drops: [],
     pending: [],
+    pendingKinds: [],
     events: [],
     nextId: 1,
     spawnBudget: 0,

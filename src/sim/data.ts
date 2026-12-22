@@ -59,3 +59,20 @@ export const BASIC_ATTACK = {
   mult: 1,
   stat: { aprendiz: 'forca', acendedora: 'mente' },
 } as const;
+
+export const LEVELING = {
+  /** XP to leave level 1, and how much the requirement grows per level. */
+  baseXp: 20,
+  baseGrowth: 1.35,
+  classXp: 15,
+  classGrowth: 1.3,
+  /** Fraction of maximum HP healed by each base level. */
+  baseHeal: 0.2,
+  /** Base level that offers the class change. */
+  classAtBaseLevel: 5,
+  /** Class level that grants Círculo de Velas. */
+  circleAtClassLevel: 10,
+  /** Options offered by a class level. */
+  classChoices: 3,
+  maxSkillLevel: 5,
+};

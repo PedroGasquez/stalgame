@@ -60,6 +60,8 @@ export type World = {
   enemies: Enemy[];
   drops: Drop[];
   pending: Choice[][];
+  /** What each entry of pending came from, in the same order. */
+  pendingKinds: ('attribute' | 'class' | 'classLevel')[];
   events: GameEvent[];
   nextId: number;
   /** Fraction of a creature still owed by the spawn rate. */
