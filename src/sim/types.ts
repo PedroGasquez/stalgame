@@ -33,7 +33,10 @@ export type Enemy = {
   pos: Vec;
   hp: number;
   maxHp: number;
+  /** Seconds lived, drives the rest/dash cycle. */
   timer: number;
+  /** Seconds until this creature can hurt the hero again. */
+  contactTimer: number;
 };
 
 export type Drop = { id: number; kind: 'xp' | 'sucata' | 'pocao'; pos: Vec; value: number };
@@ -59,4 +62,7 @@ export type World = {
   pending: Choice[][];
   events: GameEvent[];
   nextId: number;
+  /** Fraction of a creature still owed by the spawn rate. */
+  spawnBudget: number;
+  stats: { kills: number; maxHit: number };
 };

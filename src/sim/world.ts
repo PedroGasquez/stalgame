@@ -1,4 +1,6 @@
-import { ARENA_RADIUS, HERO } from './data';
+import { updateBasicAttack } from './combat';
+import { ARENA_RADIUS, HERO, MATCH_DURATION } from './data';
+import { updateEnemies } from './enemies';
 import { createRng } from './rng';
 import type { Intent, Player, World } from './types';
 
@@ -33,6 +35,8 @@ export function createWorld(seed: number): World {
     pending: [],
     events: [],
     nextId: 1,
+    spawnBudget: 0,
+    stats: { kills: 0, maxHit: 0 },
   };
 }
 
@@ -53,4 +57,12 @@ export function step(w: World, intent: Intent, dt: number): void {
   if (w.status !== 'playing') return;
   w.time += dt;
   movePlayer(w.player, intent, dt);
+  updateEnemies(w, dt);
+  if (w.player.hp <= 0) {
+    w.status = 'lost';
+  } else {
+    updateBasicAttack(w, dt);
+    if (w.time >= MATCH_DURATION) w.status = 'won';
+  }
+  w.enemies = w.enemies.filter((e) => e.hp > 0);
 }

@@ -14,17 +14,21 @@ describe('world', () => {
 
   it('não sai da arena', () => {
     const w = createWorld(1);
-    for (let i = 0; i < 30; i++) step(w, { ...still, move: { x: 1, z: 0 } }, 1);
-    expect(w.player.pos.x).toBeLessThanOrEqual(60);
+    for (let i = 0; i < 30; i++) step(w, { ...still, move: { x: 1, z: 1 } }, 1);
+    expect(Math.hypot(w.player.pos.x, w.player.pos.z)).toBeCloseTo(60, 5);
   });
 
   it('mesma semente, mesma partida', () => {
-    const run = () => {
-      const w = createWorld(7);
-      for (let i = 0; i < 600; i++) step(w, still, 1 / 60);
+    const run = (seed: number) => {
+      const w = createWorld(seed);
+      for (let i = 0; i < 600; i++) {
+        const angle = i / 90;
+        step(w, { ...still, move: { x: Math.cos(angle), z: Math.sin(angle) } }, 1 / 60);
+      }
       return JSON.stringify(w);
     };
-    expect(run()).toBe(run());
+    expect(run(7)).toBe(run(7));
+    expect(run(8)).not.toBe(run(7));
   });
 
   it('fora de "playing" nada avança', () => {

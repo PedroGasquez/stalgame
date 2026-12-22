@@ -13,3 +13,49 @@ export const ARENA_RADIUS = 60;
 
 /** Seconds a match lasts. */
 export const MATCH_DURATION = 600;
+
+/** Body radius of the hero, used for contact with creatures. */
+export const HERO_RADIUS = 0.5;
+
+export const ENEMIES = {
+  // speed is the dash speed for creatures that rest; rest and dash are seconds.
+  bulim: { hp: 20, speed: 1.6, damage: 6, xp: 4, radius: 0.5, unlockAt: 0, rest: 0, dash: 0 },
+  novelo: { hp: 10, speed: 3.6, damage: 4, xp: 3, radius: 0.4, unlockAt: 60, rest: 0, dash: 0 },
+  relojim: { hp: 45, speed: 7, damage: 10, xp: 8, radius: 0.7, unlockAt: 180, rest: 1, dash: 0.6 },
+};
+
+/** Creature HP is multiplied by this every minute. */
+export const ENEMY_HP_GROWTH_PER_MINUTE = 1.35;
+
+export const SPAWN = {
+  /** Creatures per second at the start, and how much that grows every minute. */
+  baseRate: 1.5,
+  ratePerMinute: 1.5,
+  minDistance: 16,
+  maxDistance: 20,
+  maxAlive: 300,
+};
+
+/** Minimum seconds between two contact hits of the same creature. */
+export const CONTACT_COOLDOWN = 0.5;
+
+export const DAMAGE = {
+  base: 12,
+  perBaseLevel: 1.12,
+  perStat: 0.1,
+  /** The roll is uniform in [minSpread, minSpread + spread). */
+  minSpread: 0.9,
+  spread: 0.2,
+  critChance: 0.05,
+  critPerSorte: 0.01,
+  critMultiplier: 2,
+};
+
+export const BASIC_ATTACK = {
+  interval: 0.8,
+  minInterval: 0.3,
+  reductionPerAgilidade: 0.02,
+  range: 7,
+  mult: 1,
+  stat: { aprendiz: 'forca', acendedora: 'mente' },
+} as const;
