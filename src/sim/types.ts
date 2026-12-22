@@ -1,0 +1,62 @@
+export type Vec = { x: number; z: number };
+
+export type Intent = { move: Vec; cast: [boolean, boolean] };
+
+export type Stat = 'forca' | 'agilidade' | 'vigor' | 'mente' | 'sorte';
+
+export type SkillId = 'fagulhas' | 'vagalumes' | 'chuvaDeBrasas' | 'circuloDeVelas';
+
+export type Choice = { id: string; kind: 'skill' | 'upgrade' | 'stat' | 'class'; label: string };
+
+export type Player = {
+  pos: Vec;
+  hp: number;
+  maxHp: number;
+  classId: 'aprendiz' | 'acendedora';
+  baseLevel: number;
+  baseXp: number;
+  classLevel: number;
+  classXp: number;
+  stats: Record<Stat, number>;
+  /** Skill level, 1 to 5. */
+  skills: Partial<Record<SkillId, number>>;
+  cooldowns: Partial<Record<SkillId, number>>;
+  attackTimer: number;
+  sucata: number;
+};
+
+export type EnemyKind = 'bulim' | 'novelo' | 'relojim';
+
+export type Enemy = {
+  id: number;
+  kind: EnemyKind;
+  pos: Vec;
+  hp: number;
+  maxHp: number;
+  timer: number;
+};
+
+export type Drop = { id: number; kind: 'xp' | 'sucata' | 'pocao'; pos: Vec; value: number };
+
+export type GameEvent =
+  | { type: 'damage'; enemyId: number; pos: Vec; amount: number; crit: boolean; total?: number }
+  | { type: 'kill'; kind: EnemyKind; pos: Vec }
+  | { type: 'levelUp'; track: 'base' | 'class' }
+  | { type: 'pickup'; kind: Drop['kind']; value: number }
+  | { type: 'playerHit'; amount: number }
+  | { type: 'cast'; skill: SkillId; pos: Vec };
+
+/** Seeded random source returning values in [0,1). */
+export type Rng = () => number;
+
+export type World = {
+  time: number;
+  status: 'playing' | 'choosing' | 'won' | 'lost';
+  rng: Rng;
+  player: Player;
+  enemies: Enemy[];
+  drops: Drop[];
+  pending: Choice[][];
+  events: GameEvent[];
+  nextId: number;
+};
