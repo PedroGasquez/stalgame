@@ -6,6 +6,29 @@ export type Stat = 'forca' | 'agilidade' | 'vigor' | 'mente' | 'sorte';
 
 export type SkillId = 'fagulhas' | 'vagalumes' | 'chuvaDeBrasas' | 'circuloDeVelas';
 
+/** Skills cast by button, which leave a zone on the ground. */
+export type ZoneSkillId = Extract<SkillId, 'chuvaDeBrasas' | 'circuloDeVelas'>;
+
+export type Zone = {
+  skill: ZoneSkillId;
+  pos: Vec;
+  radius: number;
+  /** Seconds until it disappears. */
+  left: number;
+  /** Seconds until it hurts again. */
+  tick: number;
+};
+
+/** A Fagulhas burst in progress. */
+export type Burst = {
+  targetId: number;
+  hitsLeft: number;
+  /** Seconds until the next hit. */
+  timer: number;
+  /** Damage dealt by the burst so far. */
+  total: number;
+};
+
 export type Choice = { id: string; kind: 'skill' | 'upgrade' | 'stat' | 'class'; label: string };
 
 export type Player = {
@@ -63,6 +86,10 @@ export type World = {
   /** What each entry of pending came from, in the same order. */
   pendingKinds: ('attribute' | 'class' | 'classLevel')[];
   events: GameEvent[];
+  zones: Zone[];
+  fagulhas: Burst | null;
+  /** Orbit angle, and seconds until each creature (by id) can be touched again. */
+  vagalumes: { angle: number; hitTimers: Record<number, number> };
   nextId: number;
   /** Fraction of a creature still owed by the spawn rate. */
   spawnBudget: number;

@@ -125,15 +125,16 @@ describe('criaturas', () => {
     for (const x of [0, 60]) {
       const w = createWorld(3);
       w.player.pos.x = x;
+      w.player.attackTimer = Infinity; // a level-up would pause the match and the checks
       let born = 0;
       let seen = w.nextId;
       run(w, 20, () => {
         for (const e of w.enemies.filter((e) => e.id >= seen)) {
           born++;
           const d = Math.hypot(e.pos.x - x, e.pos.z);
-          // It may already have walked one step when observed.
-          expect(d).toBeGreaterThanOrEqual(16 - 0.2);
-          expect(d).toBeLessThanOrEqual(20 + 0.2);
+          // It may already have walked and been pushed when observed.
+          expect(d).toBeGreaterThanOrEqual(16 - 1);
+          expect(d).toBeLessThanOrEqual(20 + 1);
           expect(Math.hypot(e.pos.x, e.pos.z)).toBeLessThanOrEqual(60 + 1e-9);
         }
         seen = w.nextId;

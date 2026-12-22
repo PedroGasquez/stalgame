@@ -76,3 +76,55 @@ export const LEVELING = {
   classChoices: 3,
   maxSkillLevel: 5,
 };
+
+/** Stat that scales the damage of every skill. */
+export const SKILL_STAT = 'mente';
+
+/** Cooldowns and intervals are in seconds, distances in units. */
+export const SKILLS = {
+  fagulhas: {
+    cooldown: 2.5,
+    range: BASIC_ATTACK.range,
+    hits: 3,
+    hitsPerLevel: 1,
+    /** Between the hits of one burst. */
+    interval: 0.1,
+    mult: 0.7,
+  },
+  vagalumes: {
+    count: 2,
+    countPerLevel: 1,
+    orbitRadius: 2.5,
+    /** Radians per second. */
+    turnSpeed: 3,
+    /** A firefly touches a creature this far beyond its body. */
+    contactRadius: 0.5,
+    interval: 0.5,
+    mult: 0.5,
+  },
+  chuvaDeBrasas: {
+    cooldown: 12,
+    /** How far from the hero it can aim. */
+    range: 12,
+    radius: 4,
+    duration: 3,
+    interval: 0.3,
+    mult: 1.2,
+    multPerLevel: 0.3,
+    push: 0,
+  },
+  circuloDeVelas: {
+    cooldown: 16,
+    /** It is only cast with a creature this close to the hero. */
+    range: 7,
+    radius: 3.5,
+    duration: 5,
+    interval: 0.5,
+    mult: 0.8,
+    multPerLevel: 0.2,
+    push: 1,
+  },
+};
+
+/** Radius that counts a creature's neighbours when aiming at a group. */
+export const DENSITY_RADIUS = 3;
