@@ -69,6 +69,13 @@ describe('teclado', () => {
     key('keydown', 'KeyS', { ctrlKey: true });
     expect(input.read().move).toEqual({ x: 0, z: 0 });
   });
+
+  it.each(['MetaLeft', 'MetaRight'])('soltar %s solta as teclas presas pelo macOS', (meta) => {
+    key('keydown', 'KeyW');
+    key('keydown', meta, { metaKey: true });
+    key('keyup', meta); // the keyup of W never comes
+    expect(input.read().move).toEqual({ x: 0, z: 0 });
+  });
 });
 
 describe('toque', () => {
@@ -113,5 +120,16 @@ describe('toque', () => {
     pointer('pointerdown', root.querySelector('[data-cast="0"]')!, 2);
     window.dispatchEvent(new Event('blur'));
     expect(input.read()).toEqual({ move: { x: 0, z: 0 }, cast: [false, false] });
+  });
+
+  it('releaseStick solta o polegar sem soltar as teclas', () => {
+    const canvas = root.querySelector('canvas')!;
+    key('keydown', 'KeyW');
+    pointer('pointerdown', canvas, 1, 100, 500);
+    pointer('pointermove', canvas, 1, 400, 500);
+    input.releaseStick();
+    expect(root.querySelector<HTMLElement>('.stick')!.hidden).toBe(true);
+    pointer('pointermove', canvas, 1, 420, 500);
+    expect(input.read().move).toEqual({ x: 0, z: -1 });
   });
 });

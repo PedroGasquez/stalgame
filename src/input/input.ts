@@ -25,7 +25,7 @@ const STICK_DEAD_ZONE = 0.12;
 export function createInput(
   target: Window,
   touchRoot: HTMLElement,
-): { read(): Intent; reset(): void } {
+): { read(): Intent; reset(): void; releaseStick(): void } {
   const held = new Set<string>();
   /** Pressed since the last read, so a tap shorter than a frame still counts. */
   const tapped: [boolean, boolean] = [false, false];
@@ -74,7 +74,11 @@ export function createInput(
     held.add(e.code);
     if (slot >= 0 && !e.repeat) tapped[slot] = true;
   });
-  target.addEventListener('keyup', (e) => held.delete(e.code));
+  target.addEventListener('keyup', (e) => {
+    // macOS sends no keyup for keys released while Cmd is down.
+    if (e.code === 'MetaLeft' || e.code === 'MetaRight') held.clear();
+    else held.delete(e.code);
+  });
   target.addEventListener('blur', reset);
 
   touchRoot.addEventListener('pointerdown', (e) => {
@@ -127,5 +131,5 @@ export function createInput(
     return intent;
   };
 
-  return { read, reset };
+  return { read, reset, releaseStick };
 }

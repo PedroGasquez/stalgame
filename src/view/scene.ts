@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { STEP } from '../clock';
 import { DROPS, ENEMIES, SKILLS, SPAWN } from '../sim/data';
 import { vagalumePositions } from '../sim/skills';
 import type { Drop, Enemy, EnemyKind, Vec, World } from '../sim/types';
-import { Batch, newBolt, newGhost, newParticle, newRing, Pool } from './batches';
+import { Batch, FlashBatch, flashMaterial, newBolt, newGhost, newParticle, newRing, Pool } from './batches';
 import { addScenery } from './ground';
 import { createNumberPainter, type NumberItem } from './numbers';
 import {
@@ -29,8 +30,6 @@ import {
   WHITE,
 } from './shapes';
 
-const STEP = 1 / 60;
-
 /** What the view remembers about a creature between frames. */
 type EnemyView = { x: number; z: number; hp: number; flash: number; age: number };
 
@@ -40,6 +39,8 @@ const GHOSTS = 32;
 const SPAWN_TIME = 0.35;
 const DROP_TIME = 0.35;
 const FLASH_TIME = 0.13;
+/** Strongest blend towards white with "Menos brilho" on. */
+const SOFT_FLASH = 0.4;
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const randomBetween = (a: number, b: number) => a + (b - a) * Math.random();
@@ -78,12 +79,13 @@ export function createScene(canvas: HTMLCanvasElement) {
   addScenery(scene, solid);
 
   const flat = (g: THREE.BufferGeometry) => g.rotateX(-Math.PI / 2);
+  const flashing = flashMaterial();
   const creatures = Object.fromEntries(
     KINDS.map((kind) => [
       kind,
-      new Batch(scene, mergeGeometries(CREATURE_SHAPES[kind]()), solid, SPAWN.maxAlive + GHOSTS),
+      new FlashBatch(scene, mergeGeometries(CREATURE_SHAPES[kind]()), flashing, SPAWN.maxAlive + GHOSTS),
     ]),
-  ) as Record<EnemyKind, Batch>;
+  ) as Record<EnemyKind, FlashBatch>;
   const drops = Object.fromEntries(
     (Object.keys(DROP_SHAPES) as Drop['kind'][]).map((kind) => [
       kind,
@@ -164,6 +166,7 @@ export function createScene(canvas: HTMLCanvasElement) {
   };
 
   const shine = () => (options.glow ? 1 : 0.4);
+  const flashLimit = () => (options.glow ? 1 : SOFT_FLASH);
 
   const viewOf = (e: Enemy): EnemyView => {
     let view = enemyViews.get(e);
@@ -327,9 +330,7 @@ export function createScene(canvas: HTMLCanvasElement) {
         y = Math.abs(Math.sin(t * 24)) * 0.1;
       }
     }
-    // Overbright white: every colour of the creature burns out at once.
-    const strength = 1 + f * (options.glow ? 9 : 2.5);
-    creatures[e.kind].add(pose(x, y, z, wide, tall, long, pitch, yaw, roll), WHITE, strength);
+    creatures[e.kind].addFlashing(pose(x, y, z, wide, tall, long, pitch, yaw, roll), f * flashLimit());
     shadows.add(pose(x, 0.05, z, radius * 1.15 * grow * (1 - y * 0.25)), WHITE);
   }
 
@@ -497,7 +498,7 @@ export function createScene(canvas: HTMLCanvasElement) {
       const t = g.age / g.life;
       const wide = 1 + 0.6 * t;
       const y = g.kind === 'novelo' ? ENEMIES.novelo.radius * (1 - t) : 0;
-      creatures[g.kind].add(pose(g.x, y, g.z, wide, 1 - 0.85 * t, wide, 0, g.yaw), WHITE, options.glow ? 9 : 3);
+      creatures[g.kind].addFlashing(pose(g.x, y, g.z, wide, 1 - 0.85 * t, wide, 0, g.yaw), flashLimit());
     });
   }
 

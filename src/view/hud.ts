@@ -1,4 +1,4 @@
-import { LEVELING, MATCH_DURATION, SKILLS } from '../sim/data';
+import { DAMAGE, HERO, LEVELING, MATCH_DURATION, SKILLS } from '../sim/data';
 import { baseXpToNext, classXpToNext } from '../sim/progression';
 import type { Choice, Stat, World, ZoneSkillId } from '../sim/types';
 import { formatNumber } from './numbers';
@@ -22,8 +22,11 @@ const STORAGE_KEY = 'stalgame.options';
 /** Seconds of the match during which the controls are explained. */
 const HINT_TIME = 7;
 
+/** The hit flash: milliseconds, weakest opacity and how much the share of life lost adds. */
+const HIT_FLASH = { time: 380, base: 0.1, perShare: 3 };
+
 const OPTION_LABELS: [keyof Options, string, string][] = [
-  ['fewerNumbers', 'Menos números', 'Soma os danos comuns do mesmo alvo mais cedo'],
+  ['fewerNumbers', 'Menos números', 'Mostra só os mais recentes e soma os do mesmo alvo'],
   ['noShake', 'Sem tremor', 'A câmera não treme'],
   ['lessGlow', 'Menos brilho', 'Clarões e luzes mais fracos'],
 ];
@@ -79,8 +82,14 @@ const MARKUP = `
     ).join('')}
   </div>
   <div class="overlay" role="dialog" aria-modal="true" aria-labelledby="panel-title" hidden>
-    <div class="panel"></div>
+    <div class="panel" tabindex="-1"></div>
   </div>`;
+
+const formatPercent = (share: number) =>
+  `${Number((share * 100).toFixed(2)).toLocaleString('pt-BR')}%`;
+
+/** "+1 golpe", "+2 golpes". */
+const plus = (count: number, noun: string) => `+${count} ${noun}${count === 1 ? '' : 's'}`;
 
 /** What each point does now, for the current class and level. */
 function describeStat(w: World, stat: Stat): string {
@@ -88,16 +97,16 @@ function describeStat(w: World, stat: Stat): string {
   const effect: Record<Stat, string> = {
     forca: mage ? 'Só melhora o golpe do Aprendiz' : 'Seu ataque básico bate mais forte',
     agilidade: 'Anda e ataca mais rápido',
-    vigor: '+10 de vida máxima',
+    vigor: `+${HERO.hpPerVigor} de vida máxima`,
     mente: mage ? 'Ataque e skills batem mais forte' : 'Skills da Acendedora batem mais forte',
-    sorte: '+1% de chance de crítico',
+    sorte: `+${formatPercent(DAMAGE.critPerSorte)} de chance de crítico`,
   };
   return `${effect[stat]}. Agora:\u00a0${w.player.stats[stat]}`;
 }
 
 const SKILL_TEXT: Record<string, [learn: string, upgrade: string]> = {
-  fagulhas: ['Rajada automática de golpes no alvo mais próximo', '+1 golpe por rajada'],
-  vagalumes: ['Luzes giram à sua volta e queimam quem encosta', '+1 vagalume'],
+  fagulhas: ['Rajada automática de golpes no alvo mais próximo', `${plus(SKILLS.fagulhas.hitsPerLevel, 'golpe')} por rajada`],
+  vagalumes: ['Luzes giram à sua volta e queimam quem encosta', plus(SKILLS.vagalumes.countPerLevel, 'vagalume')],
   chuvaDeBrasas: ['', 'Cada brasa bate mais forte'],
   circuloDeVelas: ['', 'As velas queimam mais forte'],
 };
@@ -200,6 +209,20 @@ export function createHud(
   /** Message waiting to be shown. */
   let news = '';
 
+  const flash = vignette.animate?.([{ opacity: 0 }, { opacity: 0 }], HIT_FLASH.time);
+  let flashStrength = 0;
+
+  /** Stronger the more life was lost. A weak hit never cuts a strong flash short. */
+  function flashHit(share: number): void {
+    if (!flash) return;
+    const past = Math.min(1, Number(flash.currentTime ?? HIT_FLASH.time) / HIT_FLASH.time);
+    const fading = flashStrength * (1 - past);
+    flashStrength = Math.max(fading, Math.min(1, HIT_FLASH.base + HIT_FLASH.perShare * share));
+    (flash.effect as KeyframeEffect).setKeyframes([{ opacity: flashStrength }, { opacity: 0 }]);
+    flash.currentTime = 0;
+    flash.play();
+  }
+
   const armed = () => performance.now() >= armedAt;
 
   const pickCard = (index: number) => {
@@ -301,7 +324,10 @@ export function createHud(
     void panel.offsetWidth;
     panel.classList.add('enter');
     panel.scrollTop = 0;
-    panel.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    // On touch a focused card would look already picked.
+    const touch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    const target = touch ? panel : panel.querySelector<HTMLElement>('button');
+    target?.focus({ preventScroll: true });
   }
 
   // -------------------------------------------------------------- status
@@ -346,7 +372,7 @@ export function createHud(
       news = '';
       toast.classList.remove('show');
     }
-    if (player.hp < lastHp) vignette.animate?.([{ opacity: 1 }, { opacity: 0 }], 380);
+    if (player.hp < lastHp) flashHit((lastHp - player.hp) / player.maxHp);
     if (player.sucata > lastSucata) {
       find('.nut').animate?.([{ transform: 'scale(1.6) rotate(60deg)' }, { transform: 'none' }], 260);
     }

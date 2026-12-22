@@ -1,3 +1,4 @@
+import { LoopClock, STEP } from './clock';
 import { createInput } from './input/input';
 import { choose } from './sim/progression';
 import type { World } from './sim/types';
@@ -6,10 +7,6 @@ import { createHud } from './view/hud';
 import { DamageNumbers } from './view/numbers';
 import { createScene } from './view/scene';
 
-/** Seconds of each simulation step. */
-const STEP = 1 / 60;
-/** A slower frame loses time instead of piling up steps. */
-const MAX_STEPS = 5;
 const MAX_NUMBERS = 80;
 const FEWER_NUMBERS = 24;
 
@@ -20,17 +17,15 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
   let world: World;
   let numberLimit = MAX_NUMBERS;
   let numbers = new DamageNumbers(numberLimit);
-  let paused = false;
-  let accumulator = 0;
-  let last = performance.now();
+  const clock = new LoopClock(performance.now());
 
   const isOver = () => world.status === 'won' || world.status === 'lost';
 
   function newMatch(): void {
     world = createWorld(Math.floor(Math.random() * 2 ** 32));
     numbers = new DamageNumbers(numberLimit);
-    paused = document.hidden;
-    accumulator = 0;
+    clock.paused = document.hidden;
+    clock.discard();
     scene.reset();
     input.reset();
   }
@@ -41,7 +36,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
     choose: (i) => choose(world, i),
     restart: newMatch,
     pause: () => {
-      if (!isOver()) paused = !paused;
+      if (!isOver()) clock.paused = !clock.paused;
     },
     options: ({ fewerNumbers, noShake, lessGlow }) => {
       scene.setOptions({ shake: !noShake, glow: !lessGlow });
@@ -54,37 +49,32 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;
     input.reset();
-    if (!isOver()) paused = true;
+    if (!isOver()) clock.paused = true;
   });
   window.addEventListener('resize', scene.resize);
 
-  /** Runs the steps that fit in the elapsed time. */
-  function advance(elapsed: number): void {
-    accumulator += elapsed;
-    if (accumulator < STEP) return; // keeps a quick tap for the next frame
+  function run(steps: number): void {
+    if (steps === 0) return; // keeps a quick tap for the next frame
     const intent = input.read();
-    while (accumulator >= STEP && world.status === 'playing') {
+    for (let i = 0; i < steps && world.status === 'playing'; i++) {
       scene.beforeStep(world);
       step(world, intent, STEP);
       // Every step clears the events of the previous one.
       for (const e of world.events) if (e.type === 'damage') numbers.push(e);
       scene.afterStep(world);
-      accumulator -= STEP;
     }
-    // Time left over when a choice opens is not owed to the player afterwards.
-    if (world.status !== 'playing') accumulator = 0;
+    if (world.status !== 'playing') clock.discard();
   }
 
   function frame(now: number): void {
     requestAnimationFrame(frame);
-    const elapsed = Math.max(0, Math.min((now - last) / 1000, MAX_STEPS * STEP));
-    last = now;
-    if (!paused && world.status === 'playing') advance(elapsed);
-    else input.read(); // a tap made on another screen is forgotten
-    const alpha = world.status === 'playing' ? accumulator / STEP : 1;
-    const effectsTime = paused ? 0 : elapsed;
-    scene.render(world, numbers.update(effectsTime), alpha, effectsTime);
-    hud.update(world, paused);
+    run(clock.tick(now, world.status === 'playing'));
+    if (clock.paused || world.status !== 'playing') {
+      input.read(); // a tap made on another screen is forgotten
+      input.releaseStick();
+    }
+    scene.render(world, numbers.update(clock.elapsed), clock.alpha, clock.elapsed);
+    hud.update(world, clock.paused);
   }
   requestAnimationFrame(frame);
 }

@@ -75,6 +75,24 @@ describe('cartões de escolha', () => {
   });
 });
 
+describe('toque nos cartões', () => {
+  const focusAfterLevelUp = (coarse: boolean) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: coarse }));
+    gainXp(w, 20);
+    hud.update(w, false);
+    vi.unstubAllGlobals();
+    return document.activeElement;
+  };
+
+  it('no toque o foco vai para o painel, sem cartão pré-selecionado', () => {
+    expect(focusAfterLevelUp(true)).toBe(root.querySelector('.panel'));
+  });
+
+  it('no teclado o foco vai para o primeiro cartão', () => {
+    expect(focusAfterLevelUp(false)).toBe(cards()[0]);
+  });
+});
+
 describe('skills e opções', () => {
   it('o botão mostra trancada, pronta e recarregando', () => {
     const button = root.querySelector('[data-cast="0"]')!;

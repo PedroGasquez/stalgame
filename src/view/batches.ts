@@ -3,14 +3,14 @@ import { KINDS, WHITE } from './shapes';
 
 /** A shape drawn many times. It is emptied and filled again on every frame. */
 export class Batch {
-  private readonly mesh: THREE.InstancedMesh;
-  private count = 0;
+  protected readonly mesh: THREE.InstancedMesh;
+  protected count = 0;
 
   constructor(
     scene: THREE.Scene,
     shape: THREE.BufferGeometry,
     material: THREE.Material,
-    private readonly max: number,
+    protected readonly max: number,
     order = 0,
   ) {
     this.mesh = new THREE.InstancedMesh(shape, material, max);
@@ -22,7 +22,7 @@ export class Batch {
     scene.add(this.mesh);
   }
 
-  /** strength multiplies the colour: above 1 it burns towards white, 0 is black. */
+  /** strength multiplies the colour: 0 is black, above 1 is brighter. */
   add(matrix: THREE.Matrix4, color: THREE.Color, strength = 1): void {
     if (this.count >= this.max) return;
     matrix.toArray(this.mesh.instanceMatrix.array, this.count * 16);
@@ -40,6 +40,48 @@ export class Batch {
     this.mesh.instanceColor!.needsUpdate = true;
     this.count = 0;
   }
+}
+
+/** A batch whose items can each be blended towards pure white, whatever their colours. */
+export class FlashBatch extends Batch {
+  private readonly flashes: THREE.InstancedBufferAttribute;
+
+  /** The material must come from flashMaterial. */
+  constructor(scene: THREE.Scene, shape: THREE.BufferGeometry, material: THREE.Material, max: number) {
+    super(scene, shape, material, max);
+    this.flashes = new THREE.InstancedBufferAttribute(new Float32Array(max), 1);
+    this.flashes.setUsage(THREE.DynamicDrawUsage);
+    shape.setAttribute('flash', this.flashes);
+  }
+
+  /** flash goes from 0 (its own colours) to 1 (white). */
+  addFlashing(matrix: THREE.Matrix4, flash: number): void {
+    if (this.count >= this.max) return;
+    this.flashes.array[this.count] = flash;
+    this.add(matrix, WHITE);
+  }
+
+  override flush(): void {
+    this.flashes.needsUpdate = true;
+    super.flush();
+  }
+}
+
+/** Lit like the rest of the world, but the flash is added after the light, so it is even. */
+export function flashMaterial(): THREE.Material {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float flash;\nvarying float vFlash;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlash = flash;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vFlash;')
+      .replace(
+        '#include <opaque_fragment>',
+        'outgoingLight = mix(outgoingLight, vec3(1.0), vFlash);\n#include <opaque_fragment>',
+      );
+  };
+  return material;
 }
 
 /** Fixed list of short-lived effects. The oldest is replaced when it is full. */
