@@ -22,7 +22,7 @@
   /** Everything the page can refuse is told in the answer, without a stack trace. */
   window.bake = (options) => bake(options).catch((error) => ({ error: error.message }));
 
-  async function bake({ clip: clipName, motion, from, to, yaw, height, frames, unitsPerFrame, petrol }) {
+  async function bake({ clip: clipName, motion, from, to, yaw, height, frames, unitsPerFrame, petrol, straighten, joint }) {
     const { scene: model, animations } = await new GLTFLoader()
       .setMeshoptDecoder(MeshoptDecoder)
       .loadAsync('./model.glb');
@@ -50,6 +50,7 @@
       const times = motion ? clipTimes(clip.duration, 1, from ?? 0) : clipTimes(clip.duration, frames, from, to);
       ({ seek, moments } = withoutTravel(model, clip, times, size));
     }
+    if (straighten) seek = straightened(seek, model, straighten, (yaw * Math.PI) / 180);
 
     // From the outside in: direction of the row, pose made in code, then the model with its
     // front to +z, at its final size and with the lowest point of the whole action on the ground.
@@ -78,6 +79,7 @@
 
     const placement = fit(measure(turn, meshes, frames, pose), unitsPerFrame);
     const pixels = photograph(turn, frames, pose, placement);
+    if (joint) notes.push(whereIs(joint, model, turn, frames, pose));
     return {
       sheet: { frame: FRAME, directions: DIRECTIONS, frames, ...placement },
       pixels: base64(pixels),
@@ -147,6 +149,45 @@
       return { time: moment.time, x: step.x, z: step.z };
     });
     return { seek, moments };
+  }
+
+  function find(model, name) {
+    const node = model.getObjectByName(name);
+    if (!node) throw new Error(`O modelo não tem a articulação "${name}".`);
+    return node;
+  }
+
+  /** The same poses, with everything above a joint leaning back, away from where the model faces. */
+  function straightened(seek, model, { joint, degrees }, yaw) {
+    const node = find(model, joint);
+    const axis = new THREE.Vector3(-Math.cos(yaw), 0, -Math.sin(yaw)); // facing x up
+    const lean = new THREE.Quaternion().setFromAxisAngle(axis, (degrees * Math.PI) / 180);
+    const own = node.quaternion.clone();
+    const above = new THREE.Quaternion();
+    const outside = new THREE.Quaternion();
+    return (moment) => {
+      // The mixer does not write a value that did not change since its last time.
+      node.quaternion.copy(own);
+      seek(moment);
+      own.copy(node.quaternion);
+      model.parent?.getWorldQuaternion(outside);
+      node.parent.getWorldQuaternion(above).premultiply(outside.invert());
+      outside.identity();
+      node.quaternion.premultiply(above).premultiply(lean).premultiply(above.invert());
+      model.updateMatrixWorld(true);
+    };
+  }
+
+  /** Places of a joint in each frame, in game units, for a model that faces +z. */
+  function whereIs(name, model, turn, frames, pose) {
+    const node = find(model, name);
+    turn.rotation.y = 0;
+    const places = Array.from({ length: frames }, (_, frame) => {
+      pose(frame);
+      turn.updateMatrixWorld(true);
+      return `[${node.getWorldPosition(new THREE.Vector3()).toArray().map((v) => v.toFixed(2)).join(', ')}]`;
+    });
+    return `${name}: ${places.join(', ')}`;
   }
 
   /** What the whole sheet covers on the plane of the camera, around the ground point. */

@@ -150,7 +150,7 @@ npm run sprites -- aprendiz-animado.glb heroi-parado --clip slash --from 0 --mot
 ```
 
 ```bash
-npm run sprites -- aprendiz-animado.glb heroi-correr --clip run --from 0 --to 0.528 --yaw -90 --height 1.9 --units-per-frame 2.11 --petrol
+npm run sprites -- aprendiz-animado.glb heroi-correr --clip run --from 0 --to 0.5806 --frames 12 --straighten Waist:25 --yaw -90 --height 1.9 --units-per-frame 2.11 --petrol
 ```
 
 ```bash
@@ -161,6 +161,6 @@ npm run sprites -- aprendiz-animado.glb heroi-atacar --clip slash --from 1.5 --t
 npm run sprites -- bulim-pintado.glb bulim --yaw -90 --height 1.3
 ```
 
-Se os quadros do herói mudarem, a posição da lanterna (`LANTERN_AT`, em `src/view/sprites.ts`) precisa ser refeita.
+Se os quadros do herói mudarem, a posição da lanterna (`LANTERN_AT`, em `src/view/sprites.ts`) precisa ser refeita com os números que `--joint R_Hand` mostra.
 
 As páginas do Tripo indicam que modelos do plano gratuito são públicos e não podem ter uso comercial. Antes de ganhar dinheiro com o jogo, refaça essa arte num plano pago ou confirme com o Tripo.

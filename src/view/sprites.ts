@@ -291,8 +291,11 @@ export type HeroSheet = 'parado' | 'correr' | 'atacar';
 
 /** The hero is drawn after everything else, so that a crowd never hides him. */
 export const HERO_ORDER = 10;
-/** Frames per second. The run is for the walking speed the hero starts with. */
-const HERO_FPS: Record<HeroSheet, number> = { parado: 4, correr: 9.5, atacar: 22 };
+/**
+ * Frames per second. The run is for the walking speed the hero starts with, and goes 1.5 times
+ * as fast as it was recorded: feet that kept up with the ground would need 1.8, which looks frantic.
+ */
+const HERO_FPS: Record<HeroSheet, number> = { parado: 4, correr: 28, atacar: 22 };
 const HERO_SHEETS: HeroSheet[] = ['parado', 'correr', 'atacar'];
 
 /** Average brightness of the cap and of the scarf in the sheets, which the new colours replace. */
@@ -307,18 +310,24 @@ const FALLEN_SHIFT = 0.55;
 
 /**
  * Middle of the lantern in each frame, for a hero that faces +z with his feet on 0. It hangs
- * from the right hand, whose joint (R_Hand) was measured in the model at the same moments the
- * sheets show. New sheets of the hero need new places.
+ * from the right hand: these are the places that npm run sprites prints with --joint R_Hand,
+ * moved by [-0.06, -0.28, 0.06]. New sheets of the hero need new places.
  */
 const LANTERN_AT: Record<HeroSheet, Triple[]> = {
   parado: [[-0.4, 0.5, 0.14]],
   correr: [
-    [-0.39, 0.44, 0.25],
-    [-0.36, 0.6, 0.5],
-    [-0.31, 0.61, 0.53],
-    [-0.41, 0.53, 0.27],
-    [-0.46, 0.68, 0.08],
-    [-0.47, 0.64, 0.09],
+    [-0.39, 0.50, 0.24],
+    [-0.37, 0.59, 0.35],
+    [-0.36, 0.74, 0.40],
+    [-0.33, 0.83, 0.39],
+    [-0.31, 0.77, 0.42],
+    [-0.34, 0.65, 0.37],
+    [-0.41, 0.59, 0.24],
+    [-0.45, 0.63, 0.10],
+    [-0.46, 0.68, 0.02],
+    [-0.47, 0.70, 0.00],
+    [-0.47, 0.65, 0.05],
+    [-0.45, 0.59, 0.15],
   ],
   atacar: [
     [0.1, 0.74, 0.57],

@@ -272,7 +272,7 @@ describe('HeroSprite', () => {
 });
 
 describe('HeroMotion', () => {
-  const frames = { parado: 6, correr: 6, atacar: 6 };
+  const frames = { parado: 6, correr: 12, atacar: 6 };
   /** Plays for a while at 60 fps and tells what was shown, without repeats. */
   const watch = (motion: HeroMotion, seconds: number, speed: number) => {
     const shown: string[] = [];
@@ -292,10 +292,10 @@ describe('HeroMotion', () => {
   });
 
   it('as pernas acompanham a velocidade', () => {
-    const steps = (speed: number) => watch(new HeroMotion(frames), 2, speed).length;
-    expect(steps(5)).toBeGreaterThanOrEqual(18);
-    expect(steps(5)).toBeLessThanOrEqual(20);
-    expect(steps(7.5) / steps(5)).toBeCloseTo(1.5, 1);
+    const strides = (speed: number) => watch(new HeroMotion(frames), 2, speed).length / frames.correr / 2; // per second
+    expect(strides(5)).toBeGreaterThan(2);
+    expect(strides(5)).toBeLessThan(2.6);
+    expect(strides(7.5) / strides(5)).toBeCloseTo(1.5, 1);
   });
 
   it('parado, o golpe passa uma vez inteiro e rápido', () => {

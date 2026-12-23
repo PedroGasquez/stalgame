@@ -10,6 +10,8 @@
 //   --height <units>        height of the model in the game, as it stands in the file
 //   --frames <n>            columns of the sheet (default: 6)
 //   --units-per-frame <n>   fixed scale. Sheets of one character must all have the same
+//   --straighten <joint>:<degrees>  with --clip, leans the body above the joint back
+//   --joint <name>          prints where a joint is in each frame, in game units
 //   --petrol                paints the saturated blues of the texture in the game's petrol blue
 //   --out <folder>          default: src/assets
 // How to read a sheet is described at the top of bake/layout.mjs.
@@ -25,7 +27,8 @@ import { cell, DIRECTIONS, FRAME, FRAMES } from './bake/layout.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const USAGE =
   'Uso: npm run sprites -- <modelo.glb> <nome> [--clip <animação>] [--from <s>] [--to <s>] [--motion walk|idle]\n' +
-  '       [--yaw <graus>] [--height <unidades>] [--frames <n>] [--units-per-frame <n>] [--petrol] [--out <pasta>]';
+  '       [--yaw <graus>] [--height <unidades>] [--frames <n>] [--units-per-frame <n>] [--petrol]\n' +
+  '       [--straighten <articulação>:<graus>] [--joint <articulação>] [--out <pasta>]';
 
 function readOptions(args) {
   // parseArgs takes "--yaw -90" for two options.
@@ -42,7 +45,7 @@ function readOptions(args) {
       allowPositionals: true,
       options: {
         clip: text, from: text, to: text, motion: text, yaw: text, height: text, frames: text,
-        'units-per-frame': text, petrol: { type: 'boolean' }, out: text,
+        'units-per-frame': text, petrol: { type: 'boolean' }, out: text, straighten: text, joint: text,
       },
     });
   } catch (error) {
@@ -67,6 +70,10 @@ function readOptions(args) {
   if (clip !== undefined && motion === 'walk') throw new Error('Com --clip, --motion só pode ser idle.');
   if (clip === undefined && (values.from ?? values.to) !== undefined) throw new Error('--from e --to precisam de --clip.');
   if (motion === 'idle' && values.to !== undefined) throw new Error('--motion idle usa uma pose só: use --from sem --to.');
+  const [, joint, degrees] = values.straighten?.match(/^(\w+):(-?[\d.]+)$/) ?? [];
+  if (values.straighten !== undefined && (!Number.isFinite(Number(degrees)) || clip === undefined)) {
+    throw new Error('--straighten é <articulação>:<graus>, e precisa de --clip.');
+  }
   return {
     model: path.resolve(model),
     name,
@@ -82,6 +89,8 @@ function readOptions(args) {
       frames: number('frames', (n) => Number.isInteger(n) && n >= 1 && n <= 32, 'um inteiro de 1 a 32') ?? FRAMES,
       unitsPerFrame: positive('units-per-frame'),
       petrol: values.petrol ?? false,
+      straighten: joint && { joint, degrees: Number(degrees) },
+      joint: values.joint,
     },
   };
 }
