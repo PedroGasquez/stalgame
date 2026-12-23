@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { STEP } from '../clock';
-import { DROPS, ENEMIES, SKILLS, SPAWN } from '../sim/data';
-import { vagalumePositions } from '../sim/skills';
-import type { Drop, Enemy, EnemyKind, Player, Vec, World } from '../sim/types';
+import { DROPS, ENEMIES, SPAWN } from '../sim/data';
+import type { ClassId, Drop, Enemy, EnemyKind, Vec, World } from '../sim/types';
 import { Batch, FlashBatch, flashMaterial, newBolt, newGhost, newParticle, newRing, Pool } from './batches';
 import { addScenery } from './ground';
 import { createNumberPainter, type NumberItem } from './numbers';
 import {
   box,
+  CLASS_COLORS,
   COLORS,
   CREAM,
   CREATURE_SHAPES,
@@ -20,19 +20,19 @@ import {
   glowDisc,
   heroParts,
   KINDS,
-  LANTERN,
-  part,
   ROSE,
+  SHAPE_HAND,
   STEAM,
   TAU,
-  tube,
   TURQUOISE,
   WHITE,
 } from './shapes';
+import { createSkillFx } from './skillfx';
 import {
   creatureMaterial, directionIndex, frameIndex, HERO_ORDER, HeroSprite, loadBulim, loadHero, SpriteBatch, SpriteSource,
   TILT,
 } from './sprites';
+import { HeldWeapon } from './weapons';
 
 /** What the view remembers about a creature between frames. direction is the row of its sprite. */
 type EnemyView = { x: number; z: number; hp: number; flash: number; age: number; direction: number };
@@ -105,12 +105,10 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     ]),
   ) as Record<Drop['kind'], Batch>;
   const shadows = new Batch(scene, flat(new THREE.CircleGeometry(1, 16)), shade, SPAWN.maxAlive + 1, 1);
-  const glows = new Batch(scene, glowDisc(), softLight, 64, 2);
+  const glows = new Batch(scene, glowDisc(), softLight, 96, 2);
   const rings = new Batch(scene, flat(new THREE.RingGeometry(0.94, 1, 48)), hardLight, 40, 3);
   const bolts = new Batch(scene, box().translate(0, 0, 0.5), hardLight, 40, 4);
   const particles = new Batch(scene, box(), plain, 700);
-  const sparks = new Batch(scene, new THREE.OctahedronGeometry(1), plain, 24);
-  const candles = new Batch(scene, mergeGeometries([part(tube(0.13, 0.17, 0.6, 8), COLORS.cream, [0, 0.3, 0])]), solid, 24);
 
   const particlePool = new Pool(700, newParticle);
   const boltPool = new Pool(32, newBolt);
@@ -131,38 +129,31 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   heroArt.enabled = true;
   creatureArt.bulim!.enabled = true;
 
-  const heroShapes: Record<Player['classId'], THREE.BufferGeometry> = {
-    aprendiz: mergeGeometries(heroParts(COLORS.cream, COLORS.petrol, COLORS.brass)),
-    espadachim: mergeGeometries(heroParts(COLORS.cream, COLORS.wine, COLORS.brass)),
-    mago: mergeGeometries(heroParts(COLORS.ember, COLORS.wine, COLORS.cream)),
-    arqueiro: mergeGeometries(heroParts(COLORS.cream, COLORS.moss, COLORS.brass)),
-  };
+  const heroShapes = Object.fromEntries(
+    Object.entries(CLASS_COLORS).map(([id, { cap, scarf }]) => [id, mergeGeometries(heroParts(cap, scarf))]),
+  ) as Record<ClassId, THREE.BufferGeometry>;
   // Drawn after everything else over a clean depth buffer: a crowd never hides the hero.
   const heroMaterial = solid.clone();
   heroMaterial.transparent = true;
   const heroBody = new THREE.Mesh(heroShapes.aprendiz, heroMaterial);
-  const lantern = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.14, 0.14, 0.28, 6).translate(...LANTERN),
-    new THREE.MeshBasicMaterial({ color: COLORS.flame, transparent: true }),
-  );
   heroBody.renderOrder = HERO_ORDER;
   heroBody.onBeforeRender = () => renderer.clearDepth();
-  lantern.renderOrder = HERO_ORDER + 1;
   const hero = new THREE.Group();
-  hero.add(heroBody, lantern);
+  hero.add(heroBody);
   scene.add(hero);
+  const held = new HeldWeapon(scene, () => renderer.clearDepth());
 
   // View state of the match. Keyed by the simulation's own objects, so it goes away with them.
   let enemyViews = new WeakMap<Enemy, EnemyView>();
   let dropBirths = new WeakMap<Drop, number>();
   const heroBefore: Vec = { x: 0, z: 0 };
   const heroNow: Vec = { x: 0, z: 0 };
-  let attackTimerBefore = 0;
+  /** How fast he is going, in units per second. */
+  const heroMoved: Vec = { x: 0, z: 0 };
   let heroYaw = 0;
   let heroFlash = 0;
   let walk = 0;
   let clock = 0;
-  let emberDebt = 0;
   let steamTimer = 0;
   let trauma = 0;
   let cameraFollows = false;
@@ -180,7 +171,6 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const scale = new THREE.Vector3();
   const forward = new THREE.Vector3(0, 0, 1);
   const direction = new THREE.Vector3();
-  const lanternAt = new THREE.Vector3();
   const numberAt = { x: 0, y: 0 };
   const heroAt = { x: 0, y: 0 };
   const spot: Vec = { x: 0, z: 0 };
@@ -238,13 +228,18 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     Object.assign(ringPool.take(), { x: at.x, z: at.z, from, to, life, color });
   }
 
+  const fx = createSkillFx(scene, {
+    solid, glows, rings, particles: particlePool, pose, burst, ring, shine,
+    shake: (amount) => (trauma = Math.min(1, trauma + amount)),
+  });
+
   /** A quick streak of light from the lantern to where the hit landed. */
   function bolt(to: Vec, color: THREE.Color, thickness: number): void {
     const b = boltPool.take();
     b.life = 0.14;
     b.width = thickness;
     b.color = color;
-    b.from.copy(lanternAt);
+    b.from.copy(held.source);
     b.to.set(to.x, 0.6, to.z);
     ring(to, 0.2, 0.9, 0.16, color);
   }
@@ -253,7 +248,6 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   function beforeStep(w: World): void {
     heroBefore.x = w.player.pos.x;
     heroBefore.z = w.player.pos.z;
-    attackTimerBefore = w.player.attackTimer;
     for (const e of w.enemies) {
       const view = viewOf(e);
       view.x = e.pos.x;
@@ -263,19 +257,20 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
 
   /** Turns the events of the latest step into effects. */
   function afterStep(w: World): void {
-    // The basic attack restarts its timer, and its hit is the first one of the step.
-    let basicAttack = w.player.attackTimer > attackTimerBefore;
-    const isMage = w.player.classId === 'mago';
     for (const e of w.events) {
       switch (e.type) {
+        case 'attack': {
+          const [target] = e.targets;
+          if (!target) break;
+          const aim = Math.atan2(target.x - w.player.pos.x, target.z - w.player.pos.z);
+          if (heroArt.current?.attack(heroSpeed(w), e.classId)) heroYaw = aim;
+          const side = held.attack(aim);
+          if (e.classId === 'aprendiz') bolt(target, CREAM, 0.13);
+          else fx.attack(e, held.source, side);
+          break;
+        }
         case 'damage':
-          if (basicAttack) {
-            bolt(e.pos, isMage ? EMBER : CREAM, isMage ? 0.2 : 0.13);
-            if (heroArt.current?.attack(heroSpeed(w))) {
-              heroYaw = Math.atan2(e.pos.x - w.player.pos.x, e.pos.z - w.player.pos.z);
-            }
-          } else if (e.total !== undefined) bolt(e.pos, TURQUOISE, 0.14);
-          basicAttack = false;
+          if (e.total !== undefined) bolt(e.pos, TURQUOISE, 0.14); // only Fagulhas adds up
           if (e.crit) burst(e.pos, 0.8, 4, [FLAME], 6, 0.13);
           break;
         case 'kill': {
@@ -304,15 +299,9 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
           heroFlash = 1;
           trauma = Math.min(1, trauma + 0.3);
           break;
-        case 'cast': {
-          const { radius } = SKILLS[e.skill as keyof typeof SKILLS] as { radius?: number };
-          const reach = radius ?? 3;
-          ring(e.pos, reach * 0.3, reach * 1.5, 0.45, FLAME);
-          ring(e.pos, 0.1, reach, 0.3, CREAM);
-          burst(e.pos, 0.3, 26, [EMBER, FLAME, CREAM], 9, 0.18);
-          trauma = Math.min(1, trauma + 0.55);
+        case 'cast':
+          fx.cast(e);
           break;
-        }
       }
     }
     // Lost HP makes the creature flash, whatever hurt it.
@@ -426,20 +415,25 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     hero.visible = !sprite;
     if (sprite) {
       sprite.draw(dt, { pos: heroNow, yaw: heroYaw, speed, flash: heroFlash, classId: player.classId, fallen });
-      lanternAt.copy(sprite.lanternAt);
+      held.hand.copy(sprite.hand);
     } else {
       drawHeroShape(player.classId, moving, fallen);
     }
+    const { classId, attackTimer } = player;
+    if (fallen) held.hide();
+    else held.draw(dt, { classId, yaw: sprite?.yaw ?? heroYaw, moving, nextAttack: attackTimer });
 
     shadows.add(pose(heroNow.x, 0.05, heroNow.z, 0.55), WHITE);
     if (!fallen) {
       const flicker = 1 + Math.sin(clock * 11) * 0.03 + Math.sin(clock * 17) * 0.02;
       glows.add(pose(heroNow.x, 0.06, heroNow.z, 6.5 * flicker), EMBER, 0.55 * shine());
-      glows.add(pose(lanternAt.x, 0.08, lanternAt.z, 1.8 * flicker), FLAME, 0.45 * shine());
+      if (classId === 'aprendiz' || classId === 'mago') {
+        glows.add(pose(held.source.x, 0.08, held.source.z, 1.8 * flicker), FLAME, 0.45 * shine());
+      }
     }
   }
 
-  function drawHeroShape(classId: Player['classId'], moving: boolean, fallen: boolean): void {
+  function drawHeroShape(classId: ClassId, moving: boolean, fallen: boolean): void {
     const hop = moving ? Math.abs(Math.sin(walk)) : 0;
     const breath = moving ? 0 : Math.sin(clock * 3) * 0.02;
     hero.position.set(heroNow.x, hop * 0.14, heroNow.z);
@@ -447,64 +441,8 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     hero.scale.set(1.12 - breath, 1.12 + breath + hop * 0.06, 1.12 - breath);
     heroBody.geometry = heroShapes[classId];
     heroMaterial.color.setRGB(1 + heroFlash * 3, 1 - heroFlash * 0.5, 1 - heroFlash * 0.5);
-    lantern.visible = !fallen;
     hero.updateMatrixWorld();
-    lanternAt.set(...LANTERN).applyMatrix4(hero.matrixWorld);
-  }
-
-  function drawFireflies(w: World, alpha: number): void {
-    const late = -(1 - alpha) * SKILLS.vagalumes.turnSpeed * STEP;
-    const cos = Math.cos(late);
-    const sin = Math.sin(late);
-    for (const at of vagalumePositions(w)) {
-      const ox = at.x - w.player.pos.x;
-      const oz = at.z - w.player.pos.z;
-      const x = heroNow.x + ox * cos - oz * sin;
-      const z = heroNow.z + ox * sin + oz * cos;
-      const beat = 1 + Math.sin(clock * 14 + ox) * 0.15;
-      sparks.add(pose(x, 0.85, z, 0.2 * beat, 0.26 * beat, 0.2 * beat, 0, clock * 5), FLAME, 1.6);
-      glows.add(pose(x, 0.09, z, SKILLS.vagalumes.contactRadius * beat), FLAME, 0.5 * shine());
-    }
-  }
-
-  function drawZones(w: World, dt: number): void {
-    for (const zone of w.zones) {
-      const { duration, interval } = SKILLS[zone.skill];
-      const { x, z } = zone.pos;
-      const presence = Math.min(1, (duration - zone.left) / 0.15, zone.left / 0.3);
-      const pulse = Math.max(0, zone.tick / interval); // 1 right after it hurts
-      glows.add(pose(x, 0.1, z, zone.radius * 1.5), EMBER, presence * (0.8 + 0.6 * pulse) * shine());
-      rings.add(pose(x, 0.12, z, zone.radius), FLAME, presence * (0.35 + 0.5 * pulse) * shine());
-      if (zone.skill === 'chuvaDeBrasas') {
-        emberDebt += dt * 110;
-        for (; emberDebt >= 1; emberDebt--) {
-          const p = particlePool.take();
-          const angle = Math.random() * TAU;
-          const radius = zone.radius * Math.sqrt(Math.random());
-          p.life = randomBetween(0.34, 0.42);
-          p.x = x + Math.cos(angle) * radius + 1.2;
-          p.y = 8;
-          p.z = z + Math.sin(angle) * radius;
-          p.vx = -3;
-          p.vy = -20;
-          p.vz = 0;
-          p.size = randomBetween(0.06, 0.11);
-          p.stretch = 9;
-          p.gravity = 0;
-          p.color = Math.random() < 0.5 ? EMBER : FLAME;
-        }
-        continue;
-      }
-      for (let i = 0; i < 12; i++) {
-        const angle = (i / 12) * TAU;
-        const cx = x + Math.cos(angle) * zone.radius;
-        const cz = z + Math.sin(angle) * zone.radius;
-        const flicker = 1 + Math.sin(clock * 16 + i * 2.1) * 0.2 + pulse * 0.6;
-        candles.add(pose(cx, 0, cz, 1.2 * presence, presence * (1 + (i % 3) * 0.25), 1.2 * presence), WHITE);
-        const top = (0.6 * (1 + (i % 3) * 0.25) + 0.2) * presence;
-        sparks.add(pose(cx, top, cz, 0.11 * presence, 0.24 * flicker * presence, 0.11 * presence), FLAME, 1.5);
-      }
-    }
+    held.hand.set(...SHAPE_HAND).applyMatrix4(hero.matrixWorld);
   }
 
   /** Now and then a teapot lets off steam. */
@@ -607,8 +545,9 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     drawHero(w, dt);
     for (const e of w.enemies) drawCreature(e, alpha, dt);
     for (const d of w.drops) drawDrop(d, alpha);
-    drawFireflies(w, alpha);
-    drawZones(w, w.status === 'playing' ? dt : 0);
+    heroMoved.x = (w.player.pos.x - heroBefore.x) / STEP;
+    heroMoved.z = (w.player.pos.z - heroBefore.z) / STEP;
+    fx.draw(w, heroNow, heroMoved, alpha, dt, w.status === 'playing' ? dt : 0);
     puffSteam(w, dt);
     drawEffects(dt);
     for (const kind of KINDS) {
@@ -618,7 +557,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     drops.xp.flush();
     drops.sucata.flush();
     drops.pocao.flush();
-    for (const batch of [shadows, glows, rings, bolts, particles, sparks, candles]) batch.flush();
+    for (const batch of [shadows, glows, rings, bolts, particles]) batch.flush();
     placeCamera(dt);
     renderer.render(scene, camera);
 
@@ -650,9 +589,11 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     dropBirths = new WeakMap();
     for (const pool of [particlePool, boltPool, ringPool, ghostPool]) pool.clear();
     heroBefore.x = heroBefore.z = 0;
-    attackTimerBefore = heroYaw = heroFlash = walk = emberDebt = trauma = 0;
+    heroYaw = heroFlash = walk = trauma = 0;
     cameraFollows = false;
     heroArt.loaded?.reset();
+    held.reset();
+    fx.clear();
   }
 
   resize();

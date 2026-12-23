@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ENEMIES } from '../sim/data';
-import type { Drop, EnemyKind } from '../sim/types';
+import type { ClassId, Drop, EnemyKind } from '../sim/types';
 
 export const TAU = Math.PI * 2;
 export const KINDS = Object.keys(ENEMIES) as EnemyKind[];
@@ -20,6 +20,14 @@ export const COLORS = {
   flame: 0xffc75a,
   turquoise: 0x3fdccb,
   steam: 0xe8e2d2,
+};
+
+/** Cap and scarf of each class, on the sprite and on the shape. */
+export const CLASS_COLORS: Record<ClassId, { cap: number; scarf: number }> = {
+  aprendiz: { cap: COLORS.petrol, scarf: COLORS.wine },
+  espadachim: { cap: 0x5e1428, scarf: COLORS.cream },
+  mago: { cap: COLORS.wine, scarf: COLORS.ember },
+  arqueiro: { cap: 0x56683a, scarf: 0xe8a02c },
 };
 
 export const EMBER = new THREE.Color(COLORS.ember);
@@ -125,16 +133,18 @@ export const CREATURE_SHAPES: Record<EnemyKind, () => THREE.BufferGeometry[]> = 
   ],
 };
 
-/** The hero carries a lantern on a stick, always on the right hand. */
-export const LANTERN: Triple = [0.52, 1.02, 0.42];
+/** The hand of the hero made of shapes, on his right. */
+export const SHAPE_HAND: Triple = [-0.42, 0.72, 0.26];
 
-/** A small figure in a patched coat. The hood and coat change with the class. */
-export const heroParts = (coat: number, hood: number, patch: number) => [
-  part(tube(0.2, 0.46, 0.85, 9), coat, [0, 0.55, 0]),
-  part(box(), patch, [-0.14, 0.45, 0.35], [0.2, 0.2, 0.08], [-0.3, 0, 0.15]),
-  part(box(), patch, [0.2, 0.32, -0.36], [0.24, 0.22, 0.08], [0.3, 0, -0.1]),
-  part(hoop(0.22, 0.09, 10), COLORS.wine, [0, 0.98, 0], [1, 1, 1], [Math.PI / 2, 0, 0]),
-  part(box(), COLORS.wine, [-0.12, 0.85, -0.3], [0.14, 0.42, 0.06], [0.35, 0, 0]),
+/** A small figure in a patched coat. The hood and scarf change with the class. */
+export const heroParts = (hood: number, scarf: number) => [
+  part(tube(0.2, 0.46, 0.85, 9), COLORS.cream, [0, 0.55, 0]),
+  part(box(), COLORS.brass, [-0.14, 0.45, 0.35], [0.2, 0.2, 0.08], [-0.3, 0, 0.15]),
+  part(box(), COLORS.brass, [0.2, 0.32, -0.36], [0.24, 0.22, 0.08], [0.3, 0, -0.1]),
+  part(tube(0.07, 0.1, 0.42, 7), COLORS.cream, [-0.33, 0.78, 0.14], [1, 1, 1], [-0.5, 0, -0.5]),
+  part(ball(7), 0xf0c8a0, SHAPE_HAND, [0.09, 0.09, 0.09]),
+  part(hoop(0.22, 0.09, 10), scarf, [0, 0.98, 0], [1, 1, 1], [Math.PI / 2, 0, 0]),
+  part(box(), scarf, [-0.12, 0.85, -0.3], [0.14, 0.42, 0.06], [0.35, 0, 0]),
   part(ball(10), 0xf0c8a0, [0, 1.22, 0.04], [0.27, 0.26, 0.26]),
   part(ball(10), hood, [0, 1.3, -0.07], [0.33, 0.31, 0.31]),
   part(ball(6), hood, [0, 1.58, -0.24], [0.13, 0.13, 0.13]),
@@ -142,12 +152,9 @@ export const heroParts = (coat: number, hood: number, patch: number) => [
   part(ball(6), 0x20151a, [0.1, 1.2, 0.29], [0.04, 0.055, 0.03]),
   part(tube(0.09, 0.11, 0.16, 7), COLORS.bark, [-0.16, 0.08, 0.05]),
   part(tube(0.09, 0.11, 0.16, 7), COLORS.bark, [0.16, 0.08, 0.05]),
-  part(tube(0.035, 0.035, 0.75, 5), COLORS.bark, [0.42, 1.1, 0.24], [1, 1, 1], [0.9, 0, 0]),
-  part(tube(0.02, 0.17, 0.1, 6), COLORS.brass, [LANTERN[0], LANTERN[1] + 0.2, LANTERN[2]]),
-  part(tube(0.17, 0.17, 0.06, 6), COLORS.brass, [LANTERN[0], LANTERN[1] - 0.17, LANTERN[2]]),
 ];
 
-/** The lantern alone, for the hero that comes from a picture. Its middle is on 0. */
+/** The lantern of the Aprendiz and of the Mago. Its middle is on 0. */
 export const lanternParts = () => [
   part(tube(0.15, 0.17, 0.06, 8), COLORS.bark, [0, -0.17, 0]),
   part(tube(0.13, 0.13, 0.28, 8), COLORS.flame),

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { COLORS } from '../src/view/shapes';
+import type { ClassId } from '../src/sim/types';
+import { CLASS_COLORS } from '../src/view/shapes';
 import {
   creatureMaterial, directionIndex, frameIndex, HERO_ORDER, HeroMotion, HeroSprite, LIFT, SpriteBatch, SpriteSource, TILT,
 } from '../src/view/sprites';
@@ -201,47 +202,56 @@ describe('HeroSprite', () => {
     const scene = new THREE.Scene();
     const art = () => ({ sheet, texture: new THREE.Texture() });
     const sprite = new HeroSprite(scene, { parado: art(), correr: art(), atacar: art() }, { clearDepth() {} });
-    const meshes = scene.children as THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>[];
-    const lantern = meshes.find(({ material }) => !(material instanceof THREE.ShaderMaterial))!;
-    const pictures = meshes.filter((mesh) => mesh !== lantern);
+    const pictures = scene.children as THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>[];
     const drawn = () => {
       const visible = pictures.filter((mesh) => mesh.visible);
       expect(visible).toHaveLength(1); // one picture at a time
       return visible[0];
     };
-    return { sprite, lantern, pictures, drawn };
+    return { sprite, pictures, drawn };
   };
 
-  it('a lanterna fica na mão direita: na frente quando ela está do lado da câmera, atrás quando não', () => {
-    const { sprite, lantern, drawn } = build();
-    const inFront = Array.from({ length: 8 }, (_, direction) => {
+  it('diz onde está a mão direita em cada direção', () => {
+    const { sprite, drawn } = build();
+    const nearer = Array.from({ length: 8 }, (_, direction) => {
       sprite.draw(0, { ...hero, yaw: direction * 45 * DEGREE });
       expect(drawn().renderOrder).toBe(HERO_ORDER);
-      expect(Math.hypot(lantern.position.x - pos.x, lantern.position.z - pos.z)).toBeLessThan(0.6);
-      return lantern.renderOrder > HERO_ORDER;
+      expect(sprite.yaw).toBeCloseTo(direction * 45 * DEGREE);
+      expect(Math.hypot(sprite.hand.x - pos.x, sprite.hand.z - pos.z)).toBeLessThan(0.6);
+      return sprite.hand.z > pos.z;
     });
-    expect(inFront).toEqual([true, true, true, true, false, false, false, false]);
+    expect(nearer).toEqual([true, true, true, true, false, false, false, false]);
     sprite.draw(0, hero); // facing the camera, his right is the left of the screen
-    expect(lantern.position.x).toBeLessThan(pos.x);
+    expect(sprite.hand.x).toBeLessThan(pos.x);
     sprite.draw(0, { ...hero, yaw: Math.PI });
-    expect(lantern.position.x).toBeGreaterThan(pos.x);
+    expect(sprite.hand.x).toBeGreaterThan(pos.x);
   });
 
-  it('caído, deita parado e sem lanterna, e levanta na partida seguinte', () => {
-    const { sprite, lantern, pictures, drawn } = build();
-    sprite.attack(0);
+  it('deixa a sua profundidade na tela, sobre a do mundo já esquecida, para a arma passar em volta', () => {
+    let cleared = 0;
+    const scene = new THREE.Scene();
+    const art = () => ({ sheet, texture: new THREE.Texture() });
+    new HeroSprite(scene, { parado: art(), correr: art(), atacar: art() }, { clearDepth: () => cleared++ });
+    for (const mesh of scene.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) {
+      expect([mesh.material.depthTest, mesh.material.depthWrite]).toEqual([true, true]);
+      (mesh.onBeforeRender as () => void)();
+    }
+    expect(cleared).toBe(3);
+  });
+
+  it('caído, deita parado, e levanta na partida seguinte', () => {
+    const { sprite, pictures, drawn } = build();
+    sprite.attack(0, 'aprendiz');
     sprite.draw(0.1, { ...hero, fallen: true });
     expect(drawn()).toBe(pictures[0]);
     expect(Math.abs(drawn().material.uniforms.roll.value)).toBeGreaterThan(1.2);
-    expect(lantern.visible).toBe(false);
     sprite.draw(0.1, hero);
     expect(drawn().material.uniforms.roll.value).toBe(0);
-    expect(lantern.visible).toBe(true);
   });
 
   it('esquece o golpe quando começa outra partida', () => {
     const { sprite, pictures, drawn } = build();
-    sprite.attack(0);
+    sprite.attack(0, 'aprendiz');
     sprite.draw(0.01, hero);
     expect(drawn()).toBe(pictures[2]);
     sprite.reset();
@@ -249,19 +259,26 @@ describe('HeroSprite', () => {
     expect(drawn()).toBe(pictures[0]);
   });
 
-  it('o Mago troca o gorro para vinho e o cachecol para brasa, em todas as folhas', () => {
+  it('cada classe veste as suas cores, em todas as folhas, e o Aprendiz fica com as da folha', () => {
     const { sprite, pictures } = build();
     const dressed = () => pictures.map(({ material }) => material.uniforms.dressed.value);
+    const seen = new Set<string>();
+    for (const classId of ['espadachim', 'mago', 'arqueiro'] as const) {
+      sprite.draw(0, { ...hero, classId });
+      expect(dressed()).toEqual([true, true, true]);
+      for (const name of ['cap', 'scarf'] as const) {
+        const { r, g, b } = new THREE.Color(CLASS_COLORS[classId][name]);
+        for (const { material } of pictures) {
+          const shown = material.uniforms[name].value as THREE.Color;
+          expect(shown.r / shown.g).toBeCloseTo(r / g);
+          expect(shown.b / shown.g).toBeCloseTo(b / g);
+        }
+        seen.add(`${name} ${CLASS_COLORS[classId][name]}`);
+      }
+    }
+    expect(seen.size).toBe(6); // no two classes share a colour
     sprite.draw(0, hero);
     expect(dressed()).toEqual([false, false, false]);
-    sprite.draw(0, { ...hero, classId: 'mago' });
-    expect(dressed()).toEqual([true, true, true]);
-    for (const [name, color] of [['cap', COLORS.wine], ['scarf', COLORS.ember]] as const) {
-      const shown = pictures[0].material.uniforms[name].value as THREE.Color;
-      const { r, g, b } = new THREE.Color(color);
-      expect(shown.r / shown.g).toBeCloseTo(r / g);
-      expect(shown.b / shown.g).toBeCloseTo(b / g);
-    }
   });
 
   it('mistura as bordas sem deixar a tela transparente', () => {
@@ -300,7 +317,7 @@ describe('HeroMotion', () => {
 
   it('parado, o golpe passa uma vez inteiro e rápido', () => {
     const motion = new HeroMotion(frames);
-    expect(motion.attack(0)).toBe(true);
+    expect(motion.attack(0, 'aprendiz')).toBe(true);
     expect(motion.attacking).toBe(true);
     const shown = watch(motion, 0.4, 0);
     expect(shown.slice(0, 6)).toEqual([0, 1, 2, 3, 4, 5].map((frame) => `atacar ${frame}`));
@@ -308,10 +325,21 @@ describe('HeroMotion', () => {
     expect(motion.attacking).toBe(false);
   });
 
+  it('só quem bate de perto se curva até o chão', () => {
+    const lowest = (classId: ClassId) => {
+      const motion = new HeroMotion(frames);
+      motion.attack(0, classId);
+      const shown = watch(motion, 0.6, 0);
+      expect(shown.at(-1)).toMatch(/^parado/); // every blow ends
+      return shown.includes('atacar 5');
+    };
+    expect([lowest('aprendiz'), lowest('espadachim'), lowest('mago'), lowest('arqueiro')]).toEqual([true, true, false, false]);
+  });
+
   it('andando, o golpe não aparece, nem depois de parar', () => {
     const motion = new HeroMotion(frames);
     watch(motion, 0.1, 5);
-    expect(motion.attack(5)).toBe(false);
+    expect(motion.attack(5, 'aprendiz')).toBe(false);
     expect(watch(motion, 0.1, 5).every((shown) => shown.startsWith('correr'))).toBe(true);
     expect(watch(motion, 0.1, 0).every((shown) => shown.startsWith('parado'))).toBe(true);
   });

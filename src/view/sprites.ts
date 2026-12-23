@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Sheet } from '../../scripts/bake/layout.mjs';
 import bulimSheet from '../assets/bulim.json';
 import bulimPicture from '../assets/bulim.png';
@@ -10,8 +9,8 @@ import runPicture from '../assets/heroi-correr.png';
 import idleSheet from '../assets/heroi-parado.json';
 import idlePicture from '../assets/heroi-parado.png';
 import { HERO } from '../sim/data';
-import type { Player, Vec } from '../sim/types';
-import { COLORS, lanternParts, TAU } from './shapes';
+import type { ClassId, Vec } from '../sim/types';
+import { CLASS_COLORS, TAU } from './shapes';
 
 // Drawing from sprite sheets. What a sheet is and how it was photographed is described at the
 // top of scripts/bake/layout.mjs.
@@ -126,7 +125,12 @@ const VERTEX = /* glsl */ `
     mvPosition.xy += mat2(cos(roll), sin(roll), -sin(roll), cos(roll)) * corner;
     gl_Position = projectionMatrix * mvPosition;
     // Flat to the camera, but with the depth of something standing on the ground.
-    vec4 standing = projectionMatrix * (mvPosition + vec4(0.0, 0.0, nearer * place.w + ${LIFT.toFixed(2)}, 0.0));
+    #ifdef HERO
+      float lift = 0.0; // nothing on the ground is drawn after him, and his weapon goes around him
+    #else
+      float lift = ${LIFT.toFixed(2)};
+    #endif
+    vec4 standing = projectionMatrix * (mvPosition + vec4(0.0, 0.0, nearer * place.w + lift, 0.0));
     gl_Position.z = standing.z / standing.w * gl_Position.w;
     #include <fog_vertex>
   }
@@ -251,6 +255,7 @@ export class SpriteBatch {
     sheet: Sheet,
     private readonly max: number,
     material: THREE.ShaderMaterial,
+    beforeDrawing?: () => void,
   ) {
     const geometry = spriteGeometry(sheet, max);
     this.frames = sheet.frames;
@@ -260,6 +265,7 @@ export class SpriteBatch {
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     if (material.transparent) this.mesh.renderOrder = HERO_ORDER;
+    if (beforeDrawing) this.mesh.onBeforeRender = beforeDrawing;
     scene.add(this.mesh);
   }
 
@@ -309,46 +315,50 @@ const FALLEN_ROLL = 1.45;
 const FALLEN_SHIFT = 0.55;
 
 /**
- * Middle of the lantern in each frame, for a hero that faces +z with his feet on 0. It hangs
- * from the right hand: these are the places that npm run sprites prints with --joint R_Hand,
- * moved by [-0.06, -0.28, 0.06]. New sheets of the hero need new places.
+ * The right hand in each frame, for a hero that faces +z with his feet on 0: the places that
+ * npm run sprites prints with --joint R_Hand. New sheets of the hero need new places.
  */
-const LANTERN_AT: Record<HeroSheet, Triple[]> = {
-  parado: [[-0.4, 0.5, 0.14]],
+const HAND_AT: Record<HeroSheet, Triple[]> = {
+  parado: [[-0.34, 0.78, 0.08]],
   correr: [
-    [-0.39, 0.50, 0.24],
-    [-0.37, 0.59, 0.35],
-    [-0.36, 0.74, 0.40],
-    [-0.33, 0.83, 0.39],
-    [-0.31, 0.77, 0.42],
-    [-0.34, 0.65, 0.37],
-    [-0.41, 0.59, 0.24],
-    [-0.45, 0.63, 0.10],
-    [-0.46, 0.68, 0.02],
-    [-0.47, 0.70, 0.00],
-    [-0.47, 0.65, 0.05],
-    [-0.45, 0.59, 0.15],
+    [-0.33, 0.78, 0.18],
+    [-0.31, 0.87, 0.29],
+    [-0.30, 1.02, 0.34],
+    [-0.27, 1.11, 0.33],
+    [-0.25, 1.05, 0.36],
+    [-0.28, 0.93, 0.31],
+    [-0.35, 0.87, 0.18],
+    [-0.39, 0.91, 0.04],
+    [-0.40, 0.96, -0.04],
+    [-0.41, 0.98, -0.06],
+    [-0.41, 0.93, -0.01],
+    [-0.39, 0.87, 0.09],
   ],
   atacar: [
-    [0.1, 0.74, 0.57],
-    [0.1, 0.92, 0.56],
-    [0.05, 1.04, 0.56],
-    [-0.02, 1.07, 0.59],
-    [-0.11, 0.94, 0.69],
-    [-0.27, 0.48, 0.65],
+    [0.16, 1.02, 0.51],
+    [0.16, 1.20, 0.50],
+    [0.11, 1.32, 0.50],
+    [0.04, 1.35, 0.53],
+    [-0.05, 1.22, 0.63],
+    [-0.21, 0.76, 0.59],
   ],
 };
-/** Directions in which the body does not cover the lantern. */
-const LANTERN_IN_FRONT: Record<HeroSheet, number[]> = {
-  parado: [0, 1, 2, 3],
-  correr: [0, 1, 2, 3],
-  atacar: [7, 0, 1, 2],
+/**
+ * Frames of the blow that each class shows. The whole movement ends bent over the ground, which
+ * suits a lantern and a sword but not who shoots from afar. The sword lands with the blow.
+ */
+const ATTACK_FRAMES: Record<ClassId, number[]> = {
+  aprendiz: [0, 1, 2, 3, 4, 5],
+  espadachim: [3, 4, 5, 5, 4],
+  mago: [1, 2, 3, 3, 2, 1],
+  arqueiro: [0, 0, 0, 0, 0, 0],
 };
 
 /** Chooses the picture of the hero from what he is doing. */
 export class HeroMotion {
   private sheet: HeroSheet = 'parado';
   private at = 0;
+  private blow = ATTACK_FRAMES.aprendiz;
 
   /** frames has the number of frames of each sheet. */
   constructor(private readonly frames: Record<HeroSheet, number>) {}
@@ -357,8 +367,9 @@ export class HeroMotion {
    * A basic attack went out. Returns whether it shows: walking it does not, because its feet are
    * planted and would slide.
    */
-  attack(speed: number): boolean {
+  attack(speed: number, classId: ClassId): boolean {
     if (speed > 0) return false;
+    this.blow = ATTACK_FRAMES[classId];
     this.start('atacar');
     return true;
   }
@@ -371,11 +382,12 @@ export class HeroMotion {
   update(dt: number, speed: number): { sheet: HeroSheet; frame: number } {
     if (speed > 0) {
       if (this.sheet !== 'correr') this.start('correr');
-    } else if (this.sheet === 'correr' || (this.attacking && this.at >= this.frames.atacar)) {
+    } else if (this.sheet === 'correr' || (this.attacking && this.at >= this.blow.length)) {
       this.start('parado');
     }
     const frames = this.frames[this.sheet];
-    const shown = { sheet: this.sheet, frame: Math.floor(this.at) % frames };
+    const at = Math.floor(this.at);
+    const shown = { sheet: this.sheet, frame: this.attacking ? this.blow[at] : at % frames };
     this.at += dt * HERO_FPS[this.sheet] * (this.sheet === 'correr' ? speed / HERO.speed : 1);
     if (!this.attacking) this.at %= frames;
     return shown;
@@ -392,45 +404,44 @@ export class HeroMotion {
   }
 }
 
-/** Blended over the rest of the world without looking at depth, with soft edges. */
+/**
+ * Blended with soft edges over the rest of the world, whose depth is forgotten first. His own
+ * depth is written, for the weapon that is drawn around him.
+ */
 function heroMaterial(texture: THREE.Texture, look: Record<string, THREE.IUniform>): THREE.ShaderMaterial {
   const material = spriteMaterial(texture, {
-    defines: { HERO: '' }, transparent: true, depthTest: false, depthWrite: false,
+    defines: { HERO: '' }, transparent: true,
   });
   Object.assign(material.uniforms, look); // the same objects in every sheet
   return material;
 }
 
-/** The hero made of sprites, with the lantern that hangs from his hand. */
+/** The hero made of sprites, without what he carries. */
 export class HeroSprite {
-  /** Where the lantern is, in the world. */
-  readonly lanternAt = new THREE.Vector3();
+  /** The hand that carries, in the world. */
+  readonly hand = new THREE.Vector3();
+  /** Heading of the picture in use, which is one of 8. */
+  yaw = 0;
   private readonly batches: Record<HeroSheet, SpriteBatch>;
   private readonly motion: HeroMotion;
-  private readonly lantern: THREE.Mesh;
   private direction = 0;
   private readonly look = {
     tint: { value: new THREE.Color() },
     roll: { value: 0 },
     dressed: { value: false },
-    cap: { value: new THREE.Color(COLORS.wine).multiplyScalar(1 / CAP_SHADE) },
-    scarf: { value: new THREE.Color(COLORS.ember).multiplyScalar(1 / SCARF_SHADE) },
+    cap: { value: new THREE.Color() },
+    scarf: { value: new THREE.Color() },
   };
 
-  /** renderer is only asked to forget the depth of the world, so that nothing hides the lantern. */
+  /** renderer is only asked to forget the depth of the world, so that no creature hides the hero. */
   constructor(scene: THREE.Scene, art: Record<HeroSheet, SheetArt>, renderer: { clearDepth(): void }) {
     const perSheet = <V>(make: (name: HeroSheet) => V) =>
       Object.fromEntries(HERO_SHEETS.map((name) => [name, make(name)])) as Record<HeroSheet, V>;
-    this.batches = perSheet(
-      (name) => new SpriteBatch(scene, art[name].sheet, 1, heroMaterial(art[name].texture, this.look)),
-    );
+    this.batches = perSheet((name) => {
+      const material = heroMaterial(art[name].texture, this.look);
+      return new SpriteBatch(scene, art[name].sheet, 1, material, () => renderer.clearDepth());
+    });
     this.motion = new HeroMotion(perSheet((name) => art[name].sheet.frames));
-    this.lantern = new THREE.Mesh(
-      mergeGeometries(lanternParts()),
-      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true }),
-    );
-    this.lantern.onBeforeRender = () => renderer.clearDepth();
-    scene.add(this.lantern);
     this.hide();
   }
 
@@ -439,7 +450,6 @@ export class HeroSprite {
       this.batches[name].begin();
       this.batches[name].end();
     }
-    this.lantern.visible = false;
   }
 
   /** Forgets the previous match. */
@@ -449,34 +459,32 @@ export class HeroSprite {
   }
 
   /** A basic attack went out. Returns whether the hero will be seen giving it. */
-  attack(speed: number): boolean {
-    return this.motion.attack(speed);
+  attack(speed: number, classId: ClassId): boolean {
+    return this.motion.attack(speed, classId);
   }
 
   draw(
     dt: number,
-    hero: { pos: Vec; yaw: number; speed: number; flash: number; classId: Player['classId']; fallen: boolean },
+    hero: { pos: Vec; yaw: number; speed: number; flash: number; classId: ClassId; fallen: boolean },
   ): void {
     this.hide();
-    const { pos, yaw, flash, fallen } = hero;
-    this.direction = directionIndex(yaw, this.direction);
+    const { pos, flash, fallen, classId } = hero;
+    this.direction = directionIndex(hero.yaw, this.direction);
     const { sheet, frame }: { sheet: HeroSheet; frame: number } = fallen
       ? { sheet: 'parado', frame: 0 }
       : this.motion.update(dt, hero.speed);
     this.look.tint.value.setRGB(1 + flash * 3, 1 - flash * 0.5, 1 - flash * 0.5);
     this.look.roll.value = fallen ? FALLEN_ROLL : 0;
-    this.look.dressed.value = hero.classId === 'mago';
+    // The pictures already have the colours of the Aprendiz.
+    this.look.dressed.value = classId !== 'aprendiz';
+    this.look.cap.value.set(CLASS_COLORS[classId].cap).multiplyScalar(1 / CAP_SHADE);
+    this.look.scarf.value.set(CLASS_COLORS[classId].scarf).multiplyScalar(1 / SCARF_SHADE);
     const batch = this.batches[sheet];
     batch.add(fallen ? { x: pos.x + FALLEN_SHIFT, z: pos.z } : pos, this.direction, frame, 0, 1);
     batch.end();
 
-    const places = LANTERN_AT[sheet];
-    this.lanternAt
-      .set(...places[frame % places.length])
-      .applyAxisAngle(UP, (this.direction * TAU) / DIRECTIONS)
-      .add({ x: pos.x, y: 0, z: pos.z });
-    this.lantern.position.copy(this.lanternAt);
-    this.lantern.renderOrder = HERO_ORDER + (LANTERN_IN_FRONT[sheet].includes(this.direction) ? 1 : -1);
-    this.lantern.visible = !fallen;
+    const places = HAND_AT[sheet];
+    this.yaw = (this.direction * TAU) / DIRECTIONS;
+    this.hand.set(...places[frame % places.length]).applyAxisAngle(UP, this.yaw).add({ x: pos.x, y: 0, z: pos.z });
   }
 }

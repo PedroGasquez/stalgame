@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { beforeEach, expect, it, vi } from 'vitest';
-import type { World } from '../src/sim/types';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SkillId, World } from '../src/sim/types';
 import { createWorld } from '../src/sim/world';
 import { createScene } from '../src/view/scene';
 import { HeroMotion } from '../src/view/sprites';
@@ -54,9 +54,8 @@ function attackStep(moved: number, status: World['status'] = 'playing'): void {
   scene.beforeStep(world);
   const { player } = world;
   player.pos.x += moved;
-  player.attackTimer += 0.8;
   world.status = status;
-  world.events = [{ type: 'damage', enemyId: 1, pos: { x: 0, z: -3 }, amount: 5, crit: false }];
+  world.events = [{ type: 'attack', classId: player.classId, pos: { ...player.pos }, targets: [{ x: 0, z: -3 }] }];
   scene.afterStep(world);
   world.events = [];
 }
@@ -88,4 +87,31 @@ it('com o jogo pausado, a câmera não treme depois de um golpe', () => {
   scene.render(world, [], 1, 0);
   scene.render(world, [], 1, 0);
   expect(views.at(-1)).toEqual(views.at(-2));
+});
+
+describe('tremor da tela', () => {
+  /** How far the camera moved, after a skill, from where it stood. */
+  const shakeOf = (skill: SkillId) => {
+    const still = views.at(-1)!;
+    scene.beforeStep(world);
+    world.events = [{ type: 'cast', skill, pos: { x: 0, z: 0 } }];
+    scene.afterStep(world);
+    world.events = [];
+    scene.render(world, []);
+    return Math.hypot(...views.at(-1)!.map((value, i) => value - still[i]));
+  };
+
+  it.each(['lampejo', 'redemoinho', 'corteDeVento', 'fagulhas', 'flechaPerfurante', 'lequeDeFlechas'] as const)(
+    'a automática %s não treme', (skill) => expect(shakeOf(skill)).toBe(0),
+  );
+
+  it('a Pancada treme, e com "Sem tremor" não', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    expect(shakeOf('pancada')).toBeGreaterThan(0.05);
+    scene.reset();
+    scene.setOptions({ shake: false, glow: true });
+    scene.render(world, []);
+    expect(shakeOf('pancada')).toBe(0);
+    vi.mocked(Math.random).mockRestore();
+  });
 });
