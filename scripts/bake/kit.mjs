@@ -6,15 +6,19 @@ import { shaded } from './shade.mjs';
 
 export const TAU = Math.PI * 2;
 
-/** colour is a number, or a function that gets a point of the piece, before it is placed, and returns one. */
+/**
+ * colour is a number, or a function that returns one from a point of the piece, before it is placed,
+ * and from its place in the geometry when it has one: u along, v around.
+ */
 export function piece(geometry, colour, { at = [0, 0, 0], turn = [0, 0, 0], scale = 1, shine = 0, glow = 0 } = {}) {
   const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
   const position = g.getAttribute('position');
+  const uv = g.getAttribute('uv');
   const colours = new Float32Array(position.count * 3);
   const paint = new THREE.Color();
   const p = new THREE.Vector3();
   for (let i = 0; i < position.count; i++) {
-    paint.set(typeof colour === 'function' ? colour(p.fromBufferAttribute(position, i)) : colour).toArray(colours, i * 3);
+    paint.set(typeof colour === 'function' ? colour(p.fromBufferAttribute(position, i), uv?.getX(i), uv?.getY(i)) : colour).toArray(colours, i * 3);
   }
   for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
   g.setAttribute('color', new THREE.BufferAttribute(colours, 3));
@@ -100,6 +104,96 @@ export function bend(geometry, move) {
     move(p.fromBufferAttribute(position, i));
     position.setXYZ(i, p.x, p.y, p.z);
   }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Bends pieces that are ready, with their normals: move changes each point. */
+export function warp(pieces, move) {
+  const [p, n, a, b] = Array.from({ length: 4 }, () => new THREE.Vector3());
+  return [pieces].flat(9).map((g) => {
+    const [position, normal] = [g.getAttribute('position'), g.getAttribute('normal')];
+    for (let i = 0; i < position.count; i++) {
+      p.fromBufferAttribute(position, i);
+      n.fromBufferAttribute(normal, i);
+      // Two short steps on the surface say how it turns.
+      a.set(n.y, n.z, n.x).cross(n).setLength(1e-3);
+      b.crossVectors(n, a).setLength(1e-3).add(p);
+      a.add(p);
+      for (const point of [p, a, b]) move(point);
+      n.crossVectors(a.sub(p), b.sub(p)).normalize();
+      position.setXYZ(i, p.x, p.y, p.z);
+      normal.setXYZ(i, n.x, n.y, n.z);
+    }
+    return g;
+  });
+}
+
+/**
+ * A board of old wood, in points no farther apart than fine: rounded edges that years of hands
+ * wore pale, and veins along its longest side. stain(p, colour) may change the colour of each
+ * point, and carve then moves it.
+ */
+export function board(size, colour, where = {}, { round = 0.05, fine = 0.11, veins = 0.13, worn = 0.6, pale = 0xe6ae6e, seed = size[0] * 7 + size[1] * 3, carve, stain } = {}) {
+  const half = size.map((side) => side / 2);
+  const r = Math.min(round, ...half);
+  const cells = size.map((side) => Math.max(1, Math.round((side - 2 * r) / fine)));
+  const g = bend(new THREE.BoxGeometry(...size, ...cells.map((n) => n + 2)), (p) => {
+    const inner = p.toArray().map((value, axis) => {
+      // The first and the last row of points are the rounded edge.
+      const [h, n] = [half[axis], cells[axis]];
+      const row = Math.round(((value + h) / (2 * h)) * (n + 2));
+      return [row === 0 ? -h : row === n + 2 ? h : r - h + ((row - 1) * 2 * (h - r)) / n, h - r];
+    });
+    p.fromArray(inner.map(([value]) => value));
+    const core = new THREE.Vector3(...inner.map(([value, most]) => Math.max(-most, Math.min(most, value))));
+    p.sub(core);
+    if (p.lengthSq() > 0) p.setLength(r);
+    p.add(core);
+  });
+  const along = size.indexOf(Math.max(...size));
+  const [one, two] = [0, 1, 2].filter((axis) => axis !== along);
+  const [base, edge, out] = [new THREE.Color(colour), new THREE.Color(pale), new THREE.Color()];
+  const paint = (p) => {
+    const q = p.toArray();
+    const across = (q[one] + q[two] * 0.7) * 8 + seed + 0.7 * Math.sin(q[along] * 1.3 + seed);
+    out.copy(base).multiplyScalar(1 + veins * (0.65 * Math.sin(across) + 0.35 * Math.sin(across * 2.7 + q[along])));
+    // On a face one of these is 0; the next one is how far the closest edge is.
+    const near = q.map((value, axis) => half[axis] - Math.abs(value)).sort((a, b) => a - b)[1];
+    out.lerp(edge, worn * Math.max(0, 1 - near / (r * 1.7)) * (0.7 + 0.3 * Math.sin(q[along] * 6 + seed * 5)));
+    return stain?.(p, out) ?? out;
+  };
+  const painted = piece(g, paint);
+  return place(carve ? warp(painted, carve) : [painted], where)[0];
+}
+
+/** A flat band along some points, width by thick, that lies on the direction flat. u goes along it. */
+export function strip(points, width, thick, { flat = [1, 0, 0], along = points.length * 7, across = 12 } = {}) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+  const [middle, tangent, side, up] = Array.from({ length: 4 }, () => new THREE.Vector3());
+  const [at, uv, index] = [[], [], []];
+  const value = (amount, t) => (typeof amount === 'function' ? amount(t) : amount);
+  for (let i = 0; i <= along; i++) {
+    const t = i / along;
+    curve.getPointAt(t, middle);
+    curve.getTangentAt(t, tangent);
+    side.set(...flat).addScaledVector(tangent, -side.set(...flat).dot(tangent)).normalize();
+    up.crossVectors(tangent, side);
+    for (let j = 0; j <= across; j++) {
+      const angle = (j / across) * TAU;
+      const [w, h] = [(Math.cos(angle) * value(width, t)) / 2, (Math.sin(angle) * value(thick, t)) / 2];
+      at.push(middle.x + side.x * w + up.x * h, middle.y + side.y * w + up.y * h, middle.z + side.z * w + up.z * h);
+      uv.push(t, j / across);
+      if (i < along && j < across) {
+        const k = i * (across + 1) + j;
+        index.push(k, k + 1, k + across + 1, k + 1, k + across + 2, k + across + 1);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
   g.computeVertexNormals();
   return g;
 }
