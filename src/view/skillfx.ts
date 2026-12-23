@@ -373,7 +373,7 @@ export function createSkillFx(scene: THREE.Scene, kit: Kit) {
 
   function drawWind(hero: Vec, moved: Vec, left: number, dt: number): void {
     const there = presence(SKILLS.ventoAFavor.duration - left, left, 0.2, 0.5);
-    marks.add(pose(hero.x, 0.55, hero.z, 1.9), LOOK.wind, 0, BREEZE, 1.1 * there * lerp(0.6, 1, shine()), clock * 7);
+    marks.add(pose(hero.x, OVER, hero.z, 2), LOOK.wind, 0, BREEZE, 1.1 * there * lerp(0.6, 1, shine()), clock * 7);
     const speed = Math.hypot(moved.x, moved.z);
     if (speed < 0.5) return;
     gustDebt += dt * 34;

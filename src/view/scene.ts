@@ -34,8 +34,13 @@ import {
 } from './sprites';
 import { HeldWeapon } from './weapons';
 
-/** What the view remembers about a creature between frames. direction is the row of its sprite. */
-type EnemyView = { x: number; z: number; hp: number; flash: number; age: number; direction: number };
+/**
+ * What the view remembers about a creature between frames. direction is the row of its sprite,
+ * flash goes from 1 to 0 after a hit and glare is how white it gets.
+ */
+type EnemyView = {
+  x: number; z: number; hp: number; flash: number; glare: number; age: number; direction: number;
+};
 
 export type SceneOptions = { shake: boolean; glow: boolean };
 
@@ -51,6 +56,9 @@ const PHONE_FLASH = 0.6;
 /** Most pixels drawn per CSS pixel: the world costs far more than the numbers. */
 const MAX_RATIO = 2;
 const MAX_WORLD_RATIO_PHONE = 1.5;
+/** With more creatures than this hit at once, each one gets less white, down to LEAST_GLARE. */
+const FEW_HITS = 10;
+const LEAST_GLARE = 0.4;
 /** Middle of the hero's body, above the ground. */
 const HERO_MIDDLE = 0.9;
 
@@ -191,7 +199,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const viewOf = (e: Enemy): EnemyView => {
     let view = enemyViews.get(e);
     if (!view) {
-      view = { x: e.pos.x, z: e.pos.z, hp: e.hp, flash: 0, age: 0, direction: -1 };
+      view = { x: e.pos.x, z: e.pos.z, hp: e.hp, flash: 0, glare: 1, age: 0, direction: -1 };
       enemyViews.set(e, view);
     }
     return view;
@@ -304,10 +312,17 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
           break;
       }
     }
-    // Lost HP makes the creature flash, whatever hurt it.
+    // Lost HP makes the creature flash, whatever hurt it. A zone hurts dozens again and again,
+    // and all of them white would be a blinking wall.
+    let hits = 0;
+    for (const e of w.enemies) if (e.hp < viewOf(e).hp) hits++;
+    const glare = Math.min(1, Math.max(LEAST_GLARE, FEW_HITS / hits));
     for (const e of w.enemies) {
       const view = viewOf(e);
-      if (e.hp < view.hp) view.flash = 1;
+      if (e.hp < view.hp) {
+        view.flash = 1;
+        view.glare = glare;
+      }
       view.hp = e.hp;
     }
   }
@@ -338,7 +353,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       spot.z = z;
       view.direction = directionIndex(yaw, view.direction);
       // The walk itself is in the pictures; each creature is at a moment of its own.
-      sprites.add(spot, view.direction, frameIndex(t + e.id * 0.37, sprites.frames), f * flashLimit(), wide, tall);
+      sprites.add(spot, view.direction, frameIndex(t + e.id * 0.37, sprites.frames), f * view.glare * flashLimit(), wide, tall);
       shadows.add(pose(x, 0.05, z, radius * 1.15 * grow), WHITE);
       return;
     }
@@ -369,7 +384,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
         y = Math.abs(Math.sin(t * 24)) * 0.1;
       }
     }
-    creatures[e.kind].addFlashing(pose(x, y, z, wide, tall, long, pitch, yaw, roll), f * flashLimit());
+    creatures[e.kind].addFlashing(pose(x, y, z, wide, tall, long, pitch, yaw, roll), f * view.glare * flashLimit());
     shadows.add(pose(x, 0.05, z, radius * 1.15 * grow * (1 - y * 0.25)), WHITE);
   }
 

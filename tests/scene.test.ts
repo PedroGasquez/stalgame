@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SkillId, World } from '../src/sim/types';
+import { spawnEnemy } from '../src/sim/enemies';
 import { createWorld } from '../src/sim/world';
 import { createScene } from '../src/view/scene';
-import { HeroMotion } from '../src/view/sprites';
+import { HeroMotion, SpriteBatch } from '../src/view/sprites';
 
 /** Where the camera was in each picture. */
 const views = vi.hoisted(() => [] as number[][]);
@@ -87,6 +88,24 @@ it('com o jogo pausado, a câmera não treme depois de um golpe', () => {
   scene.render(world, [], 1, 0);
   scene.render(world, [], 1, 0);
   expect(views.at(-1)).toEqual(views.at(-2));
+});
+
+it('muitas criaturas atingidas de uma vez clareiam menos que uma só', async () => {
+  await vi.waitFor(() => expect(scene.sprites.bulim.current).toBeDefined());
+  const whitest = (creatures: number) => {
+    world = createWorld(1);
+    for (let i = 0; i < creatures; i++) spawnEnemy(world, 'bulim', { x: 3 + i * 0.1, z: 0 });
+    scene.beforeStep(world);
+    for (const e of world.enemies) e.hp -= 1;
+    scene.afterStep(world);
+    const add = vi.spyOn(SpriteBatch.prototype, 'add');
+    scene.render(world, []);
+    const flashes = add.mock.calls.map(([, , , flash]) => flash);
+    add.mockRestore();
+    return Math.max(...flashes);
+  };
+  expect(whitest(1)).toBeGreaterThan(0.8);
+  expect(whitest(60)).toBeLessThan(0.45);
 });
 
 describe('tremor da tela', () => {
