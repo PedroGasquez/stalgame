@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSave } from '../src/save';
-import { CLASSES, SKILLS } from '../src/sim/data';
+import { CARDS, CLASSES, SKILLS } from '../src/sim/data';
 import { SKILL_NAMES } from '../src/sim/names';
 import { baseXpToNext, choose, classXpToNext, gainXp } from '../src/sim/progression';
 import type { ClassId, SkillId, World } from '../src/sim/types';
 import { createWorld } from '../src/sim/world';
+import { describeCard } from '../src/view/cardtext';
 import { createHud } from '../src/view/hud';
 
 const on = { choose: vi.fn(), restart: vi.fn(), pause: vi.fn(), options: vi.fn() };
@@ -529,5 +530,14 @@ describe('ranking, janela de status e avisos', () => {
     click('.mute');
     expect(q('.mute').textContent).toBe('Som desligado');
     expect(JSON.parse(localStorage.getItem('stalgame.options')!)).toMatchObject({ sound: false, music: false });
+  });
+});
+
+describe('texto das cartas', () => {
+  it('diz de quantas em quantas mortes vem a vida, e "do dobro"', () => {
+    const { lifeOnKill } = CARDS.bulimDourado.effect;
+    const every = lifeOnKill! < 1 ? String(1 / lifeOnKill!) : 'cada criatura';
+    expect(describeCard('bulimDourado')).toContain(every);
+    expect(describeCard('relojimDourado')).toBe('O golpe crítico vale o triplo em vez do dobro');
   });
 });

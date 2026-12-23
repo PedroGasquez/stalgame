@@ -95,12 +95,17 @@ const times = (value: number) => ({ 2: 'o dobro', 3: 'o triplo' })[value] ?? `${
 
 const CARD_TEXTS: Record<keyof CardEffect, (value: number) => string> = {
   maxHp: (value) => `+${value} de vida máxima`,
-  lifeOnKill: (value) => `Recupera ${value} de vida a cada criatura derrotada`,
+  // Less than 1 by kill is told the other way round.
+  lifeOnKill: (value) =>
+    value < 1
+      ? `Recupera 1 de vida a cada ${decimal(1 / value)} criaturas derrotadas`
+      : `Recupera ${decimal(value)} de vida a cada criatura derrotada`,
   moveSpeed: (value) => `Anda ${percent(value)} mais rápido`,
   attackSpeed: (value) => `Ataca ${percent(value)} mais rápido`,
   damage: (value) => `+${percent(value)} de dano`,
   critMultiplier: (value) =>
-    `O golpe crítico vale ${times(DAMAGE.critMultiplier + value)} em vez de ${times(DAMAGE.critMultiplier)}`,
+    // "de o dobro" is written "do dobro".
+    `O golpe crítico vale ${times(DAMAGE.critMultiplier + value)} em vez ${times(DAMAGE.critMultiplier).replace(/^o /, 'do ')}`,
 };
 
 /** What a card does while equipped. */
