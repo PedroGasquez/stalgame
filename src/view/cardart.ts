@@ -159,47 +159,49 @@ const hanger = (x: number, y: number, size: number, turn = 0) =>
   at(x, y, cord('M0-12V-16C0-20 6-19 6-24C6-29-2-30-4-25', '#ffe08a', 3.4, 2.6) + cord('M-15 0L0-12L15 0z', '#f0b440', 4, 2.6), size, turn);
 
 /** The wardrobe who is king. His middle is on 0; he is about 180 wide with the cloak, and 200 high with the crown. */
-function rei({ id }: Paint): string {
+function rei({ id, golden }: Paint): string {
   const [wood, door, gold, wine] = ['wood', 'door', 'brass', 'wine'].map((name) => `url(#${id}${name})`);
   const teeth = 'M0 6L-6 12L6 19L-6 26L6 33L-6 40L6 47L-6 54L0 60';
-  const sleeve = 'M50-26C76-24 88 2 56 22';
+  const sleeve = 'M50-28C78-26 90 2 56 22';
   const ticks = Array.from({ length: 11 }, (_, i) => {
     const x = (i - 5) * 5.8;
-    return `M${x.toFixed(1)} ${(-62.5 - 6 * (x / 32) ** 2).toFixed(1)}v${i % 2 ? 4.5 : 7.5}`;
+    return `M${x.toFixed(1)} ${(-62 - 6 * (x / 32) ** 2).toFixed(1)}v${i % 2 ? 5 : 8.5}`;
   }).join('');
-  const eye = (x: number) => at(x, -20,
-    inked('<circle r="16" fill="#fff6e0"/>', 2.6) +
-    shape('M-4.5 1A6.4 6.4 0 1 1 4.5 1L7 12H-7z', '#2c1713') + dot(-2.4, -6.5, 2.4, 2.6, '#fff') +
-    // Heavy lids: nobody here is worth opening them.
-    inked(shape('M-16.5-3C-15-22 15-22 16.5-3C8-6-8-6-16.5-3z', '#a3552c'), 2.6) + line('M-11-10C-6-15 4-15 9-12', '#d88a4e', 2.6, 'opacity=".8" stroke-linecap="round"'));
-  return `<defs>${linear(`${id}wood`, ['#a04a26', '#74311b', '#4b1c12'])}${linear(`${id}door`, ['#e08c44', '#c06c30', '#8f441d'])}
-      ${linear(`${id}brass`, ['#fff3b0', '#f7bd3a', '#b8690f'])}${linear(`${id}wine`, ['#d8405a', '#a01c38', '#5a1028'])}
-      ${round(`${id}velvet`, ['#f0647c', '#c02a46', '#6e1230'])}${round(`${id}nose`, ['#ffb08a', '#e0603c', '#96301a'])}${round(`${id}slipper`, ['#6fd0cf', '#23818b', '#0f4752'])}</defs>
-    ${inked(shape('M0-46C62-46 78 10 90 66C60 84-60 84-90 66C-78 10-62-46 0-46z', wine))}
+  // Heavy lids: nobody here is worth opening them all the way.
+  const eye = (x: number) => at(x, -23,
+    inked('<circle r="18" fill="#fff6e0"/>', 2.6) +
+    shape('M-4.8 5A7 7 0 1 1 4.8 5L7.6 14H-7.6z', '#2c1713') + dot(-2.6, -2.4, 2.6, 2.8, '#fff') +
+    inked(shape('M-18.2-3C-18-24 18-24 18.2-3C8-8-8-8-18.2-3z', '#b5622f'), 2.6) + line('M-12-12C-7-17 5-17 10-13', '#eba35e', 2.6, 'opacity=".9" stroke-linecap="round"'));
+  // The paper pattern goes without the cloak, or nobody would guess a wardrobe.
+  const cloak = !golden ? '' : `${inked(shape('M0-46C62-46 78 10 90 66C60 84-60 84-90 66C-78 10-62-46 0-46z', wine))}
     ${twice(line('M60-14C68 12 72 40 73 70M76 24C79 38 81 52 82 66', '#4a0c22', 2.6, 'opacity=".6" stroke-linecap="round"') +
       cord('M46-40C68-30 80 14 90 66C80 72 66 76 52 78', '#fff6e2', 9, 3) +
-      line('M67-9l4-2M76 18l4-1M83 44l4-1M72 74l1 4M58 76l0 4', INK, 3.4, 'stroke-linecap="round"'))}
-    ${inked(at(-73, 44, '<rect x="-7" y="-7" width="14" height="14" rx="2" fill="#2f9aa2"/>', 1, 12) + at(71, 56, '<rect x="-6" y="-6" width="12" height="12" rx="2" fill="#f0b440"/>', 1, -9), 2)}
-    ${twice(inked(dot(23, 78, 20, 13, `url(#${id}slipper)`) + '<circle cx="25" cy="73" r="7" fill="#fff6e2"/>') + line('M8 79C9 74 12 71 16 70', '#fff', 2.6, 'opacity=".5" stroke-linecap="round"'))}
-    ${inked(shape('M-50-40H50V67C36 62 26 75 0 75C-26 75-36 62-50 67z', wood))}
+      line('M67-9l4-2M76 18l4-1M83 44l4-1M72 74l1 4M58 76l0 4', INK, 3, 'stroke-linecap="round"'))}
+    ${inked(at(-73, 44, '<rect x="-7" y="-7" width="14" height="14" rx="2" fill="#2f9aa2"/>', 1, 12) + at(71, 56, '<rect x="-6" y="-6" width="12" height="12" rx="2" fill="#f0b440"/>', 1, -9), 2)}`;
+  return `<defs>${linear(`${id}wood`, ['#b4582e', '#84391d', '#56210f'])}${linear(`${id}door`, ['#f0a052', '#d07a36', '#9c4e20'])}
+      ${linear(`${id}brass`, ['#fff3b0', '#f7bd3a', '#b8690f'])}${linear(`${id}wine`, ['#d8405a', '#a01c38', '#5a1028'])}
+      ${round(`${id}velvet`, ['#f0647c', '#c02a46', '#6e1230'])}${round(`${id}nose`, ['#ffb08a', '#e0603c', '#96301a'])}${round(`${id}slipper`, ['#6fd0cf', '#23818b', '#0f4752'])}</defs>
+    ${cloak}
+    ${twice(inked(dot(24, 79, 21, 13, `url(#${id}slipper)`) + '<circle cx="26" cy="74" r="7.5" fill="#fff6e2"/>') + line('M8 80C9 75 12 72 16 71', '#fff', 2.6, 'opacity=".5" stroke-linecap="round"'))}
+    ${inked(shape('M-51-42H51V67C36 62 26 75 0 75C-26 75-36 62-51 67z', wood))}
     ${inked(`<rect x="-44" y="5" width="44" height="56" rx="3" fill="${door}"/><rect x="0" y="5" width="44" height="56" rx="3" fill="${door}"/>`)}
-    ${twice(inked(shape('M12 40C12 35 20 36 24 32C28 36 36 35 36 40V55H12z', '#9a4e20'), 2) + line('M39 11V55', '#ffcf8e', 2.4, 'opacity=".55" stroke-linecap="round"') + line('M18 42V51M24 40V52M30 42V51', '#c67a3c', 1.8, 'stroke-linecap="round"'))}
+    ${twice(inked(shape('M12 40C12 35 20 36 24 32C28 36 36 35 36 40V55H12z', '#aa5a26'), 2) + line('M39 11V55', '#ffdca4', 2.4, 'opacity=".6" stroke-linecap="round"') + line('M18 42V51M24 40V52M30 42V51', '#d98c48', 1.8, 'stroke-linecap="round"'))}
     ${cord(teeth, '#fff6e2', 5, 2.4)}
     ${twice(inked(shape('M0 13C8 6 20 8 27 12C35 17 42 12 40 3C53 7 54 22 41 29C27 37 8 33 0 22z', gold)))}
     ${line('M-30 16C-22 11-12 10-5 14M8 14C14 11 22 13 28 17', '#fff', 2.8, 'opacity=".8" stroke-linecap="round"')}
-    ${inked(`<rect x="-46" y="-38" width="92" height="36" fill="#4b1c12"/><rect x="-53" y="-4" width="106" height="8.5" rx="4" fill="${gold}"/>`)}
-    ${twice(eye(22))}${inked(`<circle cx="0" cy="2" r="10" fill="url(#${id}nose)"/>`)}${dot(-3.4, -2, 3, 2.4, '#fff', 'opacity=".85"')}
-    ${twice(cord(sleeve, '#fff6e2', 15) + line(sleeve, '#23818b', 15, 'stroke-dasharray="7 7"') + inked(dot(56, 23, 5, 10, '#23818b', 'transform="rotate(52 56 23)"')) +
-      inked(shape('M44-44C58-50 72-40 68-30C70-20 58-14 51-20C44-20 42-26 44-32z', '#fff6e2')) + line('M55-38l3 3M61-28l2 3M51-28l1 4', INK, 3.2, 'stroke-linecap="round"'))}
-    ${cord('M-39-37L-12-40', '#f7bd3a', 6.5, 2.6)}${cord('M12-46L39-40', '#f7bd3a', 6.5, 2.6)}
-    ${inked(shape('M-45-66H45L60-51H-60z', '#b05a2e') + shape('M-60-51H60L55-40C36-43-36-43-55-40z', wood))}
-    ${line('M-55-50H54', '#ffcf8e', 2.4, 'opacity=".7" stroke-linecap="round"')}
-    ${hanger(-24, -82, 0.8, -9)}${hanger(24, -82, 0.8, 9)}
-    ${inked(shape('M-29-66C-42-92-18-101 0-101C18-101 42-92 29-66C14-58-14-58-29-66z', `url(#${id}velvet)`) + `<circle cx="0" cy="-102" r="6" fill="${gold}"/>`)}
-    ${line('M-3-95C-7-86-7-76-6-68M-17-94C-25-84-25-74-21-66M12-96C22-86 24-76 21-66', '#6e1230', 2.4, 'opacity=".65" stroke-linecap="round"')}
-    ${inked(shape('M-34-73C-18-63 18-63 34-73L31-56C16-47-16-47-31-56z', '#ffdc62'))}${line(ticks, INK, 2, 'opacity=".85"')}
-    ${line('M-33-71C-17-62 17-62 33-71M-31-58C-16-49 16-49 31-58', '#c77d16', 2.4)}
-    ${hanger(-24, -67, 0.72, -5)}${hanger(24, -67, 0.72, 5)}${hanger(0, -61, 0.8)}`;
+    ${inked(`<rect x="-46" y="-44" width="92" height="42" fill="#5d2415"/><rect x="-54" y="-4" width="108" height="8.5" rx="4" fill="${gold}"/>`)}
+    ${twice(eye(21.5))}${inked(`<circle cx="0" cy="2" r="10.5" fill="url(#${id}nose)"/>`)}${dot(-3.4, -2, 3, 2.4, '#fff', 'opacity=".85"')}
+    ${twice(cord(sleeve, '#fff6e2', 15) + line(sleeve, '#2f9aa2', 15, 'stroke-dasharray="7 7"') + inked(dot(56, 23, 5, 10, '#23818b', 'transform="rotate(52 56 23)"')) +
+      inked(shape('M46-47C60-53 74-43 70-33C72-23 60-17 53-23C46-23 44-29 46-35z', '#fff6e2')) + line('M57-41l3 3M63-31l2 3M53-31l1 4', INK, 3, 'stroke-linecap="round"'))}
+    ${inked(shape('M-46-70H46L61-55H-61z', '#c4683a') + shape('M-61-55H61L56-44C36-47-36-47-56-44z', wood))}
+    ${line('M-55-54H54', '#ffcf8e', 2.4, 'opacity=".7" stroke-linecap="round"')}
+    ${cord('M-41-43L-13-44', '#ffc94a', 6.4, 2.6)}${cord('M12-51L41-44', '#ffc94a', 6.4, 2.6)}
+    ${hanger(-25, -87, 0.78, -10)}${hanger(25, -87, 0.78, 10)}
+    ${inked(shape('M-29-70C-43-98-18-107 0-107C18-107 43-98 29-70C14-62-14-62-29-70z', `url(#${id}velvet)`) + `<circle cx="0" cy="-108" r="6" fill="${gold}"/>`)}
+    ${line('M-3-101C-7-92-7-84-6-76M-17-99C-25-90-25-80-21-72M12-101C22-92 24-82 21-72', '#6e1230', 2.4, 'opacity=".65" stroke-linecap="round"')}
+    ${hanger(-24, -73, 0.68, -7)}${hanger(24, -73, 0.68, 7)}${hanger(0, -68, 0.8)}
+    ${inked(shape('M-35-75C-18-65 18-65 35-75L32-57C16-48-16-48-32-57z', '#ffdc62'))}${line(ticks, INK, 2, 'opacity=".85"')}
+    ${line('M-34-73.5C-17-64 17-64 34-73.5M-32-58.5C-16-49.5 16-49.5 32-58.5', '#d98f1c', 2.6)}`;
 }
 
 const CREATURES: Record<EnemyKind, (paint: Paint) => string> = { bulim, novelo, relojim, rei };
@@ -289,17 +291,17 @@ const GREAT: Record<EnemyKind, (id: string) => string> = {
     ${tuft(26, 226, 1, '#110f33')}${tuft(178, 226, 1.1, '#110f33')}`,
   // The attic where he receives: morning in the round window, curtains and a carpet.
   rei: (id) => {
-    const drape = shape('M-4-4H70C68 60 52 104 27 130C40 168 38 214 34 262H-4z', `url(#${id}drape)`) +
-      line('M52 10C50 60 38 100 20 126M34 10C32 60 24 96 12 124M16 136C24 170 24 214 21 256M8 136C11 170 11 214 9 256', '#5a0d28', 3.4, 'opacity=".55"') +
-      line('M61 12C59 58 48 96 30 122M29 146C33 180 32 214 30 254', '#ff8f9c', 2.4, 'opacity=".6"');
+    const drape = shape('M-4-4H60C58 56 46 100 25 130C38 168 36 214 32 262H-4z', `url(#${id}drape)`) +
+      line('M44 10C42 60 34 100 18 126M30 10C28 60 22 96 11 124M15 136C23 170 23 214 20 256M8 136C11 170 11 214 9 256', '#5a0d28', 3.4, 'opacity=".55"') +
+      line('M52 12C50 58 42 96 27 122M27 146C31 180 30 214 28 254', '#ff8f9c', 2.4, 'opacity=".6"');
     const tie = cord('M-4 122C10 134 22 134 31 126', '#f7bd3a', 6, 2.4) + inked(shape('M22 136L17 160H33L28 136z', '#f7bd3a') + '<circle cx="25" cy="135" r="6" fill="#ffe08a"/>', 2.4) + line('M22 144L20 158M25 144V158M28 144L30 158', '#a5651d', 1.8);
     const side = inked(drape) + tie;
-    return `<defs>${linear(`${id}wall`, ['#241043', '#4d1c56', '#7c2a4e'])}${linear(`${id}pane`, ['#8fd8e0', '#e6f3cf', '#fff1b8', '#ffd47a'])}${halo(`${id}halo`, '#fff8d8')}
+    return `<defs>${linear(`${id}wall`, ['#241043', '#4d1c56', '#7c2a4e'])}${linear(`${id}pane`, ['#8fd8e0', '#e6f3cf', '#fff1b8', '#ffd47a'])}${halo(`${id}halo`, '#fffbe6')}
         ${linear(`${id}drape`, ['#ef4f68', '#b3213f', '#6e1230'])}${linear(`${id}floor`, ['#b8703a', '#54260f'])}</defs>
       ${all(`url(#${id}wall)`)}<circle cx="100" cy="104" r="86" fill="${INK}"/><circle cx="100" cy="104" r="81" fill="#f0b440"/><circle cx="100" cy="104" r="74" fill="${INK}"/><circle cx="100" cy="104" r="72" fill="url(#${id}pane)"/>
       ${cloud(66, 68, 0.6, '#fff', '#cfeaea')}${cloud(142, 88, 0.7, '#fff', '#cfeaea')}
       ${line('M100 32V176M28 104H172M49 53L151 155M151 53L49 155', '#8a4a22', 4.4)}<circle cx="100" cy="104" r="72" fill="none" stroke="#fff3b0" stroke-width="2.4"/>
-      ${rays(100, 104, 16, 230, '#fff3c4', 0.2)}<circle cx="100" cy="104" r="104" fill="url(#${id}halo)" opacity=".8"/>
+      ${rays(100, 104, 16, 230, '#fff3c4', 0.2)}<circle cx="100" cy="112" r="112" fill="url(#${id}halo)"/>
       ${shape('M0 206H200V280H0z', `url(#${id}floor)`)}${line('M0 206H200', INK, 3)}${line('M58 206L20 280M142 206L180 280M30 206L-30 280M170 206L230 280', '#4a1f0c', 2.2, 'opacity=".6"')}
       ${inked(shape('M66 206H134L166 284H34z', '#b3213f'))}${line('M73 206L45 284M127 206L155 284', '#ffd76a', 3.4)}
       ${side}<g transform="translate(200 0) scale(-1 1)">${side}</g>`;
@@ -311,7 +313,7 @@ const STAND: Record<EnemyKind, { day: [number, number, number]; great: [number, 
   bulim: { day: [101, 150, 0.88], great: [99, 178, 0.98] },
   novelo: { day: [98, 144, 1.02], great: [98, 176, 1.2] },
   relojim: { day: [103, 146, 0.88], great: [104, 180, 0.94] },
-  rei: { day: [100, 158, 0.86], great: [100, 156, 0.94] },
+  rei: { day: [100, 154, 1], great: [100, 157, 0.96] },
 };
 
 /** The cloth of the frame, its shade and the stitches. */
@@ -329,7 +331,7 @@ const EMBLEM: Record<HordeKind, string> = {
 };
 
 /** And on the one of the king, a crown of hangers. */
-const CREST = `<path d="M-19 14H19V8H-19z"/><path d="M-17 4L-11-5L-5 4zM-7 4L0-7L7 4zM5 4L11-5L17 4z" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/><path d="M-11-5V-7C-11-10-8-9-8-12M0-7V-10C0-13 4-12 4-15.5C4-19-1-19-2-16M11-5V-7C11-10 14-9 14-12" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>`;
+const CREST = `<path d="M-18 11H18V6H-18z"/><path d="M-20-6L-10 0L0-7L10 0L20-6L17 3H-17z"/><path d="M-19-6C-19-9-14-9-14-12C-14-15-19-15-20-13M0-7V-9C0-12 5-12 5-15C5-19-2-19-3-16M19-6C19-9 24-9 24-12C24-15 19-15 18-13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>`;
 
 const box = (inset: number, radius: number, more: string) =>
   `<rect x="${inset}" y="${inset}" width="${200 - inset * 2}" height="${280 - inset * 2}" rx="${radius}" ${more}/>`;
@@ -373,9 +375,9 @@ function golden(from: HordeKind, id: string): string {
 function royal(id: string): string {
   const [x, y, size] = STAND.rei.great;
   const gold = `url(#${id}gold)`;
-  // The black tails of the ermine, all around.
-  const tails = [...Array.from({ length: 11 }, (_, i) => [[29 + i * 14.2, 17.5], [29 + i * 14.2, 262.5]]), ...Array.from({ length: 16 }, (_, i) => [[17.5, 29.5 + i * 14.7], [182.5, 29.5 + i * 14.7]])]
-    .flat().map(([tx, ty], i) => `M${tx.toFixed(1)} ${(ty - 2).toFixed(1)}l${i % 2 ? 1 : -1} 4`).join('');
+  // The small dark tails of the ermine, all around.
+  const tails = [...Array.from({ length: 8 }, (_, i) => [[37 + i * 18, 17.5], [37 + i * 18, 262.5]]), ...Array.from({ length: 12 }, (_, i) => [[17.5, 41 + i * 18], [182.5, 41 + i * 18]])]
+    .flat().map(([tx, ty]) => `M${tx} ${ty - 1.6}v3.2`).join('');
   const corner = (cx: number, cy: number, turn: number) =>
     at(cx, cy, inked([0, 90, 22, 68].map((way) => dot(17, 0, 13, 5.5, gold, `transform="rotate(${way})"`)).join('') + dot(20, 0, 15, 7.5, gold, 'transform="rotate(45)"') + '<circle r="10.5" fill="#23a3a6"/>', 2.4) +
       dot(-3, -3.5, 3.4, 2.6, '#fff', 'opacity=".9"'), 1, turn);
@@ -384,22 +386,23 @@ function royal(id: string): string {
     ${box(3, 17, `fill="url(#${id}cloth)" stroke="${INK}" stroke-width="5"`)}${box(8.5, 13, `fill="none" stroke="${gold}" stroke-width="3" stroke-dasharray="1 6" stroke-linecap="round"`)}
     <g clip-path="url(#${id}window)">${GREAT.rei(id)}${shadow(x, y + 82 * size, size)}</g>
     ${box(17.5, 9, `fill="none" stroke="${INK}" stroke-width="14"`)}${box(17.5, 9, `fill="none" stroke="${gold}" stroke-width="10.5"`)}${box(17.5, 9, 'fill="none" stroke="#fff6e2" stroke-width="7"')}
-    ${line(tails, INK, 2.6, 'stroke-linecap="round"')}
+    ${line(tails, '#6b4a3a', 2.6, 'stroke-linecap="round"')}
     ${corner(14, 14, 0)}${corner(186, 14, 90)}${corner(186, 266, 180)}${corner(14, 266, 270)}
     ${at(x, y, CREATURES.rei({ id, golden: true }), size)}
     ${court('bulim', 42, 230, 0.27)}${court('novelo', 160, 229, 0.34)}
-    ${inked(shape('M56 249L46 260L56 271H144L154 260L144 249z', gold))}${line('M60 253H140M60 267H140', '#fffbe0', 1.6, 'stroke-dasharray="3 4" stroke-linecap="round"')}
-    <g transform="translate(100 260) scale(.72)" fill="#7c1431" color="#7c1431">${CREST}</g>${spark(72, 260, 0.6, '#7c1431')}${spark(128, 260, 0.6, '#7c1431')}
+    ${inked(shape('M58 246L46 259L58 272H142L154 259L142 246z', gold))}${line('M62 250.5H138M62 267.5H138', '#fffbe0', 1.6, 'stroke-dasharray="3 4" stroke-linecap="round"')}
+    <g transform="translate(100 260.5) scale(.86)" fill="#7c1431" color="#7c1431">${CREST}</g>${spark(66, 259, 0.7, '#7c1431')}${spark(134, 259, 0.7, '#7c1431')}
     ${spark(166, 62, 1.3)}${spark(36, 84, 0.8)}${spark(152, 34, 0.7)}${spark(52, 38, 0.6)}`;
 }
 
 /** A pattern on brown paper: the creature is still to be sewn. */
 function missing(from: EnemyKind, rare: boolean, id: string): string {
   const [x, y, size] = STAND[from].day;
+  const king = from === 'rei';
   const chalk = rare ? '#ffdf7a' : '#fff4dc';
   const marks = Array.from({ length: 12 }, (_, i) => `M10 ${26 + i * 20.5}h${i % 2 ? 6 : 11}`).join('');
-  return `<defs>${linear(`${id}paper`, rare ? ['#d9a95c', '#a8742f'] : ['#d3a875', '#a67a4c'])}
-      <filter id="${id}cut" x="-10%" y="-10%" width="120%" height="120%"><feMorphology in="SourceAlpha" operator="dilate" radius="3.2" result="wide"/><feFlood flood-color="${chalk}"/><feComposite in2="wide" operator="in" result="edge"/><feFlood flood-color="#5a3820"/><feComposite in2="SourceAlpha" operator="in" result="body"/><feMerge><feMergeNode in="edge"/><feMergeNode in="body"/></feMerge></filter></defs>
+  return `<defs>${linear(`${id}paper`, king ? ['#c4566c', '#7a2440'] : rare ? ['#d9a95c', '#a8742f'] : ['#d3a875', '#a67a4c'])}
+      <filter id="${id}cut" x="-10%" y="-10%" width="120%" height="120%"><feMorphology in="SourceAlpha" operator="dilate" radius="3.2" result="wide"/><feFlood flood-color="${chalk}"/><feComposite in2="wide" operator="in" result="edge"/><feFlood flood-color="${king ? '#430f24' : '#5a3820'}"/><feComposite in2="SourceAlpha" operator="in" result="body"/><feMerge><feMergeNode in="edge"/><feMergeNode in="body"/></feMerge></filter></defs>
     ${box(3, 17, `fill="url(#${id}paper)" stroke="${INK}" stroke-width="5"`)}
     ${line('M20 60C70 40 130 96 184 52M20 226C80 206 120 246 184 214M44 12V268M156 12V268', chalk, 1.6, 'opacity=".35" stroke-dasharray="7 6"')}
     ${line(marks, chalk, 2, 'opacity=".55"')}${box(10.5, 12, `fill="none" stroke="${chalk}" stroke-width="2.2" stroke-dasharray="9 6" opacity=".7"`)}
@@ -419,7 +422,7 @@ export function cardArt(card: CardId, found: boolean): string {
 }
 
 /** Where the face of each creature is, from its middle, and how much of it a small picture shows. */
-const CLOSE_UP: Record<EnemyKind, [number, number, number]> = { bulim: [0, -4, 62], novelo: [4, -8, 60], relojim: [22, -4, 68], rei: [0, -38, 66] };
+const CLOSE_UP: Record<EnemyKind, [number, number, number]> = { bulim: [0, -4, 62], novelo: [4, -8, 60], relojim: [22, -4, 68], rei: [0, -40, 68] };
 
 /** The creature of a card alone, on a square, for the small places of the interface. */
 export function cardFace(card: CardId): string {
