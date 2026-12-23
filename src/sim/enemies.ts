@@ -30,7 +30,7 @@ export function enemyHp(kind: EnemyKind, t: number): number {
 
 export function spawnEnemy(w: World, kind: EnemyKind, pos: Vec): Enemy {
   const hp = enemyHp(kind, w.time);
-  const enemy: Enemy = { id: w.nextId++, kind, pos, hp, maxHp: hp, timer: 0, contactTimer: 0 };
+  const enemy: Enemy = { id: w.nextId++, kind, pos, hp, maxHp: hp, timer: 0, contactTimer: 0, calm: false };
   w.enemies.push(enemy);
   return enemy;
 }

@@ -86,7 +86,7 @@ export function updateZones(w: World, dt: number): void {
 /** Leaves a zone on the ground, which hurts for the first time right away. */
 export function placeZone(w: World, skill: ZoneSkillId, pos: Vec): void {
   const { radius, duration } = SKILLS[skill];
-  const zone: Zone = { skill, pos, radius, left: duration, tick: 0 };
+  const zone: Zone = { skill, pos, radius, left: duration, tick: 0, castId: w.nextId++, total: 0 };
   w.zones.push(zone);
   tickZone(w, zone);
 }

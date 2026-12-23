@@ -49,6 +49,7 @@ export const DROP_COLOR: Record<Drop['kind'], THREE.Color> = {
   xp: TURQUOISE,
   sucata: new THREE.Color(COLORS.brass),
   pocao: ROSE,
+  carta: CREAM,
 };
 
 type Triple = [number, number, number];
@@ -173,6 +174,8 @@ export const DROP_SHAPES: Record<Drop['kind'], () => THREE.BufferGeometry[]> = {
     part(new THREE.TorusGeometry(0.19, 0.095, 4, 6), COLORS.brass),
     part(new THREE.TorusGeometry(0.1, 0.03, 4, 6), COLORS.bark),
   ],
+  // A card, standing.
+  carta: () => [part(box(), COLORS.cream, [0, 0.2, 0], [0.5, 0.7, 0.05])],
   // A little corked flask.
   pocao: () => [
     part(ball(9), COLORS.rose, [0, 0, 0], [0.3, 0.27, 0.3]),

@@ -1,5 +1,5 @@
 // Every balance number of the game lives in this file.
-import type { ButtonSkillId, ClassId, SkillId, Stat } from './types';
+import type { ButtonSkillId, CardEffect, CardId, ClassId, EnemyKind, SkillId, Stat } from './types';
 
 export const HERO = {
   /** Units per second. */
@@ -214,3 +214,41 @@ export const DROPS = {
 
 /** Radius that counts a creature's neighbours when aiming at a group. */
 export const DENSITY_RADIUS = 3;
+
+export const CARD_SLOTS = 2;
+
+export const CARDS: Record<CardId, { from: EnemyKind; golden: boolean; effect: CardEffect }> = {
+  bulim: { from: 'bulim', golden: false, effect: { maxHp: 30 } },
+  bulimDourado: { from: 'bulim', golden: true, effect: { lifeOnKill: 1 } },
+  novelo: { from: 'novelo', golden: false, effect: { moveSpeed: 0.08 } },
+  noveloDourado: { from: 'novelo', golden: true, effect: { attackSpeed: 0.2 } },
+  relojim: { from: 'relojim', golden: false, effect: { damage: 0.1 } },
+  relojimDourado: { from: 'relojim', golden: true, effect: { critMultiplier: 1 } },
+};
+
+/** Chance of a card, by kill. */
+export const CARD_CHANCE = { common: 0.0006, golden: 0.00015 };
+
+export const CALM = {
+  /** Calm Bulins around the hero when a match starts, between these distances. */
+  atStart: 14,
+  minDistance: 9,
+  maxDistance: 26,
+  /** Share of the new Bulins that arrives calm. */
+  share: 0.35,
+  /** Units per second while strolling. */
+  speed: 0.7,
+  /** A hit also angers the ones of the same kind this close. */
+  angerRadius: 4,
+};
+
+export const CASTING = {
+  /** Seconds of preparation. 0 goes off at once. */
+  time: {
+    pancada: 0.35, muralha: 0,
+    chuvaDeBrasas: 0.7, circuloDeVelas: 0.45,
+    tempestadeDeFlechas: 0.6, ventoAFavor: 0,
+  } satisfies Record<ButtonSkillId, number>,
+  /** The hero walks at this fraction of the speed meanwhile. */
+  moveSpeed: 0.6,
+};

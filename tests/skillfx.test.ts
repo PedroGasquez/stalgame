@@ -104,7 +104,7 @@ describe('efeitos das skills', () => {
     const show = (skill: ZoneSkillId) => {
       fx.clear();
       const { duration, radius } = SKILLS[skill];
-      world.zones = [{ skill, pos: HERE, radius, left: duration / 2, tick: 0.1 }];
+      world.zones = [{ skill, pos: HERE, radius, left: duration / 2, tick: 0.1 , castId: 1, total: 0}];
       for (let i = 0; i < 20; i++) draw();
       return [candles().length, arrows().length];
     };

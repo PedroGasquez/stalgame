@@ -1,4 +1,4 @@
-import type { ClassId, SkillId, Stat } from './types';
+import type { CardId, ClassId, SkillId, Stat } from './types';
 
 // Names the player reads, the same everywhere.
 
@@ -31,4 +31,13 @@ export const SKILL_NAMES: Record<SkillId, string> = {
   lequeDeFlechas: 'Leque de Flechas',
   tempestadeDeFlechas: 'Tempestade de Flechas',
   ventoAFavor: 'Vento a Favor',
+};
+
+export const CARD_NAMES: Record<CardId, string> = {
+  bulim: 'Carta Bulim',
+  bulimDourado: 'Carta Bulim Dourado',
+  novelo: 'Carta Novelo',
+  noveloDourado: 'Carta Novelo Dourado',
+  relojim: 'Carta Relojim',
+  relojimDourado: 'Carta Relojim Dourado',
 };

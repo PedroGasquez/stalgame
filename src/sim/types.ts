@@ -47,6 +47,9 @@ export type Zone = {
   left: number;
   /** Seconds until it hurts again. */
   tick: number;
+  castId: number;
+  /** Damage dealt so far. */
+  total: number;
 };
 
 /** A Fagulhas burst in progress. */
@@ -58,6 +61,24 @@ export type Burst = {
   /** Damage dealt by the burst so far. */
   total: number;
 };
+
+export type CardId = 'bulim' | 'bulimDourado' | 'novelo' | 'noveloDourado' | 'relojim' | 'relojimDourado';
+
+/** What a card adds. Everything is a sum, and 0 or absent changes nothing. */
+export type CardEffect = {
+  maxHp?: number;
+  /** HP recovered by each kill. */
+  lifeOnKill?: number;
+  /** Fractions: 0.08 is 8% more. */
+  moveSpeed?: number;
+  attackSpeed?: number;
+  damage?: number;
+  /** Added to DAMAGE.critMultiplier. */
+  critMultiplier?: number;
+};
+
+/** A button skill being prepared. It goes off at pos when left reaches 0. */
+export type Casting = { skill: ButtonSkillId; pos: Vec; left: number; total: number };
 
 export type Choice = { id: string; kind: 'skill' | 'upgrade' | 'stat' | 'class'; label: string };
 
@@ -76,6 +97,9 @@ export type Player = {
   cooldowns: Partial<Record<SkillId, number>>;
   attackTimer: number;
   sucata: number;
+  /** Cards in effect, at most CARD_SLOTS. */
+  cards: CardId[];
+  casting: Casting | null;
 };
 
 export type EnemyKind = 'bulim' | 'novelo' | 'relojim';
@@ -90,11 +114,15 @@ export type Enemy = {
   timer: number;
   /** Seconds until this creature can hurt the hero again. */
   contactTimer: number;
+  /** It strolls and hurts nobody, until it or a neighbour of its kind is hit. */
+  calm: boolean;
 };
 
 export type Drop = {
   id: number;
-  kind: 'xp' | 'sucata' | 'pocao';
+  kind: 'xp' | 'sucata' | 'pocao' | 'carta';
+  /** Only for kind 'carta'. */
+  card?: CardId;
   pos: Vec;
   /** XP, sucata, or the fraction of maximum HP a potion heals. */
   value: number;
@@ -106,6 +134,16 @@ export type GameEvent =
   | { type: 'damage'; enemyId: number; pos: Vec; amount: number; crit: boolean; total?: number }
   | { type: 'kill'; kind: EnemyKind; pos: Vec }
   | { type: 'levelUp'; track: 'base' | 'class' }
+  | { type: 'classChange'; classId: ClassId; pos: Vec }
+  /** A card fell on the ground. */
+  | { type: 'cardDrop'; card: CardId; pos: Vec }
+  /** The hero took a card. equipped: it went into a free slot and already counts. */
+  | { type: 'cardFound'; card: CardId; equipped: boolean }
+  /** A creature, or a group of them, stopped being calm. */
+  | { type: 'angered'; pos: Vec }
+  | { type: 'castStart'; skill: ButtonSkillId; pos: Vec; time: number }
+  /** Damage of one cast so far, each time it grows. castId tells casts apart. */
+  | { type: 'castTotal'; castId: number; skill: ButtonSkillId; pos: Vec; total: number }
   | { type: 'pickup'; kind: Drop['kind']; value: number }
   | { type: 'playerHit'; amount: number }
   /** A basic attack went out. targets are the creatures it reached, the aimed one first. */

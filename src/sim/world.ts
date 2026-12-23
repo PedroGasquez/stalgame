@@ -5,7 +5,7 @@ import { updateEnemies } from './enemies';
 import { createRng } from './rng';
 import { updateSkills } from './skills';
 import { buffActive } from './skills/shared';
-import type { Intent, Player, World } from './types';
+import type { CardId, Intent, Player, World } from './types';
 
 function createPlayer(): Player {
   const s = HERO.startingStat;
@@ -24,15 +24,18 @@ function createPlayer(): Player {
     cooldowns: {},
     attackTimer: 0,
     sucata: 0,
+    cards: [],
+    casting: null,
   };
 }
 
-export function createWorld(seed: number): World {
+/** cards: the ones already equipped when the match starts. */
+export function createWorld(seed: number, cards: CardId[] = []): World {
   return {
     time: 0,
     status: 'playing',
     rng: createRng(seed),
-    player: createPlayer(),
+    player: { ...createPlayer(), cards: [...cards] },
     enemies: [],
     drops: [],
     pending: [],
