@@ -702,6 +702,30 @@ input[type='checkbox']:checked {
 .kit-row.empty { grid-template: 'art name place' auto / 46px minmax(0, 1fr) auto; min-height: 0; padding-block: 1px; border-color: transparent; background: none; }
 .kit-row.empty > .item-art { width: 36px; height: 36px; margin-left: 5px; border: 0; background: none; }
 .kit-row.empty strong { align-self: center; color: var(--faded); font-weight: 600; }
+/* With them the pause is longer than a phone: its button stays in sight, and the rest goes by under it. */
+[data-screen='pause'] .panel { scroll-padding-bottom: 86px; }
+[data-screen='pause'] .panel > .main {
+  position: sticky;
+  bottom: -15px; /* into the padding of the window */
+  width: 100%;
+  box-shadow: inset 0 3px 0 rgb(255 255 255 / 60%), 0 5px 0 var(--ink), 0 2px 0 9px var(--linen);
+}
+/* On a wide screen the items are beside the options. */
+@media (min-width: 860px) and (min-height: 481px) {
+  [data-screen='pause'] .panel {
+    display: grid;
+    grid-template: 'title title' auto 'line line' auto 'cards options' auto 'kit options' auto 'kit sound' auto 'kit go' 1fr / 1fr 1fr;
+    column-gap: 22px;
+    width: min(100%, 880px);
+  }
+  [data-screen='pause'] .panel > h2 { grid-area: title; }
+  [data-screen='pause'] .panel > p { grid-area: line; }
+  [data-screen='pause'] .panel > .equipped { grid-area: cards; }
+  [data-screen='pause'] .panel > .kit { grid-area: kit; align-content: start; margin: 0; }
+  [data-screen='pause'] .panel > .options { grid-area: options; align-content: start; }
+  [data-screen='pause'] .panel > .sound { grid-area: sound; }
+  [data-screen='pause'] .panel > .main { grid-area: go; align-self: end; }
+}
 
 /* What the hero wore in the match that ended. */
 .end-items { display: flex; justify-content: center; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
@@ -1628,6 +1652,7 @@ input[type='checkbox']:checked {
   .card.item > em { min-height: 38px; font-size: 13px; }
   .trade > .item-art { width: 32px; height: 32px; border-radius: 9px; }
   .kit { grid-template-columns: 1fr 1fr; }
+  [data-screen='pause'] .panel > .main { bottom: -5px; }
   .kit-row { min-height: 54px; }
   .end-items { gap: 6px; margin-bottom: 9px; }
   .end-items li { width: 34px; height: 34px; border-radius: 9px; }
