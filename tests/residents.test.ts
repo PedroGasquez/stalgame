@@ -150,8 +150,8 @@ describe('as imagens dos moradores', () => {
         }
       }
       for (const [strip, many] of asked) expect(acts[strip]?.[1], `${id} ${strip}`).toBeGreaterThanOrEqual(many);
-      // And nothing was drawn for nobody to see.
-      for (const [strip, [, many]] of Object.entries(acts)) expect(asked.get(strip), `${id} ${strip}`).toBe(many);
+      // And nothing was drawn for nobody to see. The anvil is always there.
+      for (const [strip, [, many]] of Object.entries(acts)) expect(asked.get(strip) ?? Number(strip === 'bigorna'), `${id} ${strip}`).toBe(many);
     }
   });
 
@@ -223,6 +223,24 @@ describe('createResidents', () => {
     expect(seen({ ...at('martela', 0.3), classId: 'aprendiz' })).toBe(calm);
     expect(seen({ ...CALM, classId: 'aprendiz', forge: { act: 'sucesso', progress: 0.5, weapon: 'mago' } })).toBe(calm + 1);
     expect(seen(CALM)).toBe(calm);
+  });
+
+  it('a bigorna fica no chão enquanto o Mestre Dedal pula, e a imagem dele é que se mexe', async () => {
+    const scene = new THREE.Scene();
+    const residents = createResidents(scene, renderer, async ([, sheet]) => ({ sheet, texture: new THREE.Texture() }) as SheetArt);
+    await residents.ready;
+    /** Where each picture close to him is and how large. */
+    const pictures = () => scene.children.flatMap((it) => {
+      const place = (it as THREE.Mesh).geometry?.getAttribute('place');
+      const { x, z } = posOf('dedal');
+      return place && Math.hypot(place.getX(0) - x, place.getY(0) - z) < 1 ? [[...place.array].join(' ')] : [];
+    });
+    residents.draw(at('sucesso', 0), 1 / 60, FAR);
+    const before = pictures();
+    residents.draw(at('sucesso', 0.2), 1 / 60, FAR);
+    const after = pictures();
+    expect(before.length).toBe(2);
+    expect(after.filter((place, i) => place !== before[i]).length).toBe(1);
   });
 
   it('sai da cena e devolve tudo, também o que chegar depois', async () => {

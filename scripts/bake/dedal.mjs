@@ -197,9 +197,11 @@ export function dedal() {
   const tool = hammer();
   root.add(tool);
 
-  /** Over the poses of everybody: where the hammer is held and where its head and its flat go, the moustache and the thimble. */
-  const show = ({ grip, up = [0, 1, 0], flat = [0, 0, 1], whisk = 0, thimble: [drop, tip] = [0, 0], alone = false, ...p }) => {
-    iron.visible = !alone;
+  /** Over the poses of everybody: where the hammer is held and where its head and its flat go, the moustache and the thimble. Or only the anvil. */
+  const show = ({ grip, up = [0, 1, 0], flat = [0, 0, 1], whisk = 0, thimble: [drop, tip] = [0, 0], empty = false, ...p }) => {
+    iron.visible = empty;
+    man.root.visible = tool.visible = !empty;
+    if (empty) return;
     man.pose({ nod: -0.2, ...p });
     root.updateMatrixWorld(true);
     // In the hand, unless it says where. A hammer in the hand turns with him.
@@ -228,7 +230,7 @@ const REST = {
 const turned45 = (pose, side) => ({ ...pose, yaw: side * 0.72, turn: (pose.turn ?? 0) + side * 0.16 });
 const speaking = (pose, says, extra = {}) => ({ ...pose, ...extra, face: { ...pose.face, says, ...extra.face } });
 
-const near = { ...REST, alone: true, yaw: 0.2, turn: 0.06, nod: 0.02, handR: [-0.6, 0.9, 0.26], up: [0.12, 0.95, -0.2], flat: [0.2, 0.1, 1] };
+const near = { ...REST, yaw: 0.2, turn: 0.06, nod: 0.02, handR: [-0.6, 0.9, 0.26], up: [0.12, 0.95, -0.2], flat: [0.2, 0.1, 1] };
 const MOODS = () => ({
   fala: { ...near, face: { says: 'grin', brow: [0.04, 0.02] }, whisk: 0.12 },
   alegre: { ...near, nod: -0.08, tip: 0.05, face: { eyes: 'joy', says: 'laugh', brow: [0.09, 0.05] }, whisk: 0.4 },
@@ -306,5 +308,7 @@ const ACTS = () => {
       { ...hold, turn: -0.3, tip: -0.1, face: { eyes: 'closed', says: 'sad', brow: [0.06, 0.6] } },
       { ...floor, handR: [-0.58, 0.56, 0.32], handL: [0.58, 0.56, 0.32], elbowR: [-1, 0, -0.4], elbowL: [1, 0, -0.4], hips: [0, -0.1, 0], lean: 0.2, nod: 0.02, face: { eyes: 'closed', says: 'sad', brow: [0, 0.6] }, whisk: -0.7, thimble: [0.17, 0.12] },
     ],
+    // On its own, because he breathes and jumps and it does not.
+    bigorna: [{ empty: true }],
   };
 };

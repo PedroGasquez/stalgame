@@ -17,6 +17,9 @@ const TOLD = { hand: 'hands', eyes: 'eyes', seat: 'seats' };
 
 const round = (value) => Math.round(value * 1000) / 1000;
 
+/** Whether it and everything it is in are switched on. */
+const shown = (node) => node.visible && (!node.parent || shown(node.parent));
+
 /** Where the ground point is, in a frame of so many units with that point of the subject in its middle. */
 const look = ({ at: [x, y, z], units }, tilt) => ({
   unitsPerFrame: units, anchor: { x: 0.5 - x / units, y: 0.5 + (y * Math.cos(tilt) - z * Math.sin(tilt)) / units },
@@ -42,7 +45,7 @@ export class Studio {
     for (let frame = 0; frame < frames; frame++) {
       pose(frame);
       root.updateMatrixWorld(true);
-      for (const { at } of meshes.filter(({ visible }) => visible).map(worldVertices)) {
+      for (const { at } of meshes.filter(shown).map(worldVertices)) {
         for (const direction of directions) {
           const [s, c] = [Math.sin(directionYaw(direction)), Math.cos(directionYaw(direction))];
           for (let i = 0; i < at.length; i += 3) {

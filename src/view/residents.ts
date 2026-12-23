@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { FolkSheet } from '../../scripts/bake/layout.mjs';
+import type { FolkSheet, Sheet } from '../../scripts/bake/layout.mjs';
 import alfineteSheet from '../assets/morador-alfinete.json';
 import alfineteUrl from '../assets/morador-alfinete.webp';
 import botaoSheet from '../assets/morador-botao.json';
@@ -17,7 +17,7 @@ import type { Fighter, Vec } from '../sim/types';
 import { PLACES, type PlaceId } from '../village/map';
 import { type Act, actOf, type Facing, facingTo, type ResidentId, RESIDENTS } from './residentacts';
 import { box, COLORS, CREATURE_SHAPES, hoop, part, TAU, tube } from './shapes';
-import { creatureMaterial, loadSheet, type Picture, type SheetArt, SpriteBatch, TILT } from './sprites';
+import { creatureMaterial, LIFT, loadSheet, type Picture, type SheetArt, SpriteBatch, TILT } from './sprites';
 import { BLOWS, type VillageState } from './villagestate';
 import { weaponShape } from './weapons';
 
@@ -144,12 +144,22 @@ function shadowShape(): THREE.BufferGeometry {
 
 // ---------------------------------------------------------------- what is on the anvil
 
-const HOT = new THREE.Color(0xff5a14);
+const HOT = new THREE.Color(0xff5208);
 const GOLDEN = new THREE.Color(0xffc75a);
 const TO_CAMERA = new THREE.Vector3(0, Math.sin(TILT), Math.cos(TILT));
 
+/**
+ * Mestre Dedal is drawn as if he stood this much ahead of the anvil, so that the hammer is seen
+ * over it. Pictures have the depth of something that stands up straight, so the weapon, which is
+ * solid, goes back this much to be between the two.
+ */
+const AHEAD = 0.25;
+const BETWEEN = 0.5 - LIFT;
+
 /** The weapon being forged: it lies with its flat to the camera and gets hotter with each blow. */
 class OnTheAnvil {
+  /** The anvil and the hammer are pictures, with the depth of one. */
+  flat = false;
   private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true });
   private readonly mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
   private readonly shapes: Partial<Record<Fighter, THREE.BufferGeometry>> = {};
@@ -189,11 +199,16 @@ class OnTheAnvil {
       heat = 0.45 * Math.max(0, 1 - progress * 6);
     }
     material.emissiveIntensity = heat;
-    material.color.setScalar(act === 'falha' ? 1 - 0.35 * Math.min(1, progress * 4) : 1);
+    // Hot steel loses its own colour: added to it, the red would be pink.
+    const own = act === 'falha' ? 1 - 0.35 * Math.min(1, progress * 4) : 1;
+    if (act === 'sucesso') material.color.setScalar(1);
+    else material.color.setRGB(own, own * (1 - 0.9 * heat), own * (1 - Math.min(1, 2.4 * heat)));
     const length = new THREE.Vector3(Math.cos(turn), Math.sin(turn) * TO_CAMERA.z, -Math.sin(turn) * TO_CAMERA.y);
     const front = new THREE.Vector3().crossVectors(length, TO_CAMERA);
     mesh.quaternion.setFromRotationMatrix(this.basis.makeBasis(new THREE.Vector3().crossVectors(length, front), length, front));
     mesh.position.set(ANVIL.x, ANVIL.y + 0.05 + high, ANVIL.z).addScaledVector(length, -MIDDLE[weapon]);
+    if (act === 'sucesso') mesh.position.addScaledVector(TO_CAMERA, 1); // for everybody to see
+    else if (this.flat && act === 'martela') mesh.position.addScaledVector(TO_CAMERA, -BETWEEN);
   }
 
   dispose(): void {
@@ -203,12 +218,17 @@ class OnTheAnvil {
   }
 }
 /** What of each weapon lies on the anvil, from where it is held. */
-const MIDDLE: Record<Fighter, number> = { espadachim: 0.5, mago: 0.2, arqueiro: 0 };
+const MIDDLE: Record<Fighter, number> = { espadachim: 0.72, mago: 0.4, arqueiro: 0 };
 
 // ---------------------------------------------------------------- everybody
 
-/** Somebody made of shapes until his pictures arrive. */
-type Resident = { id: ResidentId; pos: Vec; facing: Facing; shape: THREE.Mesh; art?: { batch: SpriteBatch; texture: THREE.Texture } };
+/** Somebody made of shapes until his pictures arrive. ahead is how much nearer to the camera he seems to stand. */
+type Resident = { id: ResidentId; pos: Vec; facing: Facing; shape: THREE.Mesh; ahead: number; art?: { batches: SpriteBatch[]; texture: THREE.Texture } };
+
+/** The same pictures in the same place, for somebody who stands that much nearer to the camera. */
+const nearer = (sheet: Sheet, ahead: number): Sheet => ({
+  ...sheet, anchor: { x: sheet.anchor.x, y: sheet.anchor.y + (ahead * Math.sin(TILT)) / sheet.unitsPerFrame },
+});
 
 export function createResidents(
   scene: THREE.Scene,
@@ -227,7 +247,7 @@ export function createResidents(
   const people: Resident[] = RESIDENTS.map((id) => {
     const shape = new THREE.Mesh(mergeGeometries(SHAPES[id]()), solid);
     scene.add(shape);
-    return { id, pos: PLACE[id], facing: 0, shape };
+    return { id, pos: PLACE[id], facing: 0, shape, ahead: id === 'dedal' ? AHEAD : 0 };
   });
   const tint = new THREE.Color(1, 1, 1);
   const spot: Vec = { x: 0, z: 0 };
@@ -242,11 +262,23 @@ export function createResidents(
       texture.dispose();
       return;
     }
-    const material = creatureMaterial(texture, renderer.getContext().getContextAttributes()?.antialias ?? false);
-    material.uniforms.tint.value = tint;
-    person.art = { batch: new SpriteBatch(scene, sheet, 1, material), texture };
+    const batchOf = (ahead: number) => {
+      const material = creatureMaterial(texture, renderer.getContext().getContextAttributes()?.antialias ?? false);
+      material.uniforms.tint.value = tint;
+      return new SpriteBatch(scene, nearer(sheet, ahead), 1, material);
+    };
+    person.art = { batches: [batchOf(person.ahead)], texture };
     person.shape.visible = false;
-    if (person.id === 'dedal') block.visible = false;
+    if (person.id !== 'dedal') return;
+    // The anvil has a picture of its own in his sheet, and never moves.
+    const anvil = batchOf(0);
+    const [picture] = PICTURES.dedal[1].acts.bigorna;
+    anvil.begin();
+    anvil.add(person.pos, Math.floor(picture / sheet.frames), picture % sheet.frames, 0, 1);
+    anvil.end();
+    person.art.batches.push(anvil);
+    block.visible = false;
+    forged.flat = true;
   }
 
   /** With the pictures of everybody, or with what arrived. */
@@ -255,15 +287,15 @@ export function createResidents(
     if (failed.length) console.warn('Moradores fora do ar, seguem as formas:', failed[0].reason);
   });
 
-  function show({ shape, art, facing, id, pos }: Resident, { strip, frame, tall, roll, hop }: Act): void {
+  function show({ shape, art, ahead, facing, id, pos }: Resident, { strip, frame, tall, roll, hop }: Act): void {
     const wide = 1 / Math.sqrt(tall);
     if (art) {
       const [, { frames, acts }] = PICTURES[id];
       const picture = (acts[strip]?.[0] ?? 0) + frame;
       // Flat to the camera, going up is the same as going away.
       spot.x = pos.x;
-      spot.z = pos.z - hop / Math.tan(TILT);
-      const { batch } = art;
+      spot.z = pos.z + ahead - hop / Math.tan(TILT);
+      const [batch] = art.batches;
       batch.roll = roll;
       batch.begin();
       batch.add(spot, Math.floor(picture / frames), picture % frames, 0, wide, tall);
@@ -303,7 +335,7 @@ export function createResidents(
       for (const { shape, art } of people) {
         shape.removeFromParent();
         shape.geometry.dispose();
-        art?.batch.dispose();
+        for (const batch of art?.batches ?? []) batch.dispose();
         art?.texture.dispose();
       }
       for (const mesh of [shadows, block]) {

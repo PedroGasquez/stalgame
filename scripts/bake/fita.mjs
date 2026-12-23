@@ -59,26 +59,30 @@ function gown() {
     p.z = p.z * (1 + 0.14 * low) + 0.13 * low;
     p.x *= 1 - 0.1 * low;
   };
-  const rows = [[0.16, 0.515, 0], [0.265, 0.5, 1], [0.37, 0.48, 4], [0.47, 0.455, 2], [0.57, 0.43, 5], [0.665, 0.395, 3], [0.755, 0.355, 1]];
+  // From the hem up: height, distance from the middle and colour.
+  const rows = [[0.17, 0.515, 0], [0.31, 0.49, 1], [0.45, 0.455, 2], [0.59, 0.415, 4], [0.72, 0.36, 3]];
   return warp([
     piece(turned(GOWN, { around: 50 }), 0xa93a5c),
     rows.map(([y, r, tone], i) => {
-      // A frill: a band that waves around her.
-      const waves = 15 + (i % 2);
+      // Each is broad and waves a little around her, with an edge that takes the light.
       const line = Array.from({ length: 90 }, (_, k) => {
         const angle = (k / 90) * TAU;
-        const out = r + 0.022 * Math.cos(angle * waves + i);
-        return [Math.sin(angle) * out, y + 0.012 * Math.sin(angle * waves + i), Math.cos(angle) * out];
+        const out = r + 0.02 * Math.cos(angle * 9 + i * 2);
+        return [Math.sin(angle) * out, y + 0.014 * Math.sin(angle * 9 + i * 2), Math.cos(angle) * out];
       });
-      return piece(strip([...line, line[0]], 0.115, 0.036, { flat: [0, 1, 0], along: 180, across: 8 }), (_, u, v) => (Math.cos(v * TAU) < -0.72 ? new THREE.Color(RIBBONS[tone]).multiplyScalar(0.72) : RIBBONS[tone]));
+      return piece(strip([...line, line[0]], 0.175, 0.045, { flat: [0, 1, 0], along: 180, across: 12 }), (_, u, v) => {
+        const colour = new THREE.Color(RIBBONS[tone]);
+        const up = Math.cos(v * TAU);
+        return up < -0.78 ? colour.lerp(new THREE.Color(0xfff2d8), 0.55) : up > 0.6 ? colour.multiplyScalar(0.8) : colour;
+      });
     }),
   ], lap);
 }
 
 /** Ends of ribbon that hang over her knees to the floor. */
-const tails = () => [[-0.3, 3, 0.5], [-0.12, 1, 0.62], [0.08, 2, 0.56], [0.27, 0, 0.64], [0.4, 4, 0.46]].map(([x, tone, long]) => piece(strip([
+const tails = () => [[-0.27, 3, 0.52], [-0.05, 1, 0.62], [0.17, 2, 0.56], [0.37, 0, 0.6]].map(([x, tone, long]) => piece(strip([
   [x * 0.75, 0.72, 0.45], [x * 0.95, 0.63, 0.61], [x * 1.05, 0.63 - long * 0.5, 0.71], [x * 1.12, 0.65 - long, 0.7], [x * 1.2, 0.6 - long, 0.78],
-], 0.1, 0.026, { along: 30 }), (_, u, v) => (Math.abs(Math.cos(v * TAU)) > 0.86 ? new THREE.Color(RIBBONS[tone]).lerp(new THREE.Color(0xffffff), 0.35) : RIBBONS[tone])));
+], 0.135, 0.03, { along: 30 }), (_, u, v) => (Math.abs(Math.cos(v * TAU)) > 0.86 ? new THREE.Color(RIBBONS[tone]).lerp(new THREE.Color(0xffffff), 0.35) : RIBBONS[tone])));
 
 /** The shawl: broad ribbons that cross on her chest, with a button for a brooch. */
 const shawl = () => [

@@ -79,8 +79,8 @@ function hair(on) {
 const bun = () => [
   piece(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 14), 0xc9d6de, { at: [0, 0.35, -0.1], turn: [-0.25, 0, 0], shine: 0.9 }),
   piece(ring(0.12, 0.034, 26, 8).rotateX(Math.PI / 2), HAIR[1], { at: [0, 0.345, -0.1], turn: [-0.25, 0, 0], shine: 0.3 }),
-  piece(ball(40), RED, { at: [0, 0.6, -0.165], scale: 0.245, shine: 1 }),
-  piece(ball(16), 0xffd9d2, { at: [-0.1, 0.755, -0.03], scale: [0.05, 0.036, 0.03], turn: [-0.75, -0.55, 0.3], glow: 0.45 }),
+  piece(ball(40), RED, { at: [0, 0.565, -0.155], scale: 0.225, shine: 1 }),
+  piece(ball(16), 0xffd9d2, { at: [-0.092, 0.707, -0.031], scale: [0.046, 0.033, 0.028], turn: [-0.75, -0.55, 0.3], glow: 0.45 }),
   [[0.24, 0.2, -0.02, 0.9, 0x3fb8ac], [0.29, 0.1, -0.09, 1.25, 0xffd84f], [-0.27, 0.15, -0.05, -1.05, 0xf4efe0]].map(([x, y, z, tilt, colour]) => place([
     piece(new THREE.CylinderGeometry(0.008, 0.008, 0.18, 8), 0xd3dde3, { shine: 0.8 }),
     piece(ball(14), colour, { at: [0, 0.11, 0], scale: 0.036, shine: 0.8 }),
@@ -113,6 +113,8 @@ export function alfinete() {
     mouth: { up: -0.35, big: 1.12 }, cheek: { aside: 0.8, up: -0.28, big: 1.05 },
   });
   top.group.add(fuse(place([hair(top.on), bun()], { scale: 1.09 })), clear(fuse(glasses(top.on)), 0.8));
+  // Small heads do not read from this high.
+  top.group.scale.setScalar(1.15);
 
   const sleeve = () => limb((u) => (u < 0.36 ? lerp(0.105, 0.12, Math.sin(Math.PI * u / 0.36)) : u < 0.9 ? lerp(0.075, 0.06, (u - 0.36) / 0.54) : 0.075), (u) => (u < 0.4 ? DRESS : u > 0.9 ? CREAM : 0x6d75c9), { along: 34 });
   const arms = [1, -1].map((side) => {
@@ -134,7 +136,7 @@ export function alfinete() {
     return { side, at: [side * 0.12, 0.3, 0], foot: [side * 0.13, 0.085, 0.13], trouser: limb(0.05, 0x3a2a40, { along: 8, across: 8 }), shoe };
   });
   const woman = person({
-    body: body(), neck: [0, 1.88, 0.05], head: top, hip: 0.95, shoulders: [[0.185, 1.36, 0], [-0.185, 1.36, 0]], arms, legs, reach: [0.34, 0.33], stride: [0.3, 0.3],
+    body: body(), neck: [0, 1.9, 0.05], head: top, hip: 0.95, shoulders: [[0.185, 1.36, 0], [-0.185, 1.36, 0]], arms, legs, reach: [0.34, 0.33], stride: [0.3, 0.3],
   });
   const root = new THREE.Group();
   root.add(woman.root);
