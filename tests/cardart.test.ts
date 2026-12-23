@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import { CARDS } from '../src/sim/data';
 import type { CardId } from '../src/sim/types';
-import { cardArt } from '../src/view/cardart';
+import { cardArt, cardFace } from '../src/view/cardart';
 
 const IDS = Object.keys(CARDS) as CardId[];
 
@@ -37,5 +37,12 @@ it('todo desenho encontra as cores que usa, sem dividir nomes com outro da mesma
         taken.add(name);
       }
     }
+  }
+});
+
+it('o rosto da carta encaixada é bem formado, e só o da dourada pede a borda dourada', () => {
+  for (const card of IDS) {
+    const face = parse(cardFace(card)).documentElement;
+    expect(face.classList.contains('golden')).toBe(CARDS[card].golden);
   }
 });

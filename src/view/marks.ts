@@ -220,11 +220,12 @@ const FRAGMENT = /* glsl */ `
 
   void streak() {
     float along = 0.5 + 0.5 * vAt.y;
-    float wide = along * (1.0 - smoothstep(0.93, 1.0, along)) + 0.001;
+    float nose = max(0.0, along - 0.78) / 0.22; // round, like the head of a comet
+    float wide = along * sqrt(max(0.0, 1.0 - nose * nose)) + 0.001;
     float across = abs(vAt.x) / wide;
-    lay(ink, 0.45 * (1.0 - smoothstep(0.75, 1.0, across)) * along);
-    lay(tone, (1.0 - smoothstep(0.5, 0.85, across)) * along);
-    lay(PALE, (1.0 - smoothstep(0.1, 0.45, across)) * along);
+    lay(ink, 0.7 * (1.0 - smoothstep(0.86, 1.0, across)) * along);
+    lay(tone, (1.0 - smoothstep(0.6, 0.86, across)) * along);
+    lay(PALE, (1.0 - smoothstep(0.1, 0.5, across)) * along);
   }
 
   void glow() {

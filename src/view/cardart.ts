@@ -332,5 +332,5 @@ export function cardFace(card: CardId): string {
   const [x, y, size] = STAND[from][rare ? 'great' : 'day'];
   const [dx, dy, reach] = CLOSE_UP[from];
   const [left, top, side] = [x + (dx - reach) * size, y + (dy - reach) * size, reach * 2 * size];
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="card-face" viewBox="${left.toFixed(1)} ${top.toFixed(1)} ${side.toFixed(1)} ${side.toFixed(1)}" aria-hidden="true">${(rare ? GREAT : DAY)[from](id)}${at(x, y, CREATURES[from]({ id, golden: rare }), size)}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="card-face${rare ? ' golden' : ''}" viewBox="${left.toFixed(1)} ${top.toFixed(1)} ${side.toFixed(1)} ${side.toFixed(1)}" aria-hidden="true">${(rare ? GREAT : DAY)[from](id)}${at(x, y, CREATURES[from]({ id, golden: rare }), size)}</svg>`;
 }
