@@ -1,0 +1,488 @@
+import type { ButtonSkillId, ClassId, GameEvent } from './sim/types';
+
+// Every effect of the game, synthesised: music box, felt, wood and little bells.
+
+export type SoundName =
+  | 'golpe' | 'critico' | 'item' | 'sucata' | 'pocao' | 'cartaCaiu' | 'carta'
+  | 'nivel' | 'nivelClasse' | 'classe' | 'conjura' | 'dano' | 'vitoria' | 'derrota'
+  | ButtonSkillId;
+
+/** Sounds playing at once, whatever the size of the crowd. */
+export const MAX_VOICES = 12;
+
+type Tone = {
+  freq: number;
+  /** Where the pitch glides to. */
+  to?: number;
+  type?: OscillatorType;
+  at?: number;
+  attack?: number;
+  decay: number;
+  gain: number;
+};
+type Noise = Omit<Tone, 'type'> & { filter?: BiquadFilterType; q?: number };
+
+/** Draws one sound from the time it starts. */
+type Kit = {
+  tone(t: Tone): void;
+  noise(n: Noise): void;
+  /** A tine of a music box: the note and a short, out of tune overtone. */
+  bell(midi: number, at: number, decay: number, gain: number): void;
+  /** A felt mallet on wood. */
+  wood(midi: number, at: number, gain: number, decay?: number): void;
+};
+
+type Sound = {
+  /** Seconds it takes, tail included. */
+  length: number;
+  /** Least seconds between two of these: a crowd of hits becomes one. */
+  gap: number;
+  /** Of this one, at once. */
+  max: number;
+  /** Never dropped: it takes the place of a lesser one. */
+  important?: boolean;
+  play(k: Kit, step: number): void;
+};
+
+const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
+/** The steps the XP climbs while it keeps coming. */
+const PENTATONIC = [0, 2, 4, 7, 9, 12, 14, 16];
+
+export const SOUNDS: Record<SoundName, Sound> = {
+  golpe: {
+    length: 0.12, gap: 0.11, max: 2,
+    play: (k) => {
+      k.noise({ freq: 900, to: 400, q: 0.8, decay: 0.07, gain: 0.1 });
+      k.tone({ freq: 210, to: 130, type: 'triangle', decay: 0.08, gain: 0.09 });
+    },
+  },
+  critico: {
+    length: 0.35, gap: 0.14, max: 2,
+    play: (k) => {
+      k.wood(64, 0, 0.16);
+      k.bell(93, 0.02, 0.26, 0.09);
+    },
+  },
+  item: {
+    length: 0.22, gap: 0.07, max: 3,
+    play: (k, step) => k.bell(81 + PENTATONIC[step % PENTATONIC.length], 0, 0.17, 0.055),
+  },
+  sucata: {
+    length: 0.22, gap: 0.09, max: 2,
+    play: (k) => {
+      k.wood(91, 0, 0.07, 0.06);
+      k.wood(98, 0.06, 0.07, 0.08);
+    },
+  },
+  pocao: {
+    length: 0.5, gap: 0.2, max: 1,
+    play: (k) => {
+      k.tone({ freq: hz(67), to: hz(79), decay: 0.3, attack: 0.04, gain: 0.12 });
+      k.bell(84, 0.18, 0.28, 0.07);
+    },
+  },
+  // A rising music box call: it says "rare" before the card is seen.
+  cartaCaiu: {
+    length: 1.7, gap: 0.6, max: 1, important: true,
+    play: (k) => {
+      [76, 81, 83, 88, 93, 95].forEach((note, i) => k.bell(note, i * 0.11, 0.9, 0.13));
+      k.tone({ freq: hz(100), at: 0.65, attack: 0.2, decay: 0.75, gain: 0.04 });
+      k.tone({ freq: hz(100) + 7, at: 0.65, attack: 0.2, decay: 0.75, gain: 0.04 });
+    },
+  },
+  carta: {
+    length: 1.7, gap: 0.6, max: 1, important: true,
+    play: (k) => {
+      [72, 79, 84, 88].forEach((note, i) => k.bell(note, i * 0.035, 1.1, 0.11));
+      [95, 100, 96].forEach((note, i) => k.bell(note, 0.4 + i * 0.13, 0.8, 0.09));
+      k.wood(48, 0, 0.16, 0.3);
+    },
+  },
+  // Four mallet steps up a major chord, then the bells answer.
+  nivel: {
+    length: 1.2, gap: 0.3, max: 1, important: true,
+    play: (k) => {
+      [60, 64, 67, 72].forEach((note, i) => k.wood(note, i * 0.09, 0.2, 0.22));
+      k.bell(84, 0.36, 0.75, 0.11);
+      k.bell(76, 0.36, 0.75, 0.08);
+      k.noise({ filter: 'highpass', freq: 5000, at: 0.34, attack: 0.1, decay: 0.45, gain: 0.025 });
+    },
+  },
+  nivelClasse: {
+    length: 0.75, gap: 0.3, max: 1, important: true,
+    play: (k) => {
+      k.wood(67, 0.05, 0.13, 0.2);
+      k.wood(74, 0.17, 0.13, 0.25);
+      k.bell(86, 0.17, 0.5, 0.07);
+    },
+  },
+  // Swells until the clothes change, about 0.9 s in, then rings.
+  classe: {
+    length: 2.2, gap: 1, max: 1, important: true,
+    play: (k) => {
+      for (const note of [48, 55, 64]) k.tone({ freq: hz(note), attack: 0.85, decay: 0.9, gain: 0.07 });
+      k.noise({ freq: 300, to: 3000, q: 1.5, attack: 0.85, decay: 0.2, gain: 0.05 });
+      [72, 76, 79, 84].forEach((note, i) => k.bell(note, 0.9 + i * 0.05, 1.1, 0.11));
+      k.wood(48, 0.9, 0.2, 0.4);
+    },
+  },
+  conjura: {
+    length: 0.4, gap: 0.2, max: 1,
+    play: (k) => {
+      k.tone({ freq: 330, to: 660, attack: 0.22, decay: 0.14, gain: 0.08 });
+      k.noise({ freq: 1200, to: 2600, q: 3, attack: 0.22, decay: 0.12, gain: 0.03 });
+    },
+  },
+  pancada: {
+    length: 0.5, gap: 0.3, max: 1,
+    play: (k) => {
+      k.tone({ freq: 140, to: 48, decay: 0.38, gain: 0.3 });
+      k.noise({ filter: 'lowpass', freq: 700, to: 150, decay: 0.3, gain: 0.18 });
+      k.wood(48, 0, 0.12, 0.15);
+    },
+  },
+  muralha: {
+    length: 0.55, gap: 0.3, max: 1,
+    play: (k) => {
+      k.noise({ filter: 'lowpass', freq: 250, to: 900, attack: 0.09, decay: 0.28, gain: 0.2 });
+      k.wood(55, 0.1, 0.15, 0.2);
+      k.wood(62, 0.18, 0.13, 0.3);
+    },
+  },
+  chuvaDeBrasas: {
+    length: 1, gap: 0.3, max: 1,
+    play: (k) => {
+      k.noise({ filter: 'lowpass', freq: 1400, to: 300, attack: 0.08, decay: 0.8, gain: 0.13 });
+      for (let i = 0; i < 9; i++) k.noise({ freq: 1800 + ((i * 733) % 1900), q: 4, at: i * 0.085, decay: 0.03, gain: 0.16 });
+      k.tone({ freq: 110, to: 70, decay: 0.5, gain: 0.14 });
+    },
+  },
+  circuloDeVelas: {
+    length: 0.9, gap: 0.3, max: 1,
+    play: (k) => {
+      [69, 73, 76].forEach((note, i) => {
+        k.noise({ freq: 500 + i * 250, q: 1.2, at: i * 0.11, attack: 0.05, decay: 0.16, gain: 0.08 });
+        k.bell(note, i * 0.11, 0.6, 0.1);
+      });
+    },
+  },
+  tempestadeDeFlechas: {
+    length: 0.9, gap: 0.3, max: 1,
+    play: (k) => {
+      for (let i = 0; i < 5; i++) {
+        k.noise({ freq: 3200 - i * 150, to: 900, q: 5, at: i * 0.11, attack: 0.03, decay: 0.18, gain: 0.2 });
+        k.wood(60 + (i % 3) * 3, 0.2 + i * 0.11, 0.07, 0.05);
+      }
+    },
+  },
+  ventoAFavor: {
+    length: 1, gap: 0.3, max: 1,
+    play: (k) => {
+      k.noise({ freq: 400, to: 2200, q: 2, attack: 0.35, decay: 0.55, gain: 0.14 });
+      k.bell(83, 0.15, 0.6, 0.07);
+      k.bell(90, 0.3, 0.65, 0.07);
+    },
+  },
+  dano: {
+    length: 0.25, gap: 0.35, max: 1, important: true,
+    play: (k) => {
+      k.tone({ freq: 190, to: 85, type: 'triangle', decay: 0.18, gain: 0.17 });
+      k.noise({ filter: 'lowpass', freq: 450, decay: 0.12, gain: 0.12 });
+    },
+  },
+  vitoria: {
+    length: 2.3, gap: 1, max: 1, important: true,
+    play: (k) => {
+      [72, 76, 79, 84, 79, 84].forEach((note, i) => k.bell(note, i * 0.19, 1.1, 0.13));
+      for (const note of [48, 60]) k.wood(note, 0.95, 0.14, 0.8);
+    },
+  },
+  derrota: {
+    length: 2.4, gap: 1, max: 1, important: true,
+    play: (k) => {
+      [72, 68, 65, 60].forEach((note, i) => k.bell(note, i * 0.34, 1.2, 0.1));
+      k.tone({ freq: hz(48), to: hz(44), at: 0.9, attack: 0.3, decay: 1.1, gain: 0.11 });
+    },
+  },
+};
+
+// ------------------------------------------------------------------ synthesis
+
+const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
+
+function noiseOf(ctx: BaseAudioContext): AudioBuffer {
+  let buffer = noiseBuffers.get(ctx);
+  if (!buffer) {
+    buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    noiseBuffers.set(ctx, buffer);
+  }
+  return buffer;
+}
+
+/** A quick rise and a fall to nothing, on a new gain node before out. */
+function envelope(ctx: BaseAudioContext, out: AudioNode, start: number, attack: number, decay: number, peak: number) {
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.linearRampToValueAtTime(peak, start + attack);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + attack + decay);
+  gain.connect(out);
+  return gain;
+}
+
+function glide(param: AudioParam, from: number, to: number | undefined, start: number, end: number): void {
+  param.setValueAtTime(from, start);
+  if (to) param.exponentialRampToValueAtTime(to, end);
+}
+
+/** tuned multiplies the pitch of the tones. */
+function kit(ctx: BaseAudioContext, out: AudioNode, t0: number, tuned = 1): Kit {
+  const tone = ({ freq, to, type = 'sine', at = 0, attack = 0.004, decay, gain }: Tone) => {
+    const start = t0 + at;
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    glide(osc.frequency, freq * tuned, to && to * tuned, start, start + attack + decay);
+    osc.connect(envelope(ctx, out, start, attack, decay, gain));
+    osc.start(start);
+    osc.stop(start + attack + decay + 0.02);
+  };
+  const noise = ({ freq, to, filter = 'bandpass', q = 1, at = 0, attack = 0.004, decay, gain }: Noise) => {
+    const start = t0 + at;
+    const source = ctx.createBufferSource();
+    source.buffer = noiseOf(ctx);
+    const band = ctx.createBiquadFilter();
+    band.type = filter;
+    band.Q.value = q;
+    glide(band.frequency, freq, to, start, start + attack + decay);
+    source.connect(band);
+    band.connect(envelope(ctx, out, start, attack, decay, gain));
+    source.start(start);
+    source.stop(start + attack + decay + 0.02);
+  };
+  return {
+    tone,
+    noise,
+    bell(midi, at, decay, gain) {
+      tone({ freq: hz(midi), at, decay, gain });
+      tone({ freq: hz(midi) * 2.76, at, decay: decay * 0.3, gain: gain * 0.22 });
+    },
+    wood(midi, at, gain, decay = 0.12) {
+      tone({ freq: hz(midi), at, decay, gain, type: 'triangle' });
+      tone({ freq: hz(midi) * 4, at, decay: 0.025, gain: gain * 0.2 });
+    },
+  };
+}
+
+/** Volume, then a compressor that holds the peaks of many sounds at once. Returns the way in. */
+function mixer(ctx: BaseAudioContext): GainNode {
+  const input = ctx.createGain();
+  const press = ctx.createDynamicsCompressor();
+  press.threshold.value = -14;
+  press.knee.value = 6;
+  press.ratio.value = 14;
+  press.attack.value = 0.002;
+  press.release.value = 0.2;
+  const ceiling = ctx.createGain();
+  ceiling.gain.value = 0.8;
+  input.connect(press);
+  press.connect(ceiling);
+  ceiling.connect(ctx.destination);
+  return input;
+}
+
+/** 0 to 100 on the slider, finer at the quiet end. */
+const loudness = (volume: number) => (volume / 100) ** 2 * 1.5;
+
+// ------------------------------------------------------------------ limits
+
+/** Decides which sounds get to play. start makes the sound and returns how to cut it. */
+export function createVoices() {
+  let live: { name: SoundName; end: number; stop(): void }[] = [];
+  const last = new Map<SoundName, number>();
+
+  /** Cuts the oldest voice that matches. */
+  function steal(match: (name: SoundName) => boolean): boolean {
+    const index = live.findIndex((voice) => match(voice.name));
+    if (index < 0) return false;
+    live.splice(index, 1)[0].stop();
+    return true;
+  }
+
+  return {
+    get count() {
+      return live.length;
+    },
+    play(name: SoundName, now: number, start: () => () => void): boolean {
+      const { gap, max, length, important } = SOUNDS[name];
+      if (now - (last.get(name) ?? -Infinity) < gap) return false;
+      live = live.filter((voice) => voice.end > now);
+      if (live.filter((voice) => voice.name === name).length >= max) {
+        if (!important) return false;
+        steal((other) => other === name);
+      }
+      if (live.length >= MAX_VOICES) {
+        if (!important) return false;
+        if (!steal((other) => !SOUNDS[other].important)) steal(() => true);
+      }
+      last.set(name, now);
+      live.push({ name, end: now + length, stop: start() });
+      return true;
+    },
+    clear() {
+      for (const voice of live) voice.stop();
+      live = [];
+    },
+  };
+}
+
+const CAST_SOUNDS: Partial<Record<string, ButtonSkillId>> = {
+  pancada: 'pancada',
+  muralha: 'muralha',
+  chuvaDeBrasas: 'chuvaDeBrasas',
+  circuloDeVelas: 'circuloDeVelas',
+  tempestadeDeFlechas: 'tempestadeDeFlechas',
+  ventoAFavor: 'ventoAFavor',
+};
+
+/** What one event of the match sounds like, if anything. */
+export function soundOf(e: GameEvent): SoundName | undefined {
+  switch (e.type) {
+    case 'attack':
+      return e.targets.length ? 'golpe' : undefined;
+    case 'damage':
+      return e.crit ? 'critico' : undefined;
+    case 'pickup':
+      return e.kind === 'xp' ? 'item' : e.kind === 'sucata' ? 'sucata' : e.kind === 'pocao' ? 'pocao' : undefined;
+    case 'cardDrop':
+      return 'cartaCaiu';
+    case 'cardFound':
+      return 'carta';
+    case 'levelUp':
+      return e.track === 'base' ? 'nivel' : 'nivelClasse';
+    case 'classChange':
+      return 'classe';
+    case 'castStart':
+      return 'conjura';
+    case 'cast':
+      return CAST_SOUNDS[e.skill];
+    case 'playerHit':
+      return 'dano';
+    default:
+      return undefined;
+  }
+}
+
+/** Each class strikes on its own pitch. */
+const BLOW_PITCH: Record<ClassId, number> = { aprendiz: 1, espadachim: 0.8, mago: 1.15, arqueiro: 1.35 };
+
+export function createSound(make: () => AudioContext = () => new AudioContext()) {
+  let ctx: AudioContext | undefined;
+  let mix: GainNode;
+  let enabled = true;
+  let volume = 70;
+  let hidden = false;
+  let pitch = 1;
+  /** How far the run of XP has climbed, and when it was last heard. */
+  let step = 0;
+  let lastItem = -Infinity;
+  const voices = createVoices();
+
+  /** Silent and asleep while the tab is hidden or the sound is off. */
+  function wake(): void {
+    if (!ctx) return;
+    if (enabled && !hidden) {
+      void ctx.resume().catch(() => {});
+    } else {
+      voices.clear();
+      void ctx.suspend().catch(() => {});
+    }
+  }
+
+  function play(name: SoundName): boolean {
+    // Scheduling on a sleeping context would let it all out at once later.
+    if (!ctx || !enabled || hidden || ctx.state !== 'running') return false;
+    const audio = ctx;
+    const now = audio.currentTime;
+    return voices.play(name, now, () => {
+      const out = audio.createGain();
+      out.connect(mix);
+      if (name === 'item') {
+        step = now - lastItem < 0.9 ? step + 1 : 0;
+        lastItem = now;
+      }
+      SOUNDS[name].play(kit(audio, out, now + 0.005, name === 'golpe' ? pitch : 1), step);
+      return () => {
+        out.gain.setTargetAtTime(0, audio.currentTime, 0.015);
+      };
+    });
+  }
+
+  return {
+    /** Browsers only let sound start from a key or a touch: call this on each. */
+    unlock(): void {
+      if (!ctx) {
+        try {
+          ctx = make();
+          mix = mixer(ctx);
+          mix.gain.value = loudness(volume);
+        } catch {
+          ctx = undefined; // the game goes on without sound
+          return;
+        }
+      }
+      if (ctx.state !== 'running') wake();
+    },
+    play,
+    /** The events of one step, or of one choice. */
+    events(events: GameEvent[]): void {
+      for (const e of events) {
+        if (e.type === 'attack') pitch = BLOW_PITCH[e.classId];
+        const name = soundOf(e);
+        if (name) play(name);
+      }
+    },
+    setOptions(on: boolean, level: number): void {
+      const changed = on !== enabled;
+      enabled = on;
+      volume = level;
+      if (ctx) mix.gain.value = loudness(volume);
+      if (changed) wake();
+    },
+    setHidden(value: boolean): void {
+      hidden = value;
+      wake();
+    },
+  };
+}
+
+// ------------------------------------------------------------------ checking
+
+export type Measure = { name: string; peak: number; seconds: number };
+
+/**
+ * Renders the sounds offline, at the given volume, to see how loud and long they are.
+ * "todos" is the worst case: every one of them starting together.
+ */
+export async function measureSounds(volume = 100): Promise<Measure[]> {
+  const names = Object.keys(SOUNDS) as SoundName[];
+  const measure = async (name: string, play: SoundName[]): Promise<Measure> => {
+    const rate = 44100;
+    const ctx = new OfflineAudioContext(1, rate * 3, rate);
+    const mix = mixer(ctx);
+    mix.gain.value = loudness(volume);
+    for (const sound of play) SOUNDS[sound].play(kit(ctx, mix, 0), 0);
+    const data = (await ctx.startRendering()).getChannelData(0);
+    let peak = 0;
+    let end = 0;
+    data.forEach((value, i) => {
+      peak = Math.max(peak, Math.abs(value));
+      if (Math.abs(value) > 0.002) end = i;
+    });
+    return { name, peak, seconds: end / rate };
+  };
+  const measures = [];
+  for (const name of names) measures.push(await measure(name, [name]));
+  measures.push(await measure('todos', names));
+  return measures;
+}

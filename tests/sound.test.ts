@@ -1,0 +1,141 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createSound, createVoices, MAX_VOICES, soundOf, SOUNDS, type SoundName } from '../src/sound';
+
+const names = Object.keys(SOUNDS) as SoundName[];
+const lesser = names.filter((name) => !SOUNDS[name].important);
+const start = () => () => {};
+
+describe('limite de sons', () => {
+  it('uma multidão de golpes no mesmo instante vira um som só', () => {
+    const voices = createVoices();
+    const played = Array.from({ length: 300 }, () => voices.play('golpe', 1, start)).filter(Boolean);
+    expect(played).toHaveLength(1);
+  });
+
+  it('o mesmo som não passa do máximo ao mesmo tempo', () => {
+    const voices = createVoices();
+    const { gap, max, length } = SOUNDS.item;
+    expect(gap * max).toBeLessThan(length);
+    for (let i = 0; i < 20; i++) voices.play('item', i * gap * 1.01, start);
+    expect(voices.count).toBeLessThanOrEqual(max);
+  });
+
+  it('o total nunca passa do limite, e um som importante toma o lugar de um menor', () => {
+    const voices = createVoices();
+    const stopped = vi.fn();
+    let now = 0;
+    // Different sounds at nearly the same moment, until there is no room.
+    for (const name of [...lesser, ...lesser]) {
+      voices.play(name, (now += name === 'item' ? 0.08 : 0.001), () => stopped);
+    }
+    for (const name of names) {
+      voices.play(name, (now += 0.001), () => stopped);
+      expect(voices.count).toBeLessThanOrEqual(MAX_VOICES);
+    }
+    expect(stopped).toHaveBeenCalled();
+    expect(voices.play('carta', now + 1, start)).toBe(true);
+  });
+
+  it('depois que termina, há lugar de novo', () => {
+    const voices = createVoices();
+    voices.play('pocao', 0, start);
+    expect(voices.play('pocao', 0.3, start)).toBe(false);
+    expect(voices.play('pocao', SOUNDS.pocao.length + 0.01, start)).toBe(true);
+  });
+});
+
+/** Enough of an AudioContext to draw the sounds on. */
+function fakeContext() {
+  const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} });
+  const node = () => ({ connect() {}, start() {}, stop() {}, gain: param(), frequency: param(), Q: param(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() });
+  const ctx = {
+    state: 'suspended',
+    currentTime: 0,
+    sampleRate: 100,
+    destination: {},
+    resume: vi.fn(async () => void (ctx.state = 'running')),
+    suspend: vi.fn(async () => void (ctx.state = 'suspended')),
+    createGain: node,
+    createOscillator: node,
+    createBiquadFilter: node,
+    createDynamicsCompressor: node,
+    createBufferSource: node,
+    createBuffer: () => ({ getChannelData: () => new Float32Array(100) }),
+  };
+  return ctx;
+}
+
+describe('quando há som', () => {
+  const setup = () => {
+    const ctx = fakeContext();
+    const sound = createSound(() => ctx as unknown as AudioContext);
+    return { ctx, sound };
+  };
+
+  it('só depois de um toque ou tecla', () => {
+    const { sound } = setup();
+    expect(sound.play('nivel')).toBe(false);
+    sound.unlock();
+    expect(sound.play('nivel')).toBe(true);
+  });
+
+  it('nada toca com a aba oculta, e volta quando ela volta', () => {
+    const { ctx, sound } = setup();
+    sound.unlock();
+    sound.setHidden(true);
+    expect(ctx.suspend).toHaveBeenCalled();
+    expect(sound.play('nivel')).toBe(false);
+    sound.setHidden(false);
+    expect(sound.play('nivel')).toBe(true);
+  });
+
+  it('desligado nas opções não toca', () => {
+    const { sound } = setup();
+    sound.setOptions(false, 70);
+    sound.unlock();
+    expect(sound.play('carta')).toBe(false);
+    sound.setOptions(true, 70);
+    expect(sound.play('carta')).toBe(true);
+  });
+
+  it('sem áudio no navegador o jogo segue', () => {
+    const sound = createSound(() => {
+      throw new Error('no audio');
+    });
+    expect(() => sound.unlock()).not.toThrow();
+    expect(sound.play('golpe')).toBe(false);
+  });
+
+  it('todo som se desenha sem erro', () => {
+    const { ctx, sound } = setup();
+    sound.unlock();
+    for (const name of names) {
+      ctx.currentTime += 10;
+      expect(sound.play(name)).toBe(true);
+    }
+  });
+});
+
+describe('o som de cada acontecimento', () => {
+  const pos = { x: 0, z: 0 };
+
+  it('tem som para o que a partida conta', () => {
+    expect([
+      soundOf({ type: 'attack', classId: 'mago', pos, targets: [pos] }),
+      soundOf({ type: 'damage', enemyId: 1, pos, amount: 1, crit: true }),
+      soundOf({ type: 'pickup', kind: 'xp', value: 1 }),
+      soundOf({ type: 'cardDrop', card: 'bulim', pos }),
+      soundOf({ type: 'cardFound', card: 'bulim', equipped: true }),
+      soundOf({ type: 'levelUp', track: 'base' }),
+      soundOf({ type: 'classChange', classId: 'mago', pos }),
+      soundOf({ type: 'castStart', skill: 'pancada', pos, time: 0.35 }),
+      soundOf({ type: 'cast', skill: 'muralha', pos }),
+      soundOf({ type: 'playerHit', amount: 1 }),
+    ]).toEqual(['golpe', 'critico', 'item', 'cartaCaiu', 'carta', 'nivel', 'classe', 'conjura', 'muralha', 'dano']);
+  });
+
+  it('skills automáticas e golpes comuns não fazem som próprio', () => {
+    expect(soundOf({ type: 'cast', skill: 'lampejo', pos })).toBeUndefined();
+    expect(soundOf({ type: 'damage', enemyId: 1, pos, amount: 1, crit: false })).toBeUndefined();
+  });
+});
