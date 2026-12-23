@@ -1,6 +1,6 @@
 import { cardBonus } from './cards';
 import { updateBasicAttack } from './combat';
-import { ARENA_RADIUS, CARD_SLOTS, HERO, MATCH_DURATION, SKILLS } from './data';
+import { ARENA_RADIUS, CARD_SLOTS, CASTING, HERO, MATCH_DURATION, SKILLS } from './data';
 import { updateDrops } from './drops';
 import { spawnCalm, updateEnemies } from './enemies';
 import { createRng } from './rng';
@@ -64,7 +64,7 @@ function movePlayer(w: World, { move }: Intent, dt: number): void {
   const wind = buffActive(w, 'ventoAFavor') ? SKILLS.ventoAFavor.speed : 1;
   const length = Math.max(1, Math.hypot(move.x, move.z));
   const speed = HERO.speed * (1 + HERO.speedPerAgilidade * player.stats.agilidade) * (1 + cardBonus(player, 'moveSpeed'));
-  const distance = speed * wind * dt;
+  const distance = speed * wind * (player.casting ? CASTING.moveSpeed : 1) * dt;
   const x = player.pos.x + (move.x / length) * distance;
   const z = player.pos.z + (move.z / length) * distance;
   const outside = Math.max(1, Math.hypot(x, z) / ARENA_RADIUS);

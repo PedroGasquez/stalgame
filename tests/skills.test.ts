@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { DAMAGE, SKILLS } from '../src/sim/data';
+import { CASTING, DAMAGE, SKILLS } from '../src/sim/data';
 import { dropItem } from '../src/sim/drops';
 import { spawnEnemy } from '../src/sim/enemies';
 import { choose } from '../src/sim/progression';
 import { densestTarget, updateSkills, vagalumePositions } from '../src/sim/skills';
 import type { EnemyKind, GameEvent, Intent, SkillId, World } from '../src/sim/types';
 import { createWorld as newMatch, step } from '../src/sim/world';
+
+// What each skill does, without the preparation: that is casting.test.ts.
+Object.assign(CASTING.time, { pancada: 0, chuvaDeBrasas: 0, circuloDeVelas: 0, tempestadeDeFlechas: 0 });
 
 /** A match on an empty field: the tests put their own creatures. */
 function createWorld(seed: number): World {

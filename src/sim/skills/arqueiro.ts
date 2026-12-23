@@ -1,6 +1,6 @@
 import { nearestEnemy } from '../combat';
 import { SKILLS } from '../data';
-import type { ButtonSkillId, World } from '../types';
+import type { ButtonSkillId, Vec, World } from '../types';
 import { announce, densestTarget, placeZone, ready, throwProjectile } from './shared';
 
 /** Throws arrows spread evenly over arc, centred on the nearest creature. Without one it stays ready. */
@@ -24,15 +24,18 @@ export function updateArqueiro(w: World, _dt: number): void {
   }
 }
 
-/** Casts a button skill. Tempestade without a target does nothing and keeps the cooldown. */
-export function castArqueiro(w: World, skill: ButtonSkillId): void {
+/** Where a button skill would go off now. Tempestade needs a group to fall on. */
+export function aimArqueiro(w: World, skill: ButtonSkillId): Vec | null {
+  if (skill !== 'tempestadeDeFlechas') return w.player.pos;
+  const { range, radius } = SKILLS.tempestadeDeFlechas;
+  return densestTarget(w, range, radius);
+}
+
+export function castArqueiro(w: World, skill: ButtonSkillId, pos: Vec): void {
   if (skill === 'ventoAFavor') {
-    announce(w, skill, w.player.pos);
+    announce(w, skill, pos);
     w.buffs.ventoAFavor = SKILLS.ventoAFavor.duration;
   } else if (skill === 'tempestadeDeFlechas') {
-    const { range, radius } = SKILLS.tempestadeDeFlechas;
-    const pos = densestTarget(w, range, radius);
-    if (!pos) return;
     announce(w, skill, pos);
     placeZone(w, skill, pos);
   }

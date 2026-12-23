@@ -104,6 +104,10 @@ export function updateBasicAttack(w: World, dt: number): void {
   // Faster attacks also shorten the wait already in progress.
   player.attackTimer -= dt * attackSpeed(w);
   if (player.attackTimer > 0) return;
+  if (player.casting) {
+    player.attackTimer = 0; // ready for when the casting ends
+    return;
+  }
   const { attack, stat } = CLASSES[player.classId];
   const target = nearestEnemy(w, player.pos, attack.range);
   if (!target) {

@@ -73,13 +73,16 @@ export function updateMago(w: World, dt: number): void {
   updateVagalumes(w, dt);
 }
 
-/** Casts a button skill. Without a target nothing happens and the cooldown is kept. */
-export function castMago(w: World, skill: ButtonSkillId): void {
-  if (skill !== 'chuvaDeBrasas' && skill !== 'circuloDeVelas') return;
+/** Where a button skill would go off now, or null without a target. */
+export function aimMago(w: World, skill: ButtonSkillId): Vec | null {
+  if (skill !== 'chuvaDeBrasas' && skill !== 'circuloDeVelas') return null;
   const { range, radius } = SKILLS[skill];
-  const near = () => nearestEnemy(w, w.player.pos, range) && { ...w.player.pos };
-  const pos = skill === 'chuvaDeBrasas' ? densestTarget(w, range, radius) : near();
-  if (!pos) return;
+  if (skill === 'chuvaDeBrasas') return densestTarget(w, range, radius);
+  return nearestEnemy(w, w.player.pos, range) ? w.player.pos : null;
+}
+
+export function castMago(w: World, skill: ButtonSkillId, pos: Vec): void {
+  if (skill !== 'chuvaDeBrasas' && skill !== 'circuloDeVelas') return;
   announce(w, skill, pos);
-  placeZone(w, skill, pos);
+  placeZone(w, skill, { ...pos });
 }

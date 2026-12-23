@@ -1,6 +1,6 @@
 import { nearestEnemy } from '../combat';
 import { ENEMIES, SKILLS } from '../data';
-import type { ButtonSkillId, World } from '../types';
+import type { ButtonSkillId, Vec, World } from '../types';
 import { announce, buffActive, distance, EPSILON, hitAround, ready, throwProjectile } from './shared';
 
 /** Damage multiplier of a skill at the level the hero has it. */
@@ -50,12 +50,15 @@ export function updateEspadachim(w: World, dt: number): void {
   updateMuralha(w, dt);
 }
 
-/** Casts a button skill. Pancada without a target does nothing and keeps the cooldown. */
-export function castEspadachim(w: World, skill: ButtonSkillId): void {
+/** Where a button skill would go off now. Pancada needs a creature close. */
+export function aimEspadachim(w: World, skill: ButtonSkillId): Vec | null {
   const { pos } = w.player;
+  return skill !== 'pancada' || nearestEnemy(w, pos, SKILLS.pancada.range) ? pos : null;
+}
+
+export function castEspadachim(w: World, skill: ButtonSkillId, pos: Vec): void {
   if (skill === 'pancada') {
-    const { range, radius, push } = SKILLS.pancada;
-    if (!nearestEnemy(w, pos, range)) return;
+    const { radius, push } = SKILLS.pancada;
     announce(w, skill, pos);
     hitAround(w, pos, radius, multOf(w, skill), push);
   } else if (skill === 'muralha') {
