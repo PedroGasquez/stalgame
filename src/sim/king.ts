@@ -326,6 +326,9 @@ export function defeatKing(w: World, e: Enemy): void {
   dropItem(w, 'pocao', DROPS.pocaoHeal, { x: e.pos.x + 0.8, z: e.pos.z });
   const common = ['bulim', 'novelo', 'relojim'] as const;
   const card: CardId = w.rng() < cardChance ? cardOf('rei', true) : cardOf(common[Math.floor(w.rng() * 3)], false);
-  dropItem(w, 'carta', 0, { ...e.pos }, card);
-  w.events.push({ type: 'cardDrop', card, pos: { ...e.pos } });
+  // Beside the heap he leaves, on the hero's side, so it is not drawn over his face.
+  const side = towards(e.pos, w.player.pos);
+  const pos = { x: e.pos.x + side.x * RADIUS, z: e.pos.z + side.z * RADIUS };
+  dropItem(w, 'carta', 0, pos, card);
+  w.events.push({ type: 'cardDrop', card, pos: { ...pos } });
 }

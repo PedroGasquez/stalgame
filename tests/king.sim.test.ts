@@ -312,6 +312,15 @@ describe('o fim do Rei', () => {
     expect(of('carta')).toHaveLength(1);
   });
 
+  it('a carta cai ao lado dele, do lado do herói', () => {
+    const { w, events } = slay(1);
+    const card = w.drops.find((d) => d.kind === 'carta')!;
+    // He was at (9, 0) and the hero at the middle.
+    expect(card.pos.x).toBeCloseTo(9 - ENEMIES.rei.radius, 5);
+    expect(card.pos.z).toBeCloseTo(0, 5);
+    expect(events.find((e) => e.type === 'cardDrop')).toMatchObject({ pos: card.pos });
+  });
+
   it('a carta é a do Rei na chance dele, senão uma comum', () => {
     const cards = Array.from({ length: 300 }, (_, i) => slay(i + 1).w.drops.find((d) => d.kind === 'carta')!.card!);
     const own = cards.filter((c) => c === 'rei').length / cards.length;
