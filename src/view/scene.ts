@@ -538,9 +538,13 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     } else {
       drawHeroShape(classId, moving, fallen);
     }
-    const { attackTimer } = player;
     if (fallen) held.hide();
-    else held.draw(dt, { classId, yaw: sprite?.yaw ?? heroYaw, moving, nextAttack: attackTimer });
+    else {
+      held.draw(dt, {
+        classId, yaw: sprite?.yaw ?? heroYaw, moving, nextAttack: player.attackTimer,
+        level: classId === 'aprendiz' ? 0 : player.weapons[classId], dim: !options.glow,
+      });
+    }
 
     shadow(heroNow.x, heroNow.z, 0.55);
     if (!fallen && (classId === 'aprendiz' || classId === 'mago')) {

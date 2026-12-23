@@ -4,6 +4,7 @@ import type { Vec } from '../sim/types';
 import { OBSTACLES, type PlaceId, PLACES, VILLAGE } from '../village/map';
 import type { Village } from '../village/village';
 import { addLight } from './light';
+import { createResidents } from './residents';
 import { HeroSprite, SpriteSource, TILT } from './sprites';
 import type { VillageState } from './villagestate';
 import { clothesOf } from './wardrobe';
@@ -17,6 +18,8 @@ type Options = { shake: boolean; glow: boolean };
 const SIGHT = { wide: 7.4, tall: 8.2 };
 /** Pixels around a resident where a finger still counts. */
 const TOUCH = 30;
+/** Milliseconds that the curtain waits for the pictures of the residents. */
+const PATIENCE = 3000;
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -50,18 +53,26 @@ export function createVillageView(renderer: THREE.WebGLRenderer, isPhone: boolea
     add(new THREE.PlaneGeometry(120, 120).rotateX(-Math.PI / 2), 0x9fb45a, 0, -0.02, 0);
     add(new THREE.PlaneGeometry(VILLAGE.half.x * 2, VILLAGE.half.z * 2).rotateX(-Math.PI / 2), 0xd8b98a, 0, 0, 0);
     for (const { pos, radius, id } of OBSTACLES) {
-      const tall = id === 'poco' || id === 'bigorna' ? 1 : 2.6;
+      if (id === 'bigorna') continue; // it comes with its smith
+      const tall = id === 'poco' ? 1 : 2.6;
       add(new THREE.CylinderGeometry(radius * 0.9, radius, tall, 12), 0xb06a4a, pos.x, tall / 2, pos.z);
     }
-    for (const { pos, radius } of PLACES) {
-      if (radius) add(new THREE.CapsuleGeometry(radius * 0.8, 0.9, 4, 10), 0x5f7fae, pos.x, 0.9, pos.z);
-    }
+    const residents = createResidents(scene, renderer);
     const marker = add(new THREE.ConeGeometry(0.35, 0.6, 4).rotateX(Math.PI), 0xffd24a, 0, 3, 0);
     // Houses are solid here: nothing has to forget their depth for the hero.
     const free = { clearDepth() {}, initTexture: (texture: THREE.Texture) => renderer.initTexture(texture) };
     const hero = new SpriteSource(async () => new HeroSprite(scene, await clothesOf('aprendiz'), free, clothesOf));
     hero.enabled = true;
-    return { scene, marker, hero, held: new HeldWeapon(scene, () => {}), dispose: () => made.forEach((it) => it.dispose()) };
+    const held = new HeldWeapon(scene, () => {});
+    return {
+      scene, marker, hero, held, residents,
+      dispose() {
+        made.forEach((it) => it.dispose());
+        hero.current?.dispose();
+        held.dispose();
+        residents.dispose();
+      },
+    };
   }
 
   function placeCamera(dt: number): void {
@@ -97,7 +108,8 @@ export function createVillageView(renderer: THREE.WebGLRenderer, isPhone: boolea
       yaw = 0;
       resize();
       placeCamera(1);
-      renderer.compile(built.scene, camera);
+      await Promise.race([built.residents.ready, new Promise((done) => setTimeout(done, PATIENCE))]);
+      if (built) renderer.compile(built.scene, camera);
     },
     /** Gives back what it had in the graphics card. */
     leave(): void {
@@ -111,7 +123,7 @@ export function createVillageView(renderer: THREE.WebGLRenderer, isPhone: boolea
     render({ pos, near }: Village, state: VillageState, dt: number, alpha = 1): void {
       if (!built) return;
       clock += dt;
-      const { scene, marker, hero, held } = built;
+      const { scene, marker, hero, held, residents } = built;
       now.x = lerp(before.x, pos.x, alpha);
       now.z = lerp(before.z, pos.z, alpha);
       const moved = Math.hypot(pos.x - before.x, pos.z - before.z);
@@ -125,11 +137,12 @@ export function createVillageView(renderer: THREE.WebGLRenderer, isPhone: boolea
       if (sprite) {
         sprite.draw(dt, { pos: now, yaw, speed, flash: 0, classId, fallen: false });
         held.hand.copy(sprite.hand);
-        held.draw(dt, { classId, yaw: sprite.yaw, moving: speed > 0, nextAttack: 0 });
+        held.draw(dt, { classId, yaw: sprite.yaw, moving: speed > 0, nextAttack: 0, level: state.weaponLevel, dim: !options.glow });
       }
+      residents.draw(state, dt, now);
       const place = PLACES.find(({ id }) => id === near);
       marker.visible = !!place && !state.talking;
-      if (place) marker.position.set(place.pos.x, 3 + Math.sin(clock * 4) * 0.12, place.pos.z);
+      if (place) marker.position.set(place.pos.x, (residents.top[place.id] || 3) + 0.5 + Math.sin(clock * 4) * 0.12, place.pos.z);
       placeCamera(dt);
       renderer.render(scene, camera);
     },
