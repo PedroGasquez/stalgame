@@ -509,8 +509,6 @@ export class HeroSprite {
   private readonly uploads: THREE.Texture[] = [];
   private readonly motion = new HeroMotion();
   private direction = 0;
-  /** 1 or -1: a blow goes to one side and the next one comes back, together with the weapon. */
-  private side = -1;
   private readonly look = {
     tint: { value: new THREE.Color() },
     roll: { value: 0 },
@@ -565,13 +563,11 @@ export class HeroSprite {
   reset(): void {
     this.motion.reset();
     this.direction = 0;
-    this.side = -1;
   }
 
-  /** A basic attack went out. Returns whether the hero will be seen giving it. */
-  attack(speed: number, classId: ClassId): boolean {
-    this.side = -this.side;
-    return this.motion.attack(speed, classId, this.side);
+  /** A basic attack went out, to the side the weapon says. Returns whether the hero will be seen giving it. */
+  attack(speed: number, classId: ClassId, side = 1): boolean {
+    return this.motion.attack(speed, classId, side);
   }
 
   draw(
