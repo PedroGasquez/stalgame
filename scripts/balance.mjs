@@ -3,6 +3,7 @@
 //        npm run balance -- 41 80         other seeds
 //        npm run balance -- 1 20 mago     one class, with a line for each match
 //        npm run balance -- 1 20 cartas=bulim,relojim     starting with cards equipped
+//        npm run balance -- 1 20 armas=4 espacos=4 cartas=bulim,bulim,relojim,rei   with gear of the village
 //        taskset -c 0,1 npm run balance          on two cores only
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +11,8 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 
 const CLASSES = { espadachim: 'Espadachim', mago: 'Mago', arqueiro: 'Arqueiro' };
 /** Goals of the design. */
-const WINS = [20, 60];
+/** Share of wins, by the level of the weapons. */
+const WINS = { 0: [20, 60], 4: [55, 80], 10: [0, 95] };
 const CLASS_TEN = [90, 180];
 /** Of the matches that meet the Rei: share that beats him, and seconds of a won fight. */
 const KING_WINS = [40, 80];
@@ -19,13 +21,19 @@ const KING_FIGHT = [30, 80];
 if (isMainThread) await main();
 else {
   const { playMatch } = await import(workerData);
-  parentPort.on('message', ({ seed, classId, cards }) => parentPort.postMessage(playMatch(seed, classId, cards)));
+  parentPort.on('message', ({ seed, classId, cards, gear }) =>
+    parentPort.postMessage(playMatch(seed, classId, cards, gear)),
+  );
 }
 
 async function main() {
   const all = process.argv.slice(2);
   const cards = all.find((arg) => arg.startsWith('cartas='))?.slice(7).split(',') ?? [];
-  const args = all.filter((arg) => !arg.startsWith('cartas='));
+  const option = (name) => all.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
+  const level = Number(option('armas') ?? 0);
+  const slots = Number(option('espacos') ?? Math.max(2, cards.length));
+  const gear = { slots, weapons: { espadachim: level, mago: level, arqueiro: level } };
+  const args = all.filter((arg) => !arg.includes('='));
   const only = args.find((arg) => Number.isNaN(Number(arg)));
   const [first = 1, last = first + 39] = args.filter((arg) => arg !== only).map(Number);
   if (!Number.isInteger(first) || !Number.isInteger(last) || last < first || (only && !(only in CLASSES))) {
@@ -35,12 +43,14 @@ async function main() {
   const started = performance.now();
   const seeds = Array.from({ length: last - first + 1 }, (_, i) => first + i);
   const classes = only ? [only] : Object.keys(CLASSES);
-  const matches = seeds.flatMap((seed) => classes.map((classId) => ({ seed, classId, cards })));
+  const matches = seeds.flatMap((seed) => classes.map((classId) => ({ seed, classId, cards, gear })));
   const results = await playAll(matches, await bundle());
   if (only) printMatches(results.sort((a, b) => a.seed - b.seed));
-  printSummary(classes, results);
+  printSummary(classes, results, WINS[level]);
+  printGains(classes, results);
   const found = results.reduce((sum, r) => sum + r.cardsFound, 0);
-  console.log(`\nCartas pegas por partida: ${(found / results.length).toFixed(2)}${cards.length ? `, começando com ${cards.join(' e ')}` : ''}`);
+  console.log(`\nCartas pegas por partida: ${(found / results.length).toFixed(2)}${cards.length ? `, começando com ${cards.join(', ')}` : ''}`);
+  console.log(`Armas +${level}, ${slots} espaços de carta`);
   console.log(`\n${matches.length} partidas, sementes ${first} a ${last}, em ${((performance.now() - started) / 1000).toFixed(1)} s`);
 }
 
@@ -98,7 +108,26 @@ function printMatches(results) {
   console.log();
 }
 
-function printSummary(classes, results) {
+/** What a match leaves for the village: the economy is set by these. */
+function printGains(classes, results) {
+  console.log('\nO que cada partida rende:');
+  row(['classe', 'sucata', 'vencendo', 'perdendo', 'cartas', 'douradas', 'do Rei']);
+  for (const classId of classes) {
+    const played = results.filter((r) => r.classId === classId);
+    const mean = (list, value) => (list.length ? (list.reduce((sum, r) => sum + value(r), 0) / list.length).toFixed(2) : '-');
+    row([
+      CLASSES[classId],
+      mean(played, (r) => r.sucata),
+      mean(played.filter((r) => r.won), (r) => r.sucata),
+      mean(played.filter((r) => !r.won), (r) => r.sucata),
+      mean(played, (r) => r.found.length),
+      mean(played, (r) => r.found.filter((card) => card.endsWith('Dourado')).length),
+      mean(played, (r) => r.found.filter((card) => card === 'rei').length),
+    ]);
+  }
+}
+
+function printSummary(classes, results, wins) {
   /** Smallest, middle and largest of the matches that got there. */
   const spread = (times) => {
     const known = times.filter((t) => t !== null).sort((a, b) => a - b);
@@ -145,7 +174,9 @@ function printSummary(classes, results) {
   const middle = fights[fights.length >> 1];
   const inRange = fights.filter((s) => s >= KING_FIGHT[0] && s <= KING_FIGHT[1]).length;
   console.log(`  luta vencida de ${KING_FIGHT.join(' a ')} s: ${inRange}/${fights.length}${fights.length ? `, a do meio com ${Math.round(middle)} s` : ''}`);
-  console.log(`  vitórias entre ${WINS.join('% e ')}% em cada classe: ${shares.every((s) => s >= WINS[0] && s <= WINS[1]) ? 'sim' : 'NÃO'}`);
+  if (wins) {
+    console.log(`  vitórias entre ${wins.join('% e ')}% em cada classe: ${shares.every((s) => s >= wins[0] && s <= wins[1]) ? 'sim' : 'NÃO'}`);
+  }
   if (classes.length > 1) {
     const gap = Math.max(...shares) - Math.min(...shares);
     console.log(`  no máximo 20 pontos entre as classes: ${gap <= 20 ? 'sim' : 'NÃO'} (${Math.round(gap)})`);
