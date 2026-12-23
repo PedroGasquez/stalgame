@@ -2,11 +2,11 @@
 // pin for a bun. She has a needle in one hand, a pincushion on the other wrist and the measuring
 // tape around her neck, and takes the measure of everything.
 import * as THREE from 'three';
-import { around, between, boot, clear, CREAM, head, limb, mitten, person, seam, soft, strips, vec, aim } from './folk.mjs';
+import { aim, around, aside, between, boot, clear, CREAM, head, limb, mitten, person, seam, soft, strips, vec } from './folk.mjs';
 import { ball, cord, fuse, piece, place, ring, strip, TAU, turned, warp } from './kit.mjs';
 
 const { lerp } = THREE.MathUtils;
-const SKIN = 0xc58558;
+const SKIN = 0xd99f70;
 const DRESS = 0x5b64bd;
 const DRESS_DARK = 0x444b9a;
 const HAIR = [0x3d2630, 0x4c303b, 0x301c26];
@@ -191,7 +191,6 @@ const REST = {
   face: { says: 'smile' }, tip: 0.05,
 };
 const closed = (pose) => ({ ...pose, face: { ...pose.face, eyes: 'closed' } });
-const aside = (pose, side) => ({ ...pose, yaw: side * 0.72, turn: (pose.turn ?? 0) + side * 0.14 });
 
 /** For the portrait: what is in its middle, how much of her it shows, and from how high. */
 const BUST = { view: { at: [-0.02, 2.08, 0.05], units: 1.57 }, tilt: (14 * Math.PI) / 180 };

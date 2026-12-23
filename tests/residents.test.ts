@@ -7,6 +7,7 @@ import { portrait } from '../src/view/portraits';
 import { type Act, actOf, type Facing, facingTo, type ResidentId, RESIDENTS } from '../src/view/residentacts';
 import { ANVIL, BESIDE, createResidents } from '../src/view/residents';
 import type { SheetArt } from '../src/view/sprites';
+import { LOW_SUN } from '../src/view/villageshaders';
 import { BLOWS, FORGE_TIME, type ForgeAct, type VillageState } from '../src/view/villagestate';
 import { OBSTACLES, PLACES } from '../src/village/map';
 
@@ -209,6 +210,32 @@ describe('createResidents', () => {
       expect(residents.top[id]).toBeGreaterThan(box.max.y - 0.2);
     }
     expect([residents.top.mural, residents.top.portao]).toEqual([0, 0]);
+  });
+
+  it('a sombra de cada um vai dos seus pés para longe do sol, mais comprida para quem é mais alto', () => {
+    const scene = new THREE.Scene();
+    createResidents(scene, renderer, () => new Promise(() => {}));
+    const { geometry } = scene.children.find((it) => (it as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.transparent) as THREE.Mesh;
+    const [corners, dark] = [geometry.getAttribute('position'), geometry.getAttribute('color')];
+    /** How far from his feet the dark goes away from the sun, or towards it, without counting that of a neighbour. */
+    const reach = (id: ResidentId, way: 1 | -1, neighbour: number) => {
+      const pos = posOf(id);
+      let far = 0;
+      for (let i = 0; i < corners.count; i++) {
+        const [x, z] = [corners.getX(i) - pos.x, corners.getZ(i) - pos.z];
+        const along = (-way * (x * LOW_SUN.x + z * LOW_SUN.z)) / Math.hypot(LOW_SUN.x, LOW_SUN.z);
+        const across = Math.sqrt(Math.max(0, x * x + z * z - along * along));
+        if (dark.getW(i) > 0.5 && across < 0.7 && along < neighbour) far = Math.max(far, along);
+      }
+      return far;
+    };
+    const lengths = (['alfinete', 'retros', 'fita', 'botao', 'bulim'] as const).map((id) => reach(id, 1, 4));
+    expect(lengths).toEqual([...lengths].sort((a, b) => b - a));
+    expect(lengths.at(-1)).toBeGreaterThan(1);
+    for (const id of RESIDENTS) {
+      expect(reach(id, -1, 2)).toBeGreaterThan(0.1);
+      expect(reach(id, -1, 2)).toBeLessThan(0.75 * reach(id, 1, 4));
+    }
   });
 
   it('a arma aparece na bigorna só durante a forja, a escolhida ou a que o herói leva', () => {

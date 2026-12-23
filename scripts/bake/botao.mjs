@@ -1,11 +1,11 @@
 // Botão, the child of the square: more curiosity than size. A red button for a hat, boots of
 // somebody larger and a magnifying glass that makes one of his eyes enormous.
 import * as THREE from 'three';
-import { around, between, boot, clear, CREAM, head, INK, limb, mitten, person, seam, strips, vec, aim } from './folk.mjs';
+import { aim, around, aside, between, boot, clear, CREAM, head, INK, limb, mitten, person, seam, strips, vec } from './folk.mjs';
 import { ball, board, cord, fuse, piece, place, ring, TAU, turned, warp } from './kit.mjs';
 
 const { lerp } = THREE.MathUtils;
-const SKIN = 0xb9764e;
+const SKIN = 0xcb8d60;
 const TEAL = 0x2fa39c;
 const TEAL_DARK = 0x238680;
 const RED = 0xe0402f;
@@ -63,7 +63,7 @@ function lens() {
   ]);
   /** What is behind it when he looks through: skin and an eye as large as the glass. */
   const eye = (closed) => clear(fuse([
-    piece(ball(28), 0xc98a62, { at: [0, HIGH, -0.002], scale: [R * 0.95, R * 0.95, 0.018] }),
+    piece(ball(28), 0xd89f74, { at: [0, HIGH, -0.002], scale: [R * 0.95, R * 0.95, 0.018] }),
     closed
       ? piece(cord([[-0.105, HIGH + 0.012, 0.012], [-0.055, HIGH - 0.03, 0.02], [0, HIGH - 0.043, 0.022], [0.055, HIGH - 0.03, 0.02], [0.105, HIGH + 0.012, 0.012]], 0.018, { along: 20 }), INK)
       : [
@@ -99,7 +99,7 @@ export function botao() {
       const angle = (i / 15) * TAU + 0.2;
       const front = Math.cos(angle) > 0.45;
       const [x, z] = [Math.sin(angle), Math.cos(angle)];
-      const y = front ? 0.2 : 0.08;
+      const y = front ? 0.235 : 0.08;
       return curl([[x * 0.28, y + 0.05, z * 0.26 - 0.02], [x * 0.35, y + (front ? 0.02 : 0), z * 0.32 - 0.02], [x * 0.37 + 0.03 * z, y - 0.08, z * 0.34 - 0.02 - 0.03 * x], [x * 0.33 + 0.07 * z, y - 0.1, z * 0.315 - 0.02 - 0.07 * x]], 0.056, i);
     }),
     [1, -1].map((side) => piece(cord([[side * 0.31, 0.16, -0.02], [side * 0.345, -0.02, 0.06], [side * 0.26, -0.24, 0.13], [side * 0.07, -0.325, 0.12], [0, -0.33, 0.12]], 0.0125, { along: 26, across: 6 }), CREAM)),
@@ -143,8 +143,8 @@ export function botao() {
       aim(glass.group, vec(...point).applyQuaternion(spin), vec(...front).applyQuaternion(spin));
     }
     glass.see(see);
-    cover.position.set(0, 0.29 + brim[0], -0.075);
-    cover.rotation.set(-0.36 + brim[1], 0.3, -0.09);
+    cover.position.set(0, 0.31 + brim[0], -0.11);
+    cover.rotation.set(-0.42 + brim[1], 0.3, -0.09);
   };
   return { root, show, bust: BUST, moods: MOODS(), ...strips(root, ACTS(), show) };
 }
@@ -156,7 +156,6 @@ const REST = {
   face: { says: 'smile', brow: [0.03, 0.05] }, tip: 0.07, right: [0, 0, 0, 0], left: [0.01, 0, 0.03, 0],
 };
 const closed = (pose) => ({ ...pose, face: { ...pose.face, eyes: 'closed' } });
-const aside = (pose, side) => ({ ...pose, yaw: side * 0.72, turn: (pose.turn ?? 0) + side * 0.14 });
 
 /** For the portrait: what is in its middle, how much of him it shows, and from how high. */
 const BUST = { view: { at: [-0.02, 0.98, 0.05], units: 1.22 }, tilt: (14 * Math.PI) / 180 };

@@ -299,6 +299,9 @@ export function person({ body, neck, head: top, hip, shoulders, arms, legs = nul
   };
 }
 
+/** The same pose, turned to that side (1 to the right of the screen, -1 to the left) so little that both eyes are seen. */
+export const aside = (pose, side) => ({ ...pose, yaw: side * 0.52, turn: (pose.turn ?? 0) + side * 0.14 });
+
 /**
  * What the studio photographs: strips of poses, one after the other, for the sheet to say where
  * each act begins. show gets a pose and moves the model.

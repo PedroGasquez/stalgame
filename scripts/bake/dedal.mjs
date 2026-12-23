@@ -2,7 +2,7 @@
 // a beard of wool and a hammer that he throws in the air when nobody needs him. His anvil is an old
 // flat iron upside down over a wooden spool.
 import * as THREE from 'three';
-import { around, aim, between, boot, clear, CREAM, head, INK, limb, mitten, person, seam, strips, vec } from './folk.mjs';
+import { aim, around, aside, between, boot, clear, CREAM, head, INK, limb, mitten, person, seam, strips, vec } from './folk.mjs';
 import { ball, board, cord, fuse, piece, place, ring, TAU, turned, warp } from './kit.mjs';
 
 const { lerp } = THREE.MathUtils;
@@ -227,7 +227,6 @@ const REST = {
   handR: [-0.56, 0.98, 0.34], elbowR: [-0.8, -0.8, -0.3], up: [-0.16, 0.72, -0.62], flat: [0.2, 0.6, 0.7],
   handL: [0.6, 0.66, 0.2], elbowL: [1, 0.1, -0.5], palmL: [0.5, 0.2, -1], whisk: 0.05, face: { says: 'smile' },
 };
-const turned45 = (pose, side) => ({ ...pose, yaw: side * 0.72, turn: (pose.turn ?? 0) + side * 0.16 });
 const speaking = (pose, says, extra = {}) => ({ ...pose, ...extra, face: { ...pose.face, says, ...extra.face } });
 
 const near = { ...REST, yaw: 0.2, turn: 0.06, nod: 0.02, handR: [-0.6, 0.9, 0.26], up: [0.12, 0.95, -0.2], flat: [0.2, 0.1, 1] };
@@ -288,8 +287,8 @@ const ACTS = () => {
     parado: [REST, { ...REST, face: { ...REST.face, eyes: 'closed' } }],
     fala: words,
     ...Object.fromEntries([1, -1].flatMap((side) => [
-      [`parado${side > 0 ? 1 : 7}`, [REST, { ...REST, face: { ...REST.face, eyes: 'closed' } }].map((pose) => turned45(pose, side))],
-      [`fala${side > 0 ? 1 : 7}`, words.slice(0, 2).map((pose) => turned45(pose, side))],
+      [`parado${side > 0 ? 1 : 7}`, [REST, { ...REST, face: { ...REST.face, eyes: 'closed' } }].map((pose) => aside(pose, side))],
+      [`fala${side > 0 ? 1 : 7}`, words.slice(0, 2).map((pose) => aside(pose, side))],
     ])),
     gesto: [between(REST, ready, 0.6), ready, loose, ...toss, caught, proud, proud, between(proud, REST, 0.6)],
     martela: [low, HIGH, TOP, { ...between(TOP, HIT, 0.62), up: [-0.6, 0.85, 0.1], face: { eyes: 'closed', says: 'e', brow: [-0.05, -0.35] } }, HIT, { ...between(HIT, low, 0.55), face: { eyes: 'closed', says: 'e', brow: [-0.05, -0.35] } }],

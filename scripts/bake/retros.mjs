@@ -1,7 +1,7 @@
 // Seu Retrós, who buys, sells and changes: a spool of green thread with arms, legs and a very good
 // moustache. He is all pockets, and in one hand he has a fan of cards.
 import * as THREE from 'three';
-import { around, between, boot, clear, CREAM, head, INK, limb, mitten, person, seam, strips, vec, aim } from './folk.mjs';
+import { aim, around, aside, between, boot, clear, CREAM, head, INK, limb, mitten, person, seam, strips, vec } from './folk.mjs';
 import { ball, board, cord, fuse, piece, place, ring, TAU, turned, warp } from './kit.mjs';
 
 const { lerp } = THREE.MathUtils;
@@ -175,7 +175,6 @@ const REST = {
   face: { says: 'smile', brow: [0.02, 0] }, tip: -0.04,
 };
 const closed = (pose) => ({ ...pose, face: { ...pose.face, eyes: 'closed' } });
-const aside = (pose, side) => ({ ...pose, yaw: side * 0.72, turn: (pose.turn ?? 0) + side * 0.14 });
 
 /** For the portrait: what is in its middle, how much of him it shows, and from how high. */
 const BUST = { view: { at: [0.03, 1.56, 0.05], units: 1.5 }, tilt: (14 * Math.PI) / 180 };

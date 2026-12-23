@@ -18,6 +18,7 @@ import { PLACES, type PlaceId } from '../village/map';
 import { type Act, actOf, type Facing, facingTo, type ResidentId, RESIDENTS } from './residentacts';
 import { box, COLORS, CREATURE_SHAPES, hoop, part, TAU, tube } from './shapes';
 import { creatureMaterial, LIFT, loadSheet, type Picture, type SheetArt, SpriteBatch, TILT } from './sprites';
+import { LOW_SUN } from './villageshaders';
 import { BLOWS, type VillageState } from './villagestate';
 import { weaponShape } from './weapons';
 
@@ -106,35 +107,65 @@ const SHAPES: Record<ResidentId, () => THREE.BufferGeometry[]> = {
 
 // ---------------------------------------------------------------- shadows
 
-/** Of each one, and of the anvil: how wide, in units. */
-const SHADOWS: [ResidentId, number, { x: number; z: number }?][] = [
-  ['dedal', 0.66], ['dedal', 0.5, BESIDE], ['alfinete', 0.5], ['retros', 0.6], ['botao', 0.44], ['fita', 0.72], ['bulim', 0.6],
-];
+/** What the low sun sees of somebody, in units: how high he is, and half of his width from the feet to the top. */
+type Outline = [high: number, wide: number[]];
+const OUTLINES: Record<ResidentId, Outline> = {
+  dedal: [1.9, [0.4, 0.55, 0.62, 0.58, 0.4, 0.43, 0.38, 0.2]],
+  alfinete: [2.5, [0.44, 0.36, 0.22, 0.32, 0.18, 0.36, 0.3, 0.27, 0.25, 0.08]],
+  retros: [2.1, [0.24, 0.6, 0.44, 0.46, 0.6, 0.34, 0.48, 0.3, 0.26]],
+  botao: [1.4, [0.3, 0.36, 0.34, 0.28, 0.38, 0.56, 0.4]],
+  fita: [1.8, [0.62, 0.56, 0.55, 0.46, 0.36, 0.36, 0.24]],
+  bulim: [1, [0.36, 0.56, 0.62, 0.52, 0.32, 0.1]],
+};
+const ANVIL_OUTLINE: Outline = [BESIDE.y, [0.3, 0.25, 0.27, 0.46]];
+/** How far a shadow goes for each unit of height. The one of a house goes farther: these would cross the square. */
+const LONG = 1.3;
 
-/** One blot under each, dark in the middle and fading out. Nobody walks, so they are a single shape. */
+/** The shadow of each one on the blanket, longer than he is, and the dark at his feet. Nobody walks, so they are a single shape. */
 function shadowShape(): THREE.BufferGeometry {
-  const rings = [[0, 1], [0.55, 0.92], [0.8, 0.45], [1, 0]];
-  const around = 20;
+  const low = Math.hypot(LOW_SUN.x, LOW_SUN.z);
+  const [right, back] = [-LOW_SUN.x / low, -LOW_SUN.z / low];
   const [at, colour, index]: number[][] = [[], [], []];
-  for (const [id, radius, aside = { x: 0, z: 0 }] of SHADOWS) {
-    // The sun is on the left and in front, so they fall to the right and away.
-    const [x, z] = [PLACE[id].x + aside.x + radius * 0.18, PLACE[id].z + aside.z - radius * 0.12];
-    const first = at.length / 3;
-    for (const [r, alpha] of rings) {
-      for (let i = 0; i <= around; i++) {
-        const angle = (i / around) * TAU;
-        at.push(x + Math.cos(angle) * r * radius * 1.1, 0.05, z + Math.sin(angle) * r * radius * 0.95);
-        colour.push(1, 1, 1, alpha);
+  /** A corner that far from the feet, away from the sun and across. left is how much of the light of the sky gets there. */
+  const corner = (from: Vec, along: number, across: number, dark: number, left = 1) => {
+    at.push(from.x + right * along - back * across, 0.05, from.z + back * along + right * across);
+    colour.push(left, left, left, dark);
+  };
+  /** Rows of corners, joined. */
+  const join = (first: number, rows: number, wide: number) => {
+    for (let row = 0; row < rows; row++) {
+      for (let i = 0; i < wide; i++) {
+        const a = first + row * (wide + 1) + i;
+        index.push(a, a + 1, a + wide + 1, a + 1, a + wide + 2, a + wide + 1);
       }
     }
-    for (let ring = 0; ring < rings.length - 1; ring++) {
-      for (let i = 0; i < around; i++) {
-        const a = first + ring * (around + 1) + i;
-        const b = a + around + 1;
-        index.push(a, a + 1, b, a + 1, b + 1, b);
+  };
+  const cast = (from: Vec, [high, outline]: Outline) => {
+    const last = outline.length - 1;
+    const rows = last * 4;
+    join(at.length / 3, rows + 2, 3);
+    for (let row = -1; row <= rows + 1; row++) {
+      const t = Math.min(1, Math.max(0, row / rows));
+      const i = Math.min(last - 1, Math.floor(t * last));
+      const wide = THREE.MathUtils.lerp(outline[i], outline[i + 1], THREE.MathUtils.smoothstep(t * last - i, 0, 1));
+      // The farther from the feet, the softer.
+      const soft = 0.04 + 0.1 * t;
+      const beyond = row < 0 ? -soft : row > rows ? soft : 0;
+      const dark = beyond ? 0 : 1 - 0.25 * t;
+      for (const [side, edge] of [[-1, 1], [-1, -1], [1, -1], [1, 1]]) {
+        corner(from, t * high * LONG + beyond, side * Math.max(0, wide + edge * soft), edge > 0 ? 0 : dark);
       }
     }
-  }
+    // Under him it is dark all around, whatever the sun does.
+    const under = Math.max(...outline.slice(0, 3)) * 1.3;
+    const rings = [[0, 0.8], [0.55, 0.7], [0.8, 0.28], [1, 0]];
+    join(at.length / 3, rings.length - 1, 20);
+    for (const [r, dark] of rings) {
+      for (let k = 0; k <= 20; k++) corner(from, Math.cos((k / 20) * TAU) * r * under, Math.sin((k / 20) * TAU) * r * under, dark, 0.4);
+    }
+  };
+  for (const id of RESIDENTS) cast(PLACE[id], OUTLINES[id]);
+  cast(ANVIL, ANVIL_OUTLINE);
   const shape = new THREE.BufferGeometry();
   shape.setIndex(index);
   shape.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
@@ -236,7 +267,11 @@ export function createResidents(
   load: (picture: Picture, upload: (texture: THREE.Texture) => void) => Promise<SheetArt> = loadSheet,
 ) {
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const shade = new THREE.MeshBasicMaterial({ color: 0x2a2030, transparent: true, opacity: 0.4, vertexColors: true, depthWrite: false });
+  // It takes from the blanket what the shadows of the houses take, and leaves its pattern.
+  const shade = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(0.33, 0.43, 0.77), vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, fog: false,
+    blending: THREE.MultiplyBlending, premultipliedAlpha: true,
+  });
   const shadows = new THREE.Mesh(shadowShape(), shade);
   shadows.renderOrder = 1;
   shadows.frustumCulled = false;
