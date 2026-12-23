@@ -44,6 +44,7 @@ type EnemyView = {
 
 export type SceneOptions = { shake: boolean; glow: boolean };
 
+const DROP_KINDS = Object.keys(DROP_SHAPES) as Drop['kind'][];
 const GHOSTS = 32;
 const SPAWN_TIME = 0.35;
 const DROP_TIME = 0.35;
@@ -61,6 +62,8 @@ const FEW_HITS = 10;
 const LEAST_GLARE = 0.4;
 /** Middle of the hero's body, above the ground. */
 const HERO_MIDDLE = 0.9;
+/** Seconds of the scene of the class change. */
+const CELEBRATION = 2;
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const randomBetween = (a: number, b: number) => a + (b - a) * Math.random();
@@ -107,7 +110,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     ]),
   ) as Record<EnemyKind, FlashBatch>;
   const drops = Object.fromEntries(
-    (Object.keys(DROP_SHAPES) as Drop['kind'][]).map((kind) => [
+    DROP_KINDS.map((kind) => [
       kind,
       new Batch(scene, mergeGeometries(DROP_SHAPES[kind]()), kind === 'xp' ? bright : solid, DROPS.maxOnGround),
     ]),
@@ -164,6 +167,8 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   let clock = 0;
   let steamTimer = 0;
   let trauma = 0;
+  /** Seconds left of the scene of the class change. */
+  let celebration = 0;
   let cameraFollows = false;
   const focus = new THREE.Vector3();
   const options: SceneOptions = { shake: true, glow: true };
@@ -309,6 +314,9 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
           break;
         case 'cast':
           fx.cast(e);
+          break;
+        case 'classChange':
+          celebration = CELEBRATION;
           break;
       }
     }
@@ -554,6 +562,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
    */
   function render(w: World, numbers: NumberItem[], alpha = 1, dt = STEP): void {
     clock += dt;
+    celebration = Math.max(0, celebration - dt);
     for (const kind of KINDS) creatureArt[kind]?.loaded?.begin();
     heroNow.x = lerp(heroBefore.x, w.player.pos.x, alpha);
     heroNow.z = lerp(heroBefore.z, w.player.pos.z, alpha);
@@ -569,9 +578,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       creatures[kind].flush();
       creatureArt[kind]?.loaded?.end();
     }
-    drops.xp.flush();
-    drops.sucata.flush();
-    drops.pocao.flush();
+    for (const kind of DROP_KINDS) drops[kind].flush();
     for (const batch of [shadows, glows, rings, bolts, particles]) batch.flush();
     placeCamera(dt);
     renderer.render(scene, camera);
@@ -604,7 +611,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     dropBirths = new WeakMap();
     for (const pool of [particlePool, boltPool, ringPool, ghostPool]) pool.clear();
     heroBefore.x = heroBefore.z = 0;
-    heroYaw = heroFlash = walk = trauma = 0;
+    heroYaw = heroFlash = walk = trauma = celebration = 0;
     cameraFollows = false;
     heroArt.loaded?.reset();
     held.reset();
@@ -621,5 +628,9 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     /** Art that can be switched off, to compare it with the shapes. */
     sprites: { heroi: heroArt, bulim: creatureArt.bulim! },
     setOptions: (next: SceneOptions) => void Object.assign(options, next),
+    /** The scene of the class change is on: the match waits for it. It runs with the dt of render. */
+    celebrating: () => celebration > 0,
+    /** Ends it at once. */
+    skipCelebration: () => void (celebration = 0),
   };
 }
