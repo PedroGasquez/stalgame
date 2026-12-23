@@ -7,6 +7,7 @@ import { cardArt } from './cardart';
 import { describe, describeCard, describeClass, describePoints, hintCard, type Path } from './cardtext';
 import { classPortrait, LOCK_ICON, NUT_ICON, PAUSE_ICON, SKILL_ICONS, svg } from './icons';
 import { formatNumber } from './numbers';
+import { titleArt } from './titleart';
 
 /** The checkboxes of the pause. */
 type Toggle = 'fewerNumbers' | 'noShake' | 'lessGlow';
@@ -329,7 +330,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     </div>`;
 
   const titlePanel = () => `
-    <h1 class="game-title" id="panel-title">Stalgame</h1>
+    <h1 class="game-title" id="panel-title" aria-label="Stalgame">${titleArt()}</h1>
     <p class="tagline">Mantenha a lanterna acesa no Vale do Sótão</p>
     <button type="button" class="main" data-action="play">Jogar</button>
     <button type="button" class="second" data-action="album">Álbum</button>
