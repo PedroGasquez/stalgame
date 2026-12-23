@@ -1,5 +1,6 @@
+import { cardBonus } from './cards';
 import { updateBasicAttack } from './combat';
-import { ARENA_RADIUS, HERO, MATCH_DURATION, SKILLS } from './data';
+import { ARENA_RADIUS, CARD_SLOTS, HERO, MATCH_DURATION, SKILLS } from './data';
 import { updateDrops } from './drops';
 import { updateEnemies } from './enemies';
 import { createRng } from './rng';
@@ -31,11 +32,14 @@ function createPlayer(): Player {
 
 /** cards: the ones already equipped when the match starts. */
 export function createWorld(seed: number, cards: CardId[] = []): World {
+  const player = createPlayer();
+  player.cards = cards.slice(0, CARD_SLOTS);
+  player.hp = player.maxHp += cardBonus(player, 'maxHp');
   return {
     time: 0,
     status: 'playing',
     rng: createRng(seed),
-    player: { ...createPlayer(), cards: [...cards] },
+    player,
     enemies: [],
     drops: [],
     pending: [],
@@ -57,7 +61,8 @@ function movePlayer(w: World, { move }: Intent, dt: number): void {
   const { player } = w;
   const wind = buffActive(w, 'ventoAFavor') ? SKILLS.ventoAFavor.speed : 1;
   const length = Math.max(1, Math.hypot(move.x, move.z));
-  const distance = HERO.speed * (1 + HERO.speedPerAgilidade * player.stats.agilidade) * wind * dt;
+  const speed = HERO.speed * (1 + HERO.speedPerAgilidade * player.stats.agilidade) * (1 + cardBonus(player, 'moveSpeed'));
+  const distance = speed * wind * dt;
   const x = player.pos.x + (move.x / length) * distance;
   const z = player.pos.z + (move.z / length) * distance;
   const outside = Math.max(1, Math.hypot(x, z) / ARENA_RADIUS);

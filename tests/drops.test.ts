@@ -29,7 +29,7 @@ function deathAt(w: World, x: number, z = 0): Drop[] {
 
 /** Makes the next rolls of the match the given ones. */
 function fixRolls(w: World, ...rolls: number[]): void {
-  w.rng = () => rolls.shift()!;
+  w.rng = () => rolls.shift() ?? 0.99;
 }
 
 describe('itens soltos', () => {

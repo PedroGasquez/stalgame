@@ -1,29 +1,33 @@
-import { ARENA_RADIUS, DROPS, ENEMIES } from './data';
+import { cardOf, findCard } from './cards';
+import { ARENA_RADIUS, CARD_CHANCE, DROPS, ENEMIES } from './data';
 import { gainXp } from './progression';
-import type { Drop, Enemy, Vec, World } from './types';
+import type { CardId, Drop, Enemy, Vec, World } from './types';
 
 /** Applies the item's effect. The caller takes it off the ground. */
-function collect(w: World, { kind, value }: Drop): void {
+function collect(w: World, { kind, value, card }: Drop): void {
   const { player } = w;
+  if (kind === 'carta') return findCard(w, card!); // it has its own event
   if (kind === 'xp') gainXp(w, value);
   else if (kind === 'sucata') player.sucata += value;
   else if (player.hp > 0) player.hp = Math.min(player.maxHp, player.hp + player.maxHp * value);
   w.events.push({ type: 'pickup', kind, value });
 }
 
-/** The oldest item that is not a potion, which would be wasted at full HP; else the oldest. */
-function takeOldest(w: World): Drop {
-  const index = w.drops.findIndex((d) => d.kind !== 'pocao');
-  return w.drops.splice(Math.max(0, index), 1)[0];
+/** The oldest item that is not a potion, which would be wasted at full HP; else the oldest potion. */
+function takeOldest(w: World): Drop | undefined {
+  let index = w.drops.findIndex((d) => d.kind === 'xp' || d.kind === 'sucata');
+  if (index < 0) index = w.drops.findIndex((d) => d.kind === 'pocao');
+  return index < 0 ? undefined : w.drops.splice(index, 1)[0];
 }
 
 /** Puts an item on the ground. With the ground full, an old one is collected at once. */
-export function dropItem(w: World, kind: Drop['kind'], value: number, pos: Vec): void {
-  if (w.drops.length >= DROPS.maxOnGround) collect(w, takeOldest(w));
-  w.drops.push({ id: w.nextId++, kind, value, pos, pulled: false });
+export function dropItem(w: World, kind: Drop['kind'], value: number, pos: Vec, card?: CardId): void {
+  const oldest = w.drops.length >= DROPS.maxOnGround ? takeOldest(w) : undefined;
+  if (oldest) collect(w, oldest);
+  w.drops.push({ id: w.nextId++, kind, value, pos, pulled: false, ...(card && { card }) });
 }
 
-/** XP, plus independent rolls for sucata and a potion, spread around the creature. */
+/** XP, plus independent rolls for sucata, a potion and each card of the kind, spread around the creature. */
 export function spawnDrops(w: World, e: Enemy): void {
   // The centre is pulled in near the edge, so every item lands inside the arena.
   const inwards = Math.max(1, Math.hypot(e.pos.x, e.pos.z) / (ARENA_RADIUS - DROPS.scatter));
@@ -43,6 +47,13 @@ export function spawnDrops(w: World, e: Enemy): void {
     dropItem(w, 'sucata', value, around(1));
   }
   if (w.rng() < DROPS.pocaoChance) dropItem(w, 'pocao', DROPS.pocaoHeal, around(2));
+  for (const golden of [true, false]) {
+    if (w.rng() >= (golden ? CARD_CHANCE.golden : CARD_CHANCE.common)) continue;
+    const card = cardOf(e.kind, golden);
+    const pos = around(golden ? 0.5 : 1.5);
+    dropItem(w, 'carta', 0, pos, card);
+    w.events.push({ type: 'cardDrop', card, pos: { ...pos } });
+  }
 }
 
 /** Catches the items near the hero, moves the caught ones and collects those that arrive. */
@@ -52,6 +63,11 @@ export function updateDrops(w: World, dt: number): void {
     const dx = hero.x - drop.pos.x;
     const dz = hero.z - drop.pos.z;
     let distance = Math.hypot(dx, dz);
+    if (drop.kind === 'carta') {
+      if (distance > DROPS.cardPickupRadius) return true;
+      collect(w, drop);
+      return false;
+    }
     drop.pulled ||= distance <= DROPS.magnetRadius;
     if (!drop.pulled) return true;
     const advance = Math.min(DROPS.magnetSpeed * dt, distance);

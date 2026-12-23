@@ -208,7 +208,9 @@ export const DROPS = {
   magnetRadius: 3,
   magnetSpeed: 12,
   pickupRadius: 0.6,
-  /** Beyond this, the oldest item on the ground is collected at once. */
+  /** A card is never pulled: the hero has to come this close. */
+  cardPickupRadius: 1,
+  /** Beyond this, the oldest item on the ground is collected at once. Cards do not go. */
   maxOnGround: 250,
 };
 

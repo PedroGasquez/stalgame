@@ -1,3 +1,4 @@
+import { cardBonus } from './cards';
 import { BASIC_ATTACK, CLASSES, DAMAGE, ENEMIES, SKILLS } from './data';
 import { spawnDrops } from './drops';
 import type { Enemy, Stat, Vec, World } from './types';
@@ -7,12 +8,13 @@ export function damageRoll(w: World, mult: number, stat: Stat): { amount: number
   const base = Math.round(
     DAMAGE.base *
       mult *
+      (1 + cardBonus(w.player, 'damage')) *
       DAMAGE.perBaseLevel ** (baseLevel - 1) *
       (1 + DAMAGE.perStat * (stats[stat] - 1)) *
       (DAMAGE.minSpread + DAMAGE.spread * w.rng()),
   );
   const crit = w.rng() < DAMAGE.critChance + DAMAGE.critPerSorte * stats.sorte;
-  return { amount: crit ? base * DAMAGE.critMultiplier : base, crit };
+  return { amount: crit ? base * (DAMAGE.critMultiplier + cardBonus(w.player, 'critMultiplier')) : base, crit };
 }
 
 /**
@@ -34,6 +36,8 @@ export function hitEnemy(w: World, e: Enemy, mult: number, stat: Stat, total?: n
   });
   if (e.hp <= 0) {
     w.stats.kills++;
+    const { player } = w;
+    if (player.hp > 0) player.hp = Math.min(player.maxHp, player.hp + cardBonus(player, 'lifeOnKill'));
     w.events.push({ type: 'kill', kind: e.kind, pos: { ...e.pos } });
     spawnDrops(w, e);
   }
@@ -63,9 +67,10 @@ export function damageTaken(w: World): number {
 
 /** Multiplies the pace of the basic attack. */
 function attackSpeed(w: World): number {
-  if (!((w.buffs.ventoAFavor ?? 0) > 0)) return 1;
+  const cards = 1 + cardBonus(w.player, 'attackSpeed');
+  if (!((w.buffs.ventoAFavor ?? 0) > 0)) return cards;
   const { attackSpeed: base, attackSpeedPerLevel } = SKILLS.ventoAFavor;
-  return base + attackSpeedPerLevel * ((w.player.skills.ventoAFavor ?? 1) - 1);
+  return cards * (base + attackSpeedPerLevel * ((w.player.skills.ventoAFavor ?? 1) - 1));
 }
 
 /** The aimed creature first, then the others inside the opening of the blow. */
