@@ -42,11 +42,13 @@ O jogo roda no PC e o celular abre pelo Wi-Fi. Faça antes os passos 1 a 4 acima
 
 1. Conecte o PC e o celular na **mesma rede Wi-Fi**.
 
-2. No terminal, na pasta do jogo, use este comando no lugar de `npm run dev`:
+2. Se o jogo já estiver ligado no PC, desligue antes com Ctrl+C. Depois, no terminal, na pasta do jogo, use este comando no lugar de `npm run dev`:
 
    ```sh
    npm run celular
    ```
+
+   Com ele, o jogo também continua abrindo no PC, no endereço "Local".
 
 3. Se o Windows mostrar um aviso do firewall sobre o Node.js, marque **Redes privadas** e clique em **Permitir acesso**.
 
