@@ -94,6 +94,8 @@ fps é quantas imagens o jogo desenha por segundo: quanto mais, mais suave. As m
 
 O número não passa do limite da tela, que costuma ser 60. No celular, desligue a economia de bateria antes de medir, porque ela pode reduzir os fps. Para voltar ao jogo normal, abra o endereço sem `?teste`.
 
+Os botões **Herói** e **Bulim**, logo abaixo, trocam o desenho entre a forma feita em código e a sprite, para comparar.
+
 ## Para quem programa
 
 `npm run build` confere os tipos e gera a versão final em `dist/`. Ela precisa de um servidor: `npx vite preview` abre uma prévia.
@@ -106,7 +108,7 @@ O número não passa do limite da tela, que costuma ser 60. No celular, desligue
 
 O `smoke` precisa do Playwright instalado fora do projeto: `npm install --global playwright && playwright install chromium`. Se ele não for encontrado, rode com `NODE_PATH="$(npm root -g)"`. As capturas vão para `.smoke/`, ou para a pasta em `SMOKE_OUT`. Os fps que ele mostra só valem em uma máquina com placa de vídeo.
 
-Com `?teste` no endereço, a página também expõe `window.__jogo` (`world`, `spawn(n)` e `fps()`).
+Com `?teste` no endereço, a página também expõe `window.__jogo` (`world`, `spawn(n)`, `fps()` e `sprites`).
 
 ## Balanceamento
 

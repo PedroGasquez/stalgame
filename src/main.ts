@@ -13,7 +13,12 @@ import { createTestPanel } from './view/testpanel';
 declare global {
   interface Window {
     /** Only exists with ?teste or #teste in the address; scripts/smoke.mjs uses it. */
-    __jogo?: { readonly world: World; spawn(n: number): void; fps(): number };
+    __jogo?: {
+      readonly world: World;
+      spawn(n: number): void;
+      fps(): number;
+      sprites: ReturnType<typeof createScene>['sprites'];
+    };
   }
 }
 
@@ -105,9 +110,11 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
         }
       },
       fps: () => (frames.length < 2 ? 0 : ((frames.length - 1) * 1000) / (frames.at(-1)! - frames[0])),
+      sprites: scene.sprites,
     };
     window.__jogo = jogo;
     testPanel = createTestPanel(hudRoot, {
+      sprites: scene.sprites,
       read: () => ({ fps: jogo.fps(), creatures: world.enemies.length }),
       addCrowd() {
         // Neither death nor cards may stop the measurement.

@@ -1,0 +1,431 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Sheet } from '../../scripts/bake/layout.mjs';
+import bulimSheet from '../assets/bulim.json';
+import bulimPicture from '../assets/bulim.png';
+import attackSheet from '../assets/heroi-atacar.json';
+import attackPicture from '../assets/heroi-atacar.png';
+import runSheet from '../assets/heroi-correr.json';
+import runPicture from '../assets/heroi-correr.png';
+import idleSheet from '../assets/heroi-parado.json';
+import idlePicture from '../assets/heroi-parado.png';
+import { HERO } from '../sim/data';
+import type { Player, Vec } from '../sim/types';
+import { COLORS, lanternParts, TAU } from './shapes';
+
+// Drawing from sprite sheets. What a sheet is and how it was photographed is described at the
+// top of scripts/bake/layout.mjs.
+
+/** Tilt of the camera over the ground, the same one the sheets were photographed with. */
+export const TILT = (50 * Math.PI) / 180;
+
+const DIRECTIONS = 8;
+/** How far past the border between two directions a heading must go to change the picture. */
+const HOLD = (6 * Math.PI) / 180;
+const FPS = 10;
+/** Pixels left out on each side of a frame, always empty, so that neighbours never show. */
+const INSET = 2;
+/** Sprites come this much closer to the camera, so that feet stay over shadows and glows. */
+export const LIFT = 0.25;
+
+/** Row of the sheet for a heading of atan2(x, z). previous is the row in use, or -1. */
+export function directionIndex(heading: number, previous: number): number {
+  const turns = (heading / TAU) * DIRECTIONS;
+  if (previous >= 0) {
+    const away = turns - previous;
+    const distance = Math.abs(away - Math.round(away / DIRECTIONS) * DIRECTIONS);
+    if (distance < 0.5 + (HOLD / TAU) * DIRECTIONS) return previous;
+  }
+  return ((Math.round(turns) % DIRECTIONS) + DIRECTIONS) % DIRECTIONS;
+}
+
+/** Column of the sheet for a movement that repeats and has been going on for age seconds. */
+export function frameIndex(age: number, frames: number): number {
+  const frame = Math.floor(age * FPS) % frames;
+  return frame >= 0 ? frame : frame + frames || 0; // || 0 is for ages that are not numbers
+}
+
+/** Art that arrives after the match began, or never. Without it, the shapes stay. */
+export class SpriteSource<T> {
+  /** What was loaded, even while switched off. */
+  loaded: T | undefined;
+  private wanted = false;
+  private loading = false;
+
+  constructor(private readonly load: () => Promise<T>) {}
+
+  get enabled(): boolean {
+    return this.wanted;
+  }
+
+  set enabled(value: boolean) {
+    this.wanted = value;
+    if (!value || this.loaded || this.loading) return;
+    this.loading = true;
+    this.load()
+      .then((art) => (this.loaded = art))
+      .catch((error) => console.warn('Sprites fora do ar, seguem as formas:', error))
+      .finally(() => (this.loading = false));
+  }
+
+  /** What to draw with now; undefined means the shapes. */
+  get current(): T | undefined {
+    return this.wanted ? this.loaded : undefined;
+  }
+}
+
+export type SheetArt = { sheet: Sheet; texture: THREE.Texture };
+
+/** prepare sends the picture to the graphics card, so that its first use does not stutter. */
+async function loadSheet(url: string, sheet: unknown, prepare: (t: THREE.Texture) => void): Promise<SheetArt> {
+  const texture = await new THREE.TextureLoader().loadAsync(url);
+  await (texture.image as HTMLImageElement).decode();
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.flipY = false; // the first row of the picture is direction 0
+  prepare(texture);
+  return { sheet: sheet as Sheet, texture };
+}
+
+export const loadBulim = (prepare: (t: THREE.Texture) => void) => loadSheet(bulimPicture, bulimSheet, prepare);
+
+export async function loadHero(prepare: (t: THREE.Texture) => void): Promise<Record<HeroSheet, SheetArt>> {
+  const [parado, correr, atacar] = await Promise.all([
+    loadSheet(idlePicture, idleSheet, prepare),
+    loadSheet(runPicture, runSheet, prepare),
+    loadSheet(attackPicture, attackSheet, prepare),
+  ]);
+  return { parado, correr, atacar };
+}
+
+const VERTEX = /* glsl */ `
+  uniform float roll;
+  attribute float nearer;
+  attribute vec4 place; // x and z on the ground, width and height
+  attribute vec3 look;  // corner of the frame in the sheet, flash
+  varying vec2 vUv;
+  varying float vFlash;
+  #include <fog_pars_vertex>
+  void main() {
+    vUv = uv + look.xy;
+    vFlash = look.z;
+    vec4 mvPosition = viewMatrix * vec4(place.x, 0.0, place.y, 1.0);
+    vec2 corner = position.xy * place.zw;
+    mvPosition.xy += mat2(cos(roll), sin(roll), -sin(roll), cos(roll)) * corner;
+    gl_Position = projectionMatrix * mvPosition;
+    // Flat to the camera, but with the depth of something standing on the ground.
+    vec4 standing = projectionMatrix * (mvPosition + vec4(0.0, 0.0, nearer * place.w + ${LIFT.toFixed(2)}, 0.0));
+    gl_Position.z = standing.z / standing.w * gl_Position.w;
+    #include <fog_vertex>
+  }
+`;
+
+const FRAGMENT = /* glsl */ `
+  uniform sampler2D map;
+  uniform vec3 tint;
+  varying vec2 vUv;
+  varying float vFlash;
+  #include <common>
+  #include <fog_pars_fragment>
+  #ifdef HERO
+    uniform vec3 cap;
+    uniform vec3 scarf;
+    uniform bool dressed;
+    const vec3 LIGHT = vec3(0.2126, 0.7152, 0.0722);
+    // Skin, coat, boots and gloves share one hue. The cap is the only thing with far more green
+    // and blue than red, and the scarf the only one with almost no green under its red.
+    vec3 dress(vec3 c) {
+      float shade = dot(c, LIGHT);
+      float isCap = smoothstep(0.35, 0.6, (min(c.g, c.b) - c.r) / max(max(c.g, c.b), 0.0001));
+      float isScarf = smoothstep(0.21, 0.13, c.g / max(c.r, 0.0001)) * smoothstep(0.004, 0.02, c.r);
+      return mix(mix(c, cap * shade, isCap), scarf * shade, isScarf);
+    }
+  #endif
+  void main() {
+    vec4 texel = texture2D(map, vUv, -0.5); // a little sharper than the size asks for
+    #ifdef HERO
+      if (texel.a < 0.02) discard;
+      if (dressed) texel.rgb = dress(texel.rgb);
+    #else
+      // The share of the pixel that is covered, for the antialiasing of the screen.
+      texel.a = (texel.a - 0.5) / max(fwidth(texel.a), 0.0001) + 0.5;
+      if (texel.a <= 0.0) discard;
+    #endif
+    gl_FragColor = vec4(mix(texel.rgb * tint, vec3(1.0), vFlash), min(texel.a, 1.0));
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }
+`;
+
+/**
+ * Creatures are cut out by alpha and write depth, so they need no sorting: whoever stands in
+ * front hides the others, sprite or shape. The coverage given to the antialiasing keeps the
+ * edges soft.
+ */
+function spriteMaterial(texture: THREE.Texture): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    vertexShader: VERTEX,
+    fragmentShader: FRAGMENT,
+    uniforms: {
+      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+      map: { value: texture },
+      tint: { value: new THREE.Color(1, 1, 1) },
+      roll: { value: 0 },
+    },
+    fog: true,
+    alphaToCoverage: true,
+  });
+}
+
+/**
+ * The square of a frame around its ground point, facing the camera. nearer is how much closer
+ * to the camera each corner would be if the picture were standing up above that point and
+ * lying on the ground below it.
+ */
+function spriteGeometry({ frame, frames, unitsPerFrame, anchor }: Sheet, max: number): THREE.InstancedBufferGeometry {
+  const inset = INSET / frame;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const nearer: number[] = [];
+  for (const v of [inset, anchor.y, 1 - inset]) {
+    for (const u of [inset, 1 - inset]) {
+      const up = (anchor.y - v) * unitsPerFrame;
+      positions.push((u - anchor.x) * unitsPerFrame, up, 0);
+      uvs.push(u / frames, v / DIRECTIONS);
+      nearer.push(up > 0 ? up * Math.tan(TILT) : -up / Math.tan(TILT));
+    }
+  }
+  const geometry = new THREE.InstancedBufferGeometry();
+  geometry.setIndex([0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5]);
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('nearer', new THREE.Float32BufferAttribute(nearer, 1));
+  for (const [name, size] of [['place', 4], ['look', 3]] as const) {
+    const attribute = new THREE.InstancedBufferAttribute(new Float32Array(max * size), size);
+    geometry.setAttribute(name, attribute.setUsage(THREE.DynamicDrawUsage));
+  }
+  return geometry;
+}
+
+/** Everything drawn from one sheet, in one draw call. Emptied and filled again every frame. */
+export class SpriteBatch {
+  private readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  private readonly place: THREE.BufferAttribute;
+  private readonly look: THREE.BufferAttribute;
+  /** Frames of each direction. */
+  readonly frames: number;
+  private count = 0;
+
+  constructor(
+    scene: THREE.Scene,
+    { sheet, texture }: SheetArt,
+    private readonly max: number,
+    material = spriteMaterial(texture),
+  ) {
+    const geometry = spriteGeometry(sheet, max);
+    this.frames = sheet.frames;
+    this.place = geometry.getAttribute('place') as THREE.BufferAttribute;
+    this.look = geometry.getAttribute('look') as THREE.BufferAttribute;
+    this.mesh = new THREE.Mesh(geometry, material);
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    if (material.transparent) this.mesh.renderOrder = HERO_ORDER;
+    scene.add(this.mesh);
+  }
+
+  begin(): void {
+    this.count = 0;
+  }
+
+  /** flash goes from 0 (its own colours) to 1 (white). tall is the height, when it is not the same as the width. */
+  add(pos: Vec, direction: number, frame: number, flash: number, scale: number, tall = scale): void {
+    if (this.count >= this.max) return;
+    // Seen from above, a squashed body still shows its width: this is how high a ball would look.
+    const height = Math.hypot(tall * Math.cos(TILT), scale * Math.sin(TILT));
+    this.place.setXYZW(this.count, pos.x, pos.z, scale, height);
+    this.look.setXYZ(this.count, frame / this.frames, direction / DIRECTIONS, flash);
+    this.count++;
+  }
+
+  end(): void {
+    this.mesh.geometry.instanceCount = this.count;
+    this.mesh.visible = this.count > 0;
+    this.place.needsUpdate = true;
+    this.look.needsUpdate = true;
+  }
+}
+
+// ---------------------------------------------------------------- hero
+
+export type HeroSheet = 'parado' | 'correr' | 'atacar';
+
+/** The hero is drawn after everything else, so that a crowd never hides him. */
+export const HERO_ORDER = 10;
+/** Frames per second. The run is for the walking speed the hero starts with. */
+const HERO_FPS: Record<HeroSheet, number> = { parado: 4, correr: 9.5, atacar: 22 };
+const HERO_SHEETS: HeroSheet[] = ['parado', 'correr', 'atacar'];
+
+/** Average brightness of the cap and of the scarf in the sheets, which the new colours replace. */
+const CAP_SHADE = 0.125;
+const SCARF_SHADE = 0.095;
+
+type Triple = [number, number, number];
+const UP = new THREE.Vector3(0, 1, 0);
+/** Fallen, the hero lies on his side, with the middle of the body where he stood. */
+const FALLEN_ROLL = 1.45;
+const FALLEN_SHIFT = 0.55;
+
+/**
+ * Middle of the lantern in each frame, for a hero that faces +z with his feet on 0. It hangs
+ * from the right hand, whose joint (R_Hand) was measured in the model at the same moments the
+ * sheets show. New sheets of the hero need new places.
+ */
+const LANTERN_AT: Record<HeroSheet, Triple[]> = {
+  parado: [[-0.4, 0.5, 0.14]],
+  correr: [
+    [-0.39, 0.44, 0.25],
+    [-0.36, 0.6, 0.5],
+    [-0.31, 0.61, 0.53],
+    [-0.41, 0.53, 0.27],
+    [-0.46, 0.68, 0.08],
+    [-0.47, 0.64, 0.09],
+  ],
+  atacar: [
+    [0.1, 0.74, 0.57],
+    [0.1, 0.92, 0.56],
+    [0.05, 1.04, 0.56],
+    [-0.02, 1.07, 0.59],
+    [-0.11, 0.94, 0.69],
+    [-0.27, 0.48, 0.65],
+  ],
+};
+/** Directions in which the body does not cover the lantern. */
+const LANTERN_IN_FRONT: Record<HeroSheet, number[]> = {
+  parado: [0, 1, 2, 3],
+  correr: [0, 1, 2, 3],
+  atacar: [7, 0, 1, 2],
+};
+
+/** Chooses the picture of the hero from what he is doing. */
+export class HeroMotion {
+  private sheet: HeroSheet = 'parado';
+  private at = 0;
+
+  /** frames has the number of frames of each sheet. */
+  constructor(private readonly frames: Record<HeroSheet, number>) {}
+
+  /**
+   * A basic attack went out. Returns whether it shows: walking it does not, because its feet are
+   * planted and would slide.
+   */
+  attack(speed: number): boolean {
+    if (speed > 0) return false;
+    this.start('atacar');
+    return true;
+  }
+
+  get attacking(): boolean {
+    return this.sheet === 'atacar';
+  }
+
+  /** speed is how fast the hero is really moving, in units per second. */
+  update(dt: number, speed: number): { sheet: HeroSheet; frame: number } {
+    if (speed > 0) {
+      if (this.sheet !== 'correr') this.start('correr');
+    } else if (this.sheet === 'correr' || (this.attacking && this.at >= this.frames.atacar)) {
+      this.start('parado');
+    }
+    const frames = this.frames[this.sheet];
+    const shown = { sheet: this.sheet, frame: Math.floor(this.at) % frames };
+    this.at += dt * HERO_FPS[this.sheet] * (this.sheet === 'correr' ? speed / HERO.speed : 1);
+    if (!this.attacking) this.at %= frames;
+    return shown;
+  }
+
+  private start(sheet: HeroSheet): void {
+    this.sheet = sheet;
+    this.at = 0;
+  }
+}
+
+/** Drawn after the rest of the world without looking at depth, with soft edges. */
+function heroMaterial(texture: THREE.Texture, look: Record<string, THREE.IUniform>): THREE.ShaderMaterial {
+  const material = spriteMaterial(texture);
+  Object.assign(material.uniforms, look); // the same objects in every sheet
+  Object.assign(material, { alphaToCoverage: false, transparent: true, depthTest: false, depthWrite: false });
+  material.defines = { HERO: '' };
+  return material;
+}
+
+/** The hero made of sprites, with the lantern that hangs from his hand. */
+export class HeroSprite {
+  /** Where the lantern is, in the world. */
+  readonly lanternAt = new THREE.Vector3();
+  private readonly batches: Record<HeroSheet, SpriteBatch>;
+  private readonly motion: HeroMotion;
+  private readonly lantern: THREE.Mesh;
+  private direction = 0;
+  private readonly look = {
+    tint: { value: new THREE.Color() },
+    roll: { value: 0 },
+    dressed: { value: false },
+    cap: { value: new THREE.Color(COLORS.wine).multiplyScalar(1 / CAP_SHADE) },
+    scarf: { value: new THREE.Color(COLORS.ember).multiplyScalar(1 / SCARF_SHADE) },
+  };
+
+  /** renderer is only asked to forget the depth of the world, so that nothing hides the lantern. */
+  constructor(scene: THREE.Scene, art: Record<HeroSheet, SheetArt>, renderer: { clearDepth(): void }) {
+    const perSheet = <V>(make: (name: HeroSheet) => V) =>
+      Object.fromEntries(HERO_SHEETS.map((name) => [name, make(name)])) as Record<HeroSheet, V>;
+    this.batches = perSheet(
+      (name) => new SpriteBatch(scene, art[name], 1, heroMaterial(art[name].texture, this.look)),
+    );
+    this.motion = new HeroMotion(perSheet((name) => art[name].sheet.frames));
+    this.lantern = new THREE.Mesh(
+      mergeGeometries(lanternParts()),
+      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true }),
+    );
+    this.lantern.onBeforeRender = () => renderer.clearDepth();
+    scene.add(this.lantern);
+    this.hide();
+  }
+
+  hide(): void {
+    for (const name of HERO_SHEETS) {
+      this.batches[name].begin();
+      this.batches[name].end();
+    }
+    this.lantern.visible = false;
+  }
+
+  /** A basic attack went out. Returns whether the hero will be seen giving it. */
+  attack(speed: number): boolean {
+    return this.motion.attack(speed);
+  }
+
+  draw(
+    dt: number,
+    hero: { pos: Vec; yaw: number; speed: number; flash: number; classId: Player['classId']; fallen: boolean },
+  ): void {
+    this.hide();
+    const { pos, yaw, flash, fallen } = hero;
+    this.direction = directionIndex(yaw, this.direction);
+    const { sheet, frame }: { sheet: HeroSheet; frame: number } = fallen
+      ? { sheet: 'parado', frame: 0 }
+      : this.motion.update(dt, hero.speed);
+    this.look.tint.value.setRGB(1 + flash * 3, 1 - flash * 0.5, 1 - flash * 0.5);
+    this.look.roll.value = fallen ? FALLEN_ROLL : 0;
+    this.look.dressed.value = hero.classId === 'acendedora';
+    const batch = this.batches[sheet];
+    batch.add(fallen ? { x: pos.x + FALLEN_SHIFT, z: pos.z } : pos, this.direction, frame, 0, 1);
+    batch.end();
+
+    const places = LANTERN_AT[sheet];
+    this.lanternAt
+      .set(...places[frame % places.length])
+      .applyAxisAngle(UP, (this.direction * TAU) / DIRECTIONS)
+      .add({ x: pos.x, y: 0, z: pos.z });
+    this.lantern.position.copy(this.lanternAt);
+    this.lantern.renderOrder = HERO_ORDER + (LANTERN_IN_FRONT[sheet].includes(this.direction) ? 1 : -1);
+    this.lantern.visible = !fallen;
+  }
+}

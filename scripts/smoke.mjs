@@ -65,14 +65,15 @@ function installPageControls() {
 }
 
 /** Opens a page and collects everything that goes wrong in it. */
-async function openPage(browser, url, device) {
+async function openPage(browser, url, device, blocked) {
   const context = await browser.newContext(device.context);
   const page = await context.newPage();
   page.setDefaultTimeout(PATIENCE);
   const errors = [];
-  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  page.on('console', (message) => message.type() === 'error' && errors.push(`${message.text()} ${message.location().url}`.trim()));
   page.on('pageerror', (error) => errors.push(String(error)));
   page.on('requestfailed', (request) => errors.push(`${request.url()}: ${request.failure()?.errorText}`));
+  if (blocked) await page.route(blocked, (route) => route.abort());
   await page.addInitScript(installPageControls);
   await page.goto(url);
   return { context, page, errors };
@@ -105,6 +106,8 @@ async function play(browser, url, device) {
 
   try {
     await page.waitForFunction(() => window.__jogo?.world.time > 0);
+    await page.waitForFunction(() => window.__jogo.sprites.heroi.current);
+    check('as folhas do herói carregam', true);
     await shot('1-inicio');
 
     // Walking, with the keyboard or with a finger on the left half of the screen.
@@ -129,7 +132,9 @@ async function play(browser, url, device) {
     await sleep(300);
     check('o herói anda para a direita e para ao soltar', (await read('player.pos.x')) === stopped);
 
-    // A kill, and a number drawn on the canvas that holds nothing else.
+    // A kill, and a number drawn on the canvas that holds nothing else. With a lot of life, because the
+    // creatures that come first can be the strong ones.
+    await page.evaluate(() => Object.assign(window.__jogo.world.player, { hp: 9000, maxHp: 9000 }));
     await page.evaluate(() => window.__jogo.spawn(12));
     await page.waitForFunction(() => {
       if (window.__jogo.world.stats.kills < 1) return false;
@@ -155,7 +160,6 @@ async function play(browser, url, device) {
     };
 
     // The third card is always Vigor: one more point and more life.
-    await page.evaluate(() => Object.assign(window.__jogo.world.player, { hp: 9000, maxHp: 9000 }));
     await giveXp(await read('25 - player.baseXp'));
     await waitForCards();
     await shot('4-cartas');
@@ -239,6 +243,12 @@ async function play(browser, url, device) {
     await page.waitForFunction(() => /^[1-9]\d* fps, \d+ criaturas$/.test(document.querySelector('.test-panel output').textContent));
     check('o botão de teste põe mais criaturas e o fps aparece', true, await page.textContent('.test-panel output'));
     await shot('8-teste');
+    await press('.test-panel button:nth-of-type(3)');
+    await page.waitForFunction(() => window.__jogo.sprites.bulim.current);
+    const label = await page.textContent('.test-panel button:nth-of-type(3)');
+    await sleep(500);
+    check('o botão troca o Bulim para sprite', label === 'Bulim: sprite', label);
+    await shotOfFrozen('9-bulim-sprite');
   } catch (error) {
     check('roteiro completo', false, String(error.message).split('\n')[0]);
     await shot('erro').catch(() => {});
@@ -255,6 +265,32 @@ async function checkNormalPage(browser, url) {
   const exposed = await page.evaluate(() => '__jogo' in window || document.querySelector('.test-panel') !== null);
   await context.close();
   return [{ what: 'sem ?teste o jogo roda, sem __jogo nem painel de teste', ok: !exposed && !errors.length, detail: errors.join(' | ') }];
+}
+
+/** Without the pictures the match goes on with the shapes, and only the browser complains. */
+async function checkBlockedPictures(browser, url) {
+  const { context, page, errors } = await openPage(browser, `${url}?teste`, DEVICES[0], /\.png$/);
+  await page.waitForFunction(() => window.__jogo?.world.time > 0);
+  await page.evaluate(() => {
+    window.__jogo.sprites.bulim.enabled = true;
+    window.__jogo.spawn(30);
+  });
+  const refused = () => new Set(errors.map((error) => error.match(/(heroi-\w+|bulim)-[^/]*\.png/)?.[1]));
+  for (const end = performance.now() + PATIENCE; refused().size < 4 && performance.now() < end; ) await sleep(50);
+  const time = await page.evaluate(() => window.__jogo.world.time);
+  await page.waitForFunction((before) => window.__jogo.world.time > before + 1, time);
+  const { heroi, bulim } = await page.evaluate(() => {
+    const { sprites } = window.__jogo;
+    return { heroi: Boolean(sprites.heroi.current), bulim: Boolean(sprites.bulim.current) };
+  });
+  await page.screenshot({ path: path.join(out, 'pc-10-sem-imagens.png') });
+  await context.close();
+  const others = errors.filter((error) => !/\.png\b/.test(error));
+  return [
+    { what: 'as 4 imagens foram bloqueadas', ok: refused().size === 4, detail: [...refused()].join(', ') },
+    { what: 'o jogo segue com as formas', ok: !heroi && !bulim },
+    { what: 'o jogo não registra nenhum erro', ok: !others.length, detail: others.join(' | ') },
+  ];
 }
 
 /** Average fps over a few seconds of combat with the given number of creatures. */
@@ -297,11 +333,13 @@ async function main() {
         console.log(`  ${ok ? 'ok    ' : 'FALHOU'} ${what}${detail ? ` (${detail})` : ''}`);
       }
     };
-    const [normal, ...played] = await Promise.all([
+    const [normal, blocked, ...played] = await Promise.all([
       checkNormalPage(browser, url),
+      checkBlockedPictures(browser, url),
       ...DEVICES.map((device) => play(browser, url, device)),
     ]);
     report('página normal', normal);
+    report('imagens bloqueadas', blocked);
     DEVICES.forEach(({ name, context }, i) =>
       report(`${name} ${context.viewport.width}x${context.viewport.height}`, played[i]),
     );

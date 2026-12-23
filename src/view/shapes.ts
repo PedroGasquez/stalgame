@@ -147,6 +147,14 @@ export const heroParts = (coat: number, hood: number, patch: number) => [
   part(tube(0.17, 0.17, 0.06, 6), COLORS.brass, [LANTERN[0], LANTERN[1] - 0.17, LANTERN[2]]),
 ];
 
+/** The lantern alone, for the hero that comes from a picture. Its middle is on 0. */
+export const lanternParts = () => [
+  part(tube(0.15, 0.17, 0.06, 8), COLORS.bark, [0, -0.17, 0]),
+  part(tube(0.13, 0.13, 0.28, 8), COLORS.flame),
+  part(tube(0.05, 0.14, 0.1, 8), COLORS.brass, [0, 0.18, 0]),
+  part(hoop(0.07, 0.02, 10), COLORS.bark, [0, 0.28, 0]),
+];
+
 export const DROP_SHAPES: Record<Drop['kind'], () => THREE.BufferGeometry[]> = {
   // A bead of memory.
   xp: () => [
