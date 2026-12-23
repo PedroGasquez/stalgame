@@ -1,7 +1,7 @@
 import { hitEnemy } from '../combat';
 import { ARENA_RADIUS, CLASSES, ENEMIES, SKILLS } from '../data';
 import { Grid } from '../grid';
-import type { BuffSkillId, Enemy, ProjectileSkillId, SkillId, Stat, Vec, World, Zone, ZoneSkillId } from '../types';
+import type { BuffSkillId, ButtonSkillId, CastSum, Enemy, ProjectileSkillId, SkillId, Stat, Vec, World, Zone, ZoneSkillId } from '../types';
 
 /** Absorbs floating-point drift when a timer reaches zero. */
 export const EPSILON = 1e-9;
@@ -62,15 +62,24 @@ export function pushAway(e: Enemy, centre: Vec, amount: number): void {
   e.pos.z = z / outside;
 }
 
+/** Adds what one blow of a cast did to its total, and tells the view when it grew. */
+export function addToCast(w: World, cast: CastSum, skill: ButtonSkillId, pos: Vec, amount: number): void {
+  if (!amount) return;
+  cast.total += amount;
+  w.events.push({ type: 'castTotal', castId: cast.castId, skill, pos: { ...pos }, total: cast.total });
+}
+
 export function tickZone(w: World, zone: Zone): void {
   const { mult, multPerLevel, interval, push } = SKILLS[zone.skill];
   const level = w.player.skills[zone.skill] ?? 1;
   zone.tick += interval;
+  let dealt = 0;
   for (const e of w.enemies) {
     if (e.hp <= 0 || distance(e.pos, zone.pos) > zone.radius) continue;
-    hitEnemy(w, e, mult + multPerLevel * (level - 1), mainStat(w));
+    dealt += hitEnemy(w, e, mult + multPerLevel * (level - 1), mainStat(w));
     if (push) pushAway(e, zone.pos, push);
   }
+  addToCast(w, zone, zone.skill, zone.pos, dealt);
 }
 
 /** A zone that runs out does not tick again, so it hits duration / interval times. */
@@ -131,13 +140,15 @@ export function updateProjectiles(w: World, dt: number): void {
   w.projectiles = w.projectiles.filter((p) => p.left > EPSILON);
 }
 
-/** Hits every creature that touches a circle, and pushes it away from the centre. */
-export function hitAround(w: World, centre: Vec, radius: number, mult: number, push = 0): void {
+/** Hits every creature that touches a circle, pushes it away from the centre and returns the damage dealt. */
+export function hitAround(w: World, centre: Vec, radius: number, mult: number, push = 0): number {
+  let dealt = 0;
   for (const e of w.enemies) {
     if (e.hp <= 0 || distance(e.pos, centre) > radius + ENEMIES[e.kind].radius) continue;
-    hitEnemy(w, e, mult, mainStat(w));
+    dealt += hitEnemy(w, e, mult, mainStat(w));
     if (push) pushAway(e, centre, push);
   }
+  return dealt;
 }
 
 export const buffActive = (w: World, skill: BuffSkillId): boolean => (w.buffs[skill] ?? 0) > 0;

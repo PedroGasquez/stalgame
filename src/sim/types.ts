@@ -77,6 +77,9 @@ export type CardEffect = {
   critMultiplier?: number;
 };
 
+/** Damage of one cast of a button skill. */
+export type CastSum = { castId: number; total: number };
+
 /** A button skill being prepared. It goes off at pos when left reaches 0. */
 export type Casting = { skill: ButtonSkillId; pos: Vec; left: number; total: number };
 
@@ -170,6 +173,8 @@ export type World = {
   /** Seconds left of each effect on the hero. Absent or 0 when it is off. */
   buffs: Partial<Record<BuffSkillId, number>>;
   fagulhas: Burst | null;
+  /** The last Muralha cast, whose hits go on adding up. */
+  muralha: CastSum | null;
   /** Orbit angle, and seconds until each creature (by id) can be touched again. */
   vagalumes: { angle: number; hitTimers: Record<number, number> };
   nextId: number;

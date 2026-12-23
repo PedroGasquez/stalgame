@@ -49,6 +49,7 @@ export function createWorld(seed: number, cards: CardId[] = []): World {
     projectiles: [],
     buffs: {},
     fagulhas: null,
+    muralha: null,
     vagalumes: { angle: 0, hitTimers: {} },
     nextId: 1,
     spawnBudget: 0,

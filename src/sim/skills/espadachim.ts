@@ -1,7 +1,7 @@
 import { nearestEnemy } from '../combat';
 import { ENEMIES, SKILLS } from '../data';
 import type { ButtonSkillId, Vec, World } from '../types';
-import { announce, buffActive, distance, EPSILON, hitAround, ready, throwProjectile } from './shared';
+import { addToCast, announce, buffActive, distance, EPSILON, hitAround, ready, throwProjectile } from './shared';
 
 /** Damage multiplier of a skill at the level the hero has it. */
 function multOf(w: World, skill: 'redemoinho' | 'pancada' | 'muralha'): number {
@@ -31,7 +31,9 @@ function updateCorteDeVento(w: World): void {
 
 /** Hurts whoever is close to the hero, wherever the hero is now. */
 function muralhaHit(w: World): void {
-  hitAround(w, w.player.pos, SKILLS.muralha.radius, multOf(w, 'muralha'));
+  const { pos } = w.player;
+  const dealt = hitAround(w, pos, SKILLS.muralha.radius, multOf(w, 'muralha'));
+  addToCast(w, w.muralha!, 'muralha', pos, dealt);
 }
 
 /** The hits come from the time left, so they never drift. The first one is on the cast. */
@@ -60,10 +62,12 @@ export function castEspadachim(w: World, skill: ButtonSkillId, pos: Vec): void {
   if (skill === 'pancada') {
     const { radius, push } = SKILLS.pancada;
     announce(w, skill, pos);
-    hitAround(w, pos, radius, multOf(w, skill), push);
+    const cast = { castId: w.nextId++, total: 0 };
+    addToCast(w, cast, skill, pos, hitAround(w, pos, radius, multOf(w, skill), push));
   } else if (skill === 'muralha') {
     announce(w, skill, pos);
     w.buffs.muralha = SKILLS.muralha.duration;
+    w.muralha = { castId: w.nextId++, total: 0 };
     muralhaHit(w);
   }
 }
