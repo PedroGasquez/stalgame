@@ -196,7 +196,7 @@ Os botões **Herói** e **Bulim**, logo abaixo, trocam o desenho entre a forma f
 
 O `smoke` precisa do Playwright instalado fora do projeto: `npm install --global playwright && playwright install chromium`. Se ele não for encontrado, rode com `NODE_PATH="$(npm root -g)"`. As capturas vão para `.smoke/`, ou para a pasta em `SMOKE_OUT`. Os fps que ele mostra só valem em uma máquina com placa de vídeo. Em uma máquina lenta ou ocupada ele passa dos dois minutos; aumente a espera com `SMOKE_PATIENCE=60000`.
 
-Com `?teste` no endereço, a página também expõe `window.__jogo` (`world`, `spawn(n)`, `callKing(classe)`, `fps()`, `sprites`, `measureSounds()` e `measureMusic()`).
+Com `?teste` no endereço, a página também expõe `window.__jogo` (`world`, `spawn(n)`, `callKing(classe)`, `dangers()`, `fps()`, `sprites`, `measureSounds()` e `measureMusic()`).
 
 ## Balanceamento
 

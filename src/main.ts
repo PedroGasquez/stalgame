@@ -22,6 +22,8 @@ declare global {
       spawn(n: number): void;
       /** Jumps to just before the Rei. Unlike the button, the match still counts, for the smoke test. */
       callKing(classId: Exclude<ClassId, 'aprendiz'>): void;
+      /** How many danger marks of the Rei the last frame drew. */
+      dangers(): number;
       fps(): number;
       measureSounds: typeof measureSounds;
       measureMusic: typeof measureMusic;
@@ -199,6 +201,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       fps: () => (frames.length < 2 ? 0 : ((frames.length - 1) * 1000) / (frames.at(-1)! - frames[0])),
       callKing: (classId: Exclude<ClassId, 'aprendiz'>) => jumpToKing(world, classId),
       sprites: scene.sprites,
+      dangers: scene.dangers,
       measureSounds,
       measureMusic,
     };

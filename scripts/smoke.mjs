@@ -227,9 +227,10 @@ async function play(browser, url, device) {
         })()`);
       };
       // The lane of the charge on the ground, once it has been drawn.
-      await holdWhen("world.king?.move === 'mira' && world.king.left < world.king.time / 2");
+      await holdWhen("world.king?.move === 'mira' && world.king.left < world.king.time / 2 && window.__jogo.dangers() > 0");
       await shot('16-rei-investida');
-      check('a investida é avisada no chão antes de sair', (await read('world.king.move')) === 'mira');
+      const marks = await page.evaluate(() => window.__jogo.dangers());
+      check('a investida é avisada no chão antes de sair', (await read('world.king.move')) === 'mira' && marks > 0, `${marks} marcas`);
       await page.evaluate(() => window.__congelar(false));
       await page.waitForSelector('.king-bar.dizzy');
       await page.evaluate(() => window.__congelar(true));
