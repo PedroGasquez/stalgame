@@ -1,5 +1,6 @@
 // Where a model is photographed: the light and the camera of the game, soft shadows on itself and
-// a thin outline. A subject is { root, frames, pose(frame), hand?(), eyes?(), seat?() } and faces +z.
+// a thin outline. A subject is { root, frames, pose(frame), hand?(), eyes?(), seat?(), about? } and
+// faces +z.
 import * as THREE from 'three';
 import { addLight, SUN } from '/src/view/light.ts';
 import { cell, directionYaw, DIRECTIONS, fit, outline, shrink } from './layout.mjs';
@@ -56,8 +57,9 @@ export class Studio {
   /**
    * Every frame in every direction. Returns the sheet and its pixels, sRGB with straight alpha.
    * With hand, the sheet says where the hand is in each frame; top is how high a label must be
-   * to stay over the head of the first one. The same for eyes and seat, which are lists of vectors.
-   * times is how many times larger than its model the character is in the game.
+   * to stay over the head of the first one. The same for eyes and seat, which are lists of vectors,
+   * and about is written as it is. times is how many times larger than its model the character is
+   * in the game.
    */
   photograph(subject, { size, directions = ALL, times = 1, line = 1, tilt = TILT, detail = DETAIL, soft = true } = {}) {
     const { root, frames, pose } = subject;
@@ -119,7 +121,7 @@ export class Studio {
     scene.remove(turn);
     const about = {
       frame: size, directions: directions.length, frames, ...placement, unitsPerFrame: round(units * times),
-      ...(directions !== ALL && { rows: directions }), ...(subject.hand && { top }),
+      ...(directions !== ALL && { rows: directions }), ...(subject.hand && { top }), ...subject.about,
       ...Object.fromEntries(told.map(({ name, frames: list }) => [name, list])),
     };
     return { sheet: about, pixels: sheet, width, height: directions.length * size };

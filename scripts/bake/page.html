@@ -23,9 +23,9 @@
     let next = 0;
     window.nextSheet = async () => {
       if (next === sheets.length) return null;
-      const { name: file, size, subject } = sheets[next++];
-      const { sheet, pixels, width, height } = studio.photograph(await subject(), { size });
-      return { file, sheet, width, height, webp: await toBase64(await encodeWebp(pixels, width, height, QUALITY)) };
+      const { name: file, subject, quality = QUALITY, ...options } = sheets[next++];
+      const { sheet, pixels, width, height } = studio.photograph(await subject(), options);
+      return { file, sheet, width, height, webp: await toBase64(await encodeWebp(pixels, width, height, quality)) };
     };
   };
   window.characters = Object.keys(RECIPES);

@@ -65,8 +65,13 @@ const back = () => shaped(
   board([2.44, 2.9, 0.04], NIGHT, { at: [0, 2.05, BACK + 0.13] }, { worn: 0, veins: 0.05 }),
 );
 
+/** Where the crown sits, and half of its width and of its depth. */
+const SEAT = vec(0, TOP + 0.27, -0.3);
+const CROWN = [1.12, 0.78];
+
 const PLATE = (BROW + TOP) / 2 - 0.02;
 const head = () => shaped(
+  piece(ball(18), 0xd8603a, { at: [0, BROW + 0.03, 1.12], scale: [0.2, 0.17, 0.19], shine: 0.5 }),
   board([2.68, TOP - BROW, 0.14], FRAME, { at: [0, (BROW + TOP) / 2, 0.9] }),
   board([2.32, 0.68, 0.06], DEEP, { at: [0, PLATE, 0.98] }, { worn: 0.25 }),
   ...[-1, 1].map((side) => board([0.12, 0.82, 0.12], FRAME, { at: [side * (HALF - 0.1), PLATE, 0.98] })),
@@ -74,17 +79,18 @@ const head = () => shaped(
   board([2.74, 0.14, 1.9], FRAME, { at: [0, TOP - 0.04, 0] }),
   board([2.98, 0.1, 2.1], FRAME, { at: [0, TOP + 0.05, 0] }),
   board([3.04, 0.06, 2.16], GOLD, { at: [0, TOP + 0.12, 0] }, { pale: 0xfff0b0, veins: 0.04 }),
-  board([3.18, 0.13, 2.3], FRAME, { at: [0, TOP + 0.21, 0] }),
+  board([3.18, 0.13, 2.3], FRAME, { at: [0, TOP + 0.21, 0] }, {
+    // The crown is a picture of its own, and this is its shadow.
+    stain: (p, colour) => colour.multiplyScalar(p.y > 0 ? lerp(0.45, 1, smoothstep(Math.hypot((p.x - 0.08) / CROWN[0], (p.z - SEAT.z + 0.1) / CROWN[1]), 0.8, 1.35)) : 1),
+  }),
 );
-/** Where the crown sits. */
-const SEAT = vec(0, TOP + 0.27, -0.3);
 
 /** Of the left eye, on the straight box: its middle, and how far its left and its top edges are. */
 const EYE = { aside: 0.55, wide: 0.4, tall: 0.37 };
 
 // The teeth of both doors fit into each other.
-const TOOTH = 0.42;
-const zigzag = (y) => 0.13 * (Math.abs((((y / TOOTH) % 1) + 1) % 1 - 0.5) * 4 - 1);
+const TOOTH = 0.46;
+const zigzag = (y) => 0.16 * (Math.abs((((y / TOOTH) % 1) + 1) % 1 - 0.5) * 4 - 1);
 
 /** Half of the moustache, from the middle of the face to one side. fallen is when it lost all hope. */
 function moustache(side, fallen = false) {
@@ -107,8 +113,8 @@ function door(side) {
   const pieces = warp([
     board([width, tall, 0.13], DOOR, { at: [side * (0.02 + width / 2), middle, 1] }, {
       fine: 0.07,
-      stain: (p, colour) => colour.lerp(ivory, 1 - smoothstep(inner(p), 0.09, 0.13)),
-      carve: (p) => (p.x += zigzag(p.y) * (1 - smoothstep(inner(p), 0.04, 0.4))),
+      stain: (p, colour) => colour.lerp(ivory, 1 - smoothstep(inner(p), 0.13, 0.17)),
+      carve: (p) => (p.x += zigzag(p.y) * (1 - smoothstep(inner(p), 0.1, 0.45))),
     }),
     board([0.8, tall - 0.4, 0.07], PANEL, { at: [centre, middle, 1.07] }, { pale: 0xcf8748 }),
     board([0.58, tall - 0.64, 0.07], DOOR, { at: [centre, middle, 1.11] }),
@@ -131,8 +137,6 @@ function door(side) {
 
 // ---------------------------------------------------------------- the crown
 
-/** Half of its width and of its depth. */
-const CROWN = [1.12, 0.78];
 /** Around the crown, seen from above; 0 is ahead. */
 const around = (angle, out = 1) => [Math.sin(angle) * CROWN[0] * out, Math.cos(angle) * CROWN[1] * out];
 
@@ -314,10 +318,10 @@ function cloak(body) {
     across: 19, down: 11, joint: 'body', fine: 5, thick: 0.03, weight: 0.45, air: 1.2,
     place(u, v) {
       const p = sewn(u);
-      const out = 1 + 0.2 * v;
+      const out = 1 + 0.75 * v;
       const ragged = 1 - 0.05 * Math.abs(Math.sin(u * 23)) - 0.05 * Math.abs(Math.sin(u * 9 + 1));
       const y = COLLAR - v * (COLLAR - 0.1) * ragged;
-      return vec(p.x * out * wide(COLLAR), y, p.z * out - 0.25 * v).divideScalar(TIMES);
+      return vec(p.x * out * wide(COLLAR), y, p.z * (1 + 0.2 * v) - 0.3 * v).divideScalar(TIMES);
     },
     hold: (u, v) => (v === 0 ? 1 : 0.02 * (1 - v)),
     paint(u, v, inside) {
@@ -353,20 +357,21 @@ const STILL = {
   tongue: null, wind: [0, 0, -0.7], ruin: false,
 };
 const turnedRound = ([left, right]) => [right, left];
-const step = { roll: 8, twist: -10, pivot: [-1, 0], arms: [[[0.48, -0.6, 0.3], [0.85, -1.2, 0.65]], [[0.26, -0.7, -0.2], [0.36, -1.4, -0.45]]], slap: [24, 0], wind: [-1, 0, -1] };
-const rush = { lean: 21, pivot: [0, 0.7], arms: [[[0.5, -0.2, -0.8], [0.75, -0.5, -1.7]], [[0.5, -0.3, -0.8], [0.8, -0.2, -1.7]]], wind: [0, 0, -6] };
+const step = { roll: 8, twist: -10, pivot: [-1, 0], arms: [[[0.48, -0.6, 0.3], [0.85, -1.2, 0.65]], [[0.26, -0.7, -0.2], [0.36, -1.4, -0.45]]], slap: [24, 0], wind: [-0.3, 0, -0.8] };
 const wobble = {
   lean: -3, roll: 7, open: [126, 92], arms: [[[0.6, -0.5, 0.4], [1.2, -0.9, 0.75]], [[0.25, -0.75, 0.2], [0.2, -1.6, 0.35]]], slap: [12, 0],
   tongue: [[0, 0.8, 0.3], [0.05, 0.86, 1.05], [0.25, 0.6, 1.5], [0.5, 0.2, 1.75], [0.95, 0.1, 1.95]], wind: [-0.5, 0, -0.4],
 };
-const ruin = { ruin: true, arms: [[[0.5, -0.2, 0.4], [1.1, -0.42, 0.9]], [[0.5, 0.45, 0.1], [0.6, 1.5, 0]]] };
+const ruin = { ruin: true, arms: [[[0.5, -0.2, 0.4], [1.1, -0.42, 0.9]], [[-0.02, 0.75, 0.1], [0.02, 1.6, 0]]] };
 const POSES = {
   parado: {},
   esquerda: step,
-  direita: { ...step, roll: -step.roll, twist: -step.twist, pivot: [1, 0], arms: turnedRound(step.arms), slap: [0, 24], wind: [1, 0, -1] },
+  direita: { ...step, roll: -step.roll, twist: -step.twist, pivot: [1, 0], arms: turnedRound(step.arms), slap: [0, 24], wind: [0.3, 0, -0.8] },
   mira: { lean: -17, pivot: [0, -0.8], arms: [[[0.5, -0.45, -0.7], [0.66, -0.55, 0.2]], [[0.5, -0.45, -0.7], [0.66, -0.55, 0.2]]], slap: [34, 34], wind: [0, 0, -0.4] },
-  corre: { ...rush, high: 0.12, legs: [-38, 34, 34, -38], slap: [0, 20] },
-  salta: { ...rush, high: 0.3, legs: [34, -38, -38, 34], slap: [20, 0], arms: turnedRound(rush.arms) },
+  corre: {
+    lean: 21, high: 0.12, pivot: [0, 0.7], arms: [[[0.5, -0.2, -0.8], [0.75, -0.5, -1.7]], [[0.5, -0.3, -0.8], [0.8, -0.2, -1.7]]],
+    legs: [-38, 34, 34, -38], slap: [0, 20], wind: [0, 0, -6],
+  },
   cabides: { lean: -6, pivot: [0, -0.8], open: [46, 46], arms: [[[0.7, 0.2, 0.1], [1.05, 1.15, 0]], [[0.7, 0.2, 0.1], [1.05, 1.15, 0]]] },
   abre: {
     lean: -8, pivot: [0, -0.8], open: [128, 128], arms: [[[0.75, 0.05, 0], [1.55, 0.45, -0.1]], [[0.75, 0.05, 0], [1.55, 0.45, -0.1]]], slap: [16, 16],
@@ -386,10 +391,11 @@ const POSES = {
     tongue: [[0, 0.8, 0.3], [0, 0.9, 1.05], [-0.2, 0.5, 1.6], [-0.3, 0.1, 1.9]],
   },
   monte: ruin,
-  acena: { ...ruin, arms: [ruin.arms[0], [[0.6, 0.35, 0.1], [1.2, 1.2, 0]]] },
+  acena: { ...ruin, arms: [ruin.arms[0], [[0.28, 0.7, 0.1], [0.85, 1.4, 0]]] },
 };
 
-export function rei() {
+/** Him in some of the POSES, without his crown. */
+export function rei(names = Object.keys(POSES)) {
   const root = new THREE.Group();
   const whole = new THREE.Group();
   whole.scale.setScalar(1 / TIMES);
@@ -449,12 +455,12 @@ export function rei() {
     });
     shoes.forEach((shoe, i) => (shoe.rotation.x = degToRad(slap[i])));
     arms.forEach(({ bend, side, flag }, i) => {
-      const shoulder = ruined ? vec(side * 1.1, 0.6, -0.1) : at(side * (HALF - 0.02), 2.62, 0.5);
+      const shoulder = ruined ? (side > 0 ? vec(1.1, 0.6, -0.1) : vec(-2.05, 0.3, 0.55)) : at(side * (HALF - 0.02), 2.62, 0.5);
       bend([[side * -0.25, 0.06, 0], [0, 0, 0], ...reach[i].map(([x, y, z]) => [side * x, y, z])].map(([x, y, z]) => [shoulder.x + x, shoulder.y + y, shoulder.z + z]));
       flag.visible = ruined && side < 0;
     });
     tie.mesh.visible = licks !== null;
-    if (licks) tie.bend(licks);
+    tie.bend(licks ?? POSES.abre.tongue);
     if (ruined) fall();
     root.updateMatrixWorld(true);
   };
@@ -470,11 +476,6 @@ export function rei() {
   const puppet = { root, bone: (name) => joints.get(name), reset: () => strike({}) };
   const cloth = cloak(puppet);
 
-  const crowned = crown();
-  crowned.position.copy(SEAT);
-  parts.head.add(crowned);
-
-  const names = Object.keys(POSES);
   const shows = names.map((name) => {
     const { wind = STILL.wind, ruin: ruined } = POSES[name];
     const show = rehearse(puppet, [cloth], { pose: () => strike(POSES[name]), frames: 1, seconds: 0.4, repeats: false, blow: () => vec(...wind) });
@@ -490,9 +491,10 @@ export function rei() {
   const placed = (point) => point.clone().applyMatrix4(parts.head.matrixWorld);
   return {
     root,
-    names,
     frames: names.length,
     pose: (frame) => shows[frame](),
+    /** What the game must know of each picture: its lean, roll and twist, and the point he tilts around. */
+    about: { names, tilts: names.map((name) => { const { lean, roll, twist, pivot } = { ...STILL, ...POSES[name] }; return [lean, roll, twist, ...pivot]; }) },
     /** The plate of each eye: its middle, and the way from it to its left and to its top edge. */
     eyes: () => eyes.flatMap(([middle, ...edges]) => {
       const from = placed(middle);
@@ -503,5 +505,22 @@ export function rei() {
       const from = placed(SEAT);
       return [from, placed(SEAT.clone().setY(SEAT.y + 1)).sub(from)].flatMap((v) => v.toArray());
     },
+  };
+}
+
+/** How much his crown nods towards the camera, in degrees, and how far it is turned. */
+const NODS = [-22, 0, 22];
+const TURNS = 4;
+/** The crown alone: for each nod, turned by 45 degrees at a time. After half a turn it is the same. */
+export function reiCrown() {
+  const root = new THREE.Group();
+  const seat = new THREE.Group();
+  seat.scale.setScalar(1 / TIMES);
+  seat.add(crown());
+  root.add(seat);
+  return {
+    root,
+    frames: NODS.length * TURNS,
+    pose: (frame) => seat.rotation.set(degToRad(NODS[Math.floor(frame / TURNS)]), ((frame % TURNS) * Math.PI) / 4, 0),
   };
 }

@@ -45,6 +45,51 @@ export function joinAlpha(colour, alpha, width, height) {
   return file;
 }
 
+/**
+ * Gives the clear pixels a soft continuation of the picture, because every edge costs bytes: each
+ * one takes the average of the closest square, of any size, that has some colour.
+ */
+export function continueColour(pixels, width, height) {
+  const known = (i) => pixels[i + 3] || pixels[i] || pixels[i + 1] || pixels[i + 2];
+  const first = new Float32Array(width * height * 4);
+  for (let i = 0; i < first.length; i += 4) if (known(i)) first.set([pixels[i], pixels[i + 1], pixels[i + 2], 1], i);
+  const levels = [{ w: width, h: height, sum: first }];
+  while (levels[0].w > 1 || levels[0].h > 1) {
+    const { w, h, sum } = levels[0];
+    const half = { w: Math.ceil(w / 2), h: Math.ceil(h / 2) };
+    half.sum = new Float32Array(half.w * half.h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const to = ((y >> 1) * half.w + (x >> 1)) * 4;
+        for (let c = 0; c < 4; c++) half.sum[to + c] += sum[(y * w + x) * 4 + c];
+      }
+    }
+    for (let i = 0; i < half.sum.length; i += 4) {
+      const count = half.sum[i + 3];
+      for (let c = 0; c < 4 && count; c++) half.sum[i + c] /= count;
+    }
+    levels.unshift(half);
+  }
+  for (let n = 1; n < levels.length; n++) {
+    const [coarse, { w, h, sum }] = [levels[n - 1], levels[n]];
+    for (let i = 0; i < sum.length; i += 4) {
+      if (sum[i + 3]) continue;
+      // Between the middles of the four larger squares around it.
+      const [x, y] = [((i / 4) % w) / 2 - 0.25, Math.floor(i / 4 / w) / 2 - 0.25];
+      const [left, top] = [Math.floor(x), Math.floor(y)];
+      for (const [px, py] of [[left, top], [left + 1, top], [left, top + 1], [left + 1, top + 1]]) {
+        const share = (1 - Math.abs(x - px)) * (1 - Math.abs(y - py));
+        const from = (Math.min(Math.max(py, 0), coarse.h - 1) * coarse.w + Math.min(Math.max(px, 0), coarse.w - 1)) * 4;
+        for (let c = 0; c < 3; c++) sum[i + c] += share * coarse.sum[from + c];
+      }
+      sum[i + 3] = 1;
+    }
+  }
+  const out = new Uint8ClampedArray(pixels);
+  for (let i = 0; i < out.length; i += 4) for (let c = 0; c < 3; c++) out[i + c] = first[i + c];
+  return out;
+}
+
 /** Steps of alpha: nobody sees more of them on an edge, and fewer make a smaller file. */
 const ALPHAS = 15;
 
@@ -56,7 +101,7 @@ export async function encodeWebp(pixels, width, height, quality) {
     canvas.getContext('2d').putImageData(new ImageData(picture, width, height), 0, 0);
     return chunksOf(new Uint8Array(await (await blobOf(canvas, at)).arrayBuffer()));
   };
-  const colour = new Uint8ClampedArray(pixels);
+  const colour = continueColour(pixels, width, height);
   const alpha = new Uint8ClampedArray(pixels.length);
   for (let i = 3; i < pixels.length; i += 4) {
     alpha[i - 2] = (Math.round((pixels[i] * ALPHAS) / 255) * 255) / ALPHAS;

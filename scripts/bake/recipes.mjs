@@ -6,6 +6,7 @@ import { rehearse } from './cloth.mjs';
 import { novelo } from './novelo.mjs';
 import * as outfits from './outfits.mjs';
 import { attack, run, STRIDE, stand } from './poses.mjs';
+import { rei, reiCrown, TIMES } from './rei.mjs';
 import { relojim } from './relojim.mjs';
 
 /** Where the models that are not made in code are served. */
@@ -59,6 +60,18 @@ function hero(who) {
 
 const creature = (name, size, make) => async () => [{ name, size, subject: make }];
 
+/**
+ * The boss is large and moves mostly as one piece, so the game bends and rolls a few pictures of
+ * him. What he only does facing the camera has one direction, and nobody sees his doors from behind.
+ */
+const boss = async () => [
+  { name: 'rei-anda', size: 352, subject: () => rei(['parado', 'esquerda', 'direita']) },
+  { name: 'rei-investe', size: 336, subject: () => rei(['mira', 'corre']) },
+  { name: 'rei-abre', size: 336, directions: [0, 1, 2, 6, 7], subject: () => rei(['cabides', 'abre']) },
+  { name: 'rei-cena', size: 336, directions: [0], subject: () => rei(['tonto', 'tontinho', 'furia', 'cai', 'cede', 'monte', 'acena']) },
+  { name: 'rei-coroa', size: 144, directions: [0], subject: reiCrown },
+].map((sheet) => ({ ...sheet, times: TIMES, quality: 0.7 }));
+
 export const RECIPES = {
   aprendiz: hero('aprendiz'),
   espadachim: hero('espadachim'),
@@ -67,4 +80,5 @@ export const RECIPES = {
   bulim: creature('bulim', SMALL, () => bulim(`${MODELS}/bulim-pintado.glb`)),
   novelo: creature('novelo', SMALL, novelo),
   relojim: creature('relojim', LARGE, relojim),
+  rei: boss,
 };

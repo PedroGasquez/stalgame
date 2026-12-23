@@ -4,12 +4,26 @@
 export type Sheet = {
   /** Side of a frame, in pixels. */
   frame: number;
-  directions: 8;
+  /** Rows of the sheet: 8, or as many as the game needs. */
+  directions: number;
   frames: number;
   /** World units across a frame. */
   unitsPerFrame: number;
   /** The ground under the model, 0 to 1 from the top left corner of the frame. */
   anchor: { x: number; y: number };
+};
+
+/** The same for the Rei, with what each frame has already done and what the game draws on it. */
+export type BossSheet = Sheet & {
+  /** The direction of each row, when they are not the 8 of them. */
+  rows?: number[];
+  names: string[];
+  /** Degrees he leans ahead, rolls to his right and twists, and the x and z that he does it around. */
+  tilts: number[][];
+  /** Three vectors for each eye: where it is, and the way from there to its left and to its top edge. */
+  eyes: number[][];
+  /** Where the crown sits, and the way up from there. */
+  seats: number[][];
 };
 
 export type Bounds = { left: number; right: number; bottom: number; top: number };

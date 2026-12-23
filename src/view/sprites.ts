@@ -40,11 +40,11 @@ import { CLASS_COLORS, TAU } from './shapes';
 /** Tilt of the camera over the ground, the same one the sheets were photographed with. */
 export const TILT = (50 * Math.PI) / 180;
 
-const DIRECTIONS = 8;
+export const DIRECTIONS = 8;
 /** How far past the border between two directions a heading must go to change the picture. */
 const HOLD = (6 * Math.PI) / 180;
 /** Pixels left out on each side of a frame, always empty, so that neighbours never show. */
-const INSET = 2;
+export const INSET = 2;
 /** Sprites come this much closer to the camera, so that feet stay over shadows and glows. */
 export const LIFT = 0.25;
 
@@ -106,13 +106,13 @@ export type SheetArt = { sheet: Sheet; texture: THREE.Texture };
 type Upload = (texture: THREE.Texture) => void;
 
 /** Unpacks a picture away from the thread that draws. Unpacked, it takes far more memory. */
-const unpack = (texture: THREE.Texture) => (texture.image as HTMLImageElement | null)?.decode();
+export const unpack = (texture: THREE.Texture) => (texture.image as HTMLImageElement | null)?.decode();
 
 /**
  * Downloads a picture. upload also sends it to the graphics card, so that its first use does not
  * stutter; without it, the picture stays packed.
  */
-async function loadSheet([url, sheet]: Picture, upload?: Upload): Promise<SheetArt> {
+export async function loadSheet([url, sheet]: Picture, upload?: Upload): Promise<SheetArt> {
   const texture = await new THREE.TextureLoader().loadAsync(url);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.flipY = false; // the first row of the picture is direction 0
@@ -124,7 +124,7 @@ async function loadSheet([url, sheet]: Picture, upload?: Upload): Promise<SheetA
 }
 
 /** Address of a picture and what the bake wrote about it. */
-type Picture = [url: string, sheet: unknown];
+export type Picture = [url: string, sheet: unknown];
 
 const VERTEX = /* glsl */ `
   uniform float roll;
