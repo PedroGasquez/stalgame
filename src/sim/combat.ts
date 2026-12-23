@@ -1,6 +1,6 @@
-import { cardBonus } from './cards';
 import { BASIC_ATTACK, CALM, CLASSES, DAMAGE, ENEMIES, FORGE, KING, SKILLS } from './data';
 import { spawnDrops } from './drops';
+import { bonus, countKill, itemEffect } from './items';
 import { defeatKing } from './king';
 import type { Enemy, Stat, Vec, World } from './types';
 
@@ -11,14 +11,14 @@ export function damageRoll(w: World, mult: number, stat: Stat): { amount: number
   const base = Math.round(
     DAMAGE.base *
       mult *
-      (1 + cardBonus(w.player, 'damage')) *
+      (1 + bonus(w.player, 'damage')) *
       (1 + FORGE.damagePerLevel * weapon) *
       DAMAGE.perBaseLevel ** (baseLevel - 1) *
       (1 + DAMAGE.perStat * (stats[stat] - 1)) *
       (DAMAGE.minSpread + DAMAGE.spread * w.rng()),
   );
-  const crit = w.rng() < DAMAGE.critChance + DAMAGE.critPerSorte * stats.sorte;
-  return { amount: crit ? base * (DAMAGE.critMultiplier + cardBonus(w.player, 'critMultiplier')) : base, crit };
+  const crit = w.rng() < DAMAGE.critChance + DAMAGE.critPerSorte * stats.sorte + bonus(w.player, 'critChance');
+  return { amount: crit ? base * (DAMAGE.critMultiplier + bonus(w.player, 'critMultiplier')) : base, crit };
 }
 
 /** A calm creature was hit: it and the calm ones of its kind close by turn angry. */
@@ -39,7 +39,31 @@ export function hitEnemy(w: World, e: Enemy, mult: number, stat: Stat, total?: n
   const roll = damageRoll(w, mult, stat);
   const dizzy = e.kind === 'rei' && w.king?.move === 'tonto';
   const amount = dizzy ? Math.round(roll.amount * KING.dizzy.damageTaken) : roll.amount;
-  const { crit } = roll;
+  wound(w, e, amount, roll.crit, total);
+  if (roll.crit) splash(w, e, amount);
+  return amount;
+}
+
+/** The magnifying glasses: a critical blow also hurts who is near. What it hurts splashes no one. */
+function splash(w: World, hit: Enemy, amount: number): void {
+  const lupa = itemEffect(w.player, 'lupa');
+  if (!lupa) return;
+  const share = Math.max(1, Math.round(amount * lupa.share));
+  let any = false;
+  for (const e of w.enemies) {
+    if (e === hit || e.hp <= 0) continue;
+    const size = lupa.radius + ENEMIES[e.kind].radius;
+    const x = e.pos.x - hit.pos.x;
+    const z = e.pos.z - hit.pos.z;
+    if (x * x + z * z > size * size) continue;
+    any = true;
+    wound(w, e, share, false);
+  }
+  if (any) w.events.push({ type: 'lupa', pos: { ...hit.pos }, radius: lupa.radius });
+}
+
+/** Takes the life off a living creature, with everything that follows from it. */
+function wound(w: World, e: Enemy, amount: number, crit: boolean, total?: number): void {
   e.hp -= amount;
   w.stats.maxHit = Math.max(w.stats.maxHit, amount);
   w.events.push({
@@ -53,13 +77,13 @@ export function hitEnemy(w: World, e: Enemy, mult: number, stat: Stat, total?: n
   if (e.calm) anger(w, e);
   if (e.hp <= 0) {
     w.stats.kills++;
+    countKill(w);
     const { player } = w;
-    if (player.hp > 0) player.hp = Math.min(player.maxHp, player.hp + cardBonus(player, 'lifeOnKill'));
+    if (player.hp > 0) player.hp = Math.min(player.maxHp, player.hp + bonus(player, 'lifeOnKill'));
     w.events.push({ type: 'kill', kind: e.kind, pos: { ...e.pos } });
     if (e.kind === 'rei') defeatKing(w, e);
     else spawnDrops(w, e);
   }
-  return amount;
 }
 
 /**
@@ -89,24 +113,24 @@ export function nearestEnemy(w: World, from: Vec, range: number): Enemy | null {
 /** Fraction of a creature's damage that reaches the hero now. */
 export function damageTaken(w: World): number {
   const shield = (w.buffs.muralha ?? 0) > 0 ? SKILLS.muralha.damageTaken : 1;
-  return CLASSES[w.player.classId].damageTaken * shield * (1 - cardBonus(w.player, 'guard'));
+  return CLASSES[w.player.classId].damageTaken * shield * (1 - bonus(w.player, 'guard'));
 }
 
-/** One blow on the hero, after every defence. */
-export function hurtHero(w: World, damage: number): void {
+/** One blow on the hero, after every defence. contact: the touch of a creature, that the socks soften. */
+export function hurtHero(w: World, damage: number, contact = false): void {
   const { player } = w;
   if (player.hp <= 0) return;
-  const amount = damage * damageTaken(w);
+  const amount = damage * damageTaken(w) * (contact ? 1 - bonus(player, 'contactGuard') : 1);
   player.hp = Math.max(0, player.hp - amount);
   w.events.push({ type: 'playerHit', amount });
 }
 
 /** Multiplies the pace of the basic attack. */
 function attackSpeed(w: World): number {
-  const cards = 1 + cardBonus(w.player, 'attackSpeed');
-  if (!((w.buffs.ventoAFavor ?? 0) > 0)) return cards;
+  const gear = 1 + bonus(w.player, 'attackSpeed');
+  if (!((w.buffs.ventoAFavor ?? 0) > 0)) return gear;
   const { attackSpeed: base, attackSpeedPerLevel } = SKILLS.ventoAFavor;
-  return cards * (base + attackSpeedPerLevel * ((w.player.skills.ventoAFavor ?? 1) - 1));
+  return gear * (base + attackSpeedPerLevel * ((w.player.skills.ventoAFavor ?? 1) - 1));
 }
 
 /** The aimed creature first, then the others inside the opening of the blow. */

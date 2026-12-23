@@ -1,5 +1,6 @@
 import { hitEnemy, nearestEnemy } from '../combat';
 import { ENEMIES, SKILLS } from '../data';
+import { cooldownOf } from '../items';
 import type { ButtonSkillId, Vec, World } from '../types';
 import { announce, densestTarget, distance, EPSILON, mainStat, placeZone, ready } from './shared';
 
@@ -24,10 +25,10 @@ function updateFagulhas(w: World, dt: number): void {
     if (w.fagulhas.timer <= EPSILON) strike(w);
   }
   if (!ready(w, 'fagulhas')) return;
-  const { range, hits, hitsPerLevel, cooldown } = SKILLS.fagulhas;
+  const { range, hits, hitsPerLevel } = SKILLS.fagulhas;
   const target = nearestEnemy(w, w.player.pos, range);
   if (!target) return;
-  w.player.cooldowns.fagulhas = cooldown;
+  w.player.cooldowns.fagulhas = cooldownOf(w.player, 'fagulhas');
   const hitsLeft = hits + hitsPerLevel * (w.player.skills.fagulhas! - 1);
   w.fagulhas = { targetId: target.id, hitsLeft, timer: 0, total: 0 };
   strike(w);

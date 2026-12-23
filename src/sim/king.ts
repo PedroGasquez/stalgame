@@ -258,7 +258,7 @@ function touch(w: World, e: Enemy, dt: number): void {
   if (move === 'investe' || move === 'tonto' || e.contactTimer > 0) return;
   if (distance(e.pos, w.player.pos) > RADIUS + HERO_RADIUS + 0.05) return;
   e.contactTimer = CONTACT_COOLDOWN;
-  hurtHero(w, ENEMIES.rei.damage);
+  hurtHero(w, ENEMIES.rei.damage, true);
 }
 
 /** Runs the warning, the fall and the fight, on every step. */

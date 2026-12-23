@@ -1,6 +1,6 @@
 import { cardOf, findCard } from './cards';
 import { ARENA_RADIUS, CARD_CHANCE, DROPS, ENEMIES, PARCELS } from './data';
-import { parcelOnKill } from './items';
+import { bonus, parcelOnKill, recharge } from './items';
 import { gainXp, openParcel } from './progression';
 import type { CardId, Drop, Enemy, Vec, World } from './types';
 
@@ -11,7 +11,10 @@ export function collect(w: World, { kind, value, card, pos }: Pick<Drop, 'kind' 
   if (kind === 'embrulho') return openParcel(w, pos ?? player.pos, value); // and so has a parcel
   if (kind === 'xp') gainXp(w, value);
   else if (kind === 'sucata') player.sucata += value;
-  else if (player.hp > 0) player.hp = Math.min(player.maxHp, player.hp + player.maxHp * value);
+  else {
+    if (player.hp > 0) player.hp = Math.min(player.maxHp, player.hp + player.maxHp * value);
+    recharge(w);
+  }
   w.events.push({ type: 'pickup', kind, value });
 }
 
@@ -64,6 +67,7 @@ export function spawnDrops(w: World, e: Enemy): void {
 /** Catches the items near the hero, moves the caught ones and collects those that arrive. */
 export function updateDrops(w: World, dt: number): void {
   const hero = w.player.pos;
+  const reachOfPull = DROPS.magnetRadius + bonus(w.player, 'magnet');
   w.drops = w.drops.filter((drop) => {
     const dx = hero.x - drop.pos.x;
     const dz = hero.z - drop.pos.z;
@@ -75,7 +79,7 @@ export function updateDrops(w: World, dt: number): void {
       collect(w, drop);
       return false;
     }
-    drop.pulled ||= distance <= DROPS.magnetRadius;
+    drop.pulled ||= distance <= reachOfPull;
     if (!drop.pulled) return true;
     const advance = Math.min(DROPS.magnetSpeed * dt, distance);
     if (advance > 0) {

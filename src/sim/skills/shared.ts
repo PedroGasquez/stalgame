@@ -1,6 +1,7 @@
 import { hitEnemy, reach } from '../combat';
 import { ARENA_RADIUS, CLASSES, ENEMIES, SKILLS } from '../data';
 import { Grid } from '../grid';
+import { cooldownOf } from '../items';
 import type { BuffSkillId, ButtonSkillId, CastSum, Enemy, ProjectileSkillId, SkillId, Stat, Vec, World, Zone, ZoneSkillId } from '../types';
 
 /** Absorbs floating-point drift when a timer reaches zero. */
@@ -103,7 +104,7 @@ export function placeZone(w: World, skill: ZoneSkillId, pos: Vec): void {
 
 /** Starts the cooldown of a skill and tells the view where it went off. dir only for the ones that are aimed. */
 export function announce(w: World, skill: Exclude<SkillId, 'vagalumes'>, pos: Vec, dir?: Vec): void {
-  w.player.cooldowns[skill] = SKILLS[skill].cooldown;
+  w.player.cooldowns[skill] = cooldownOf(w.player, skill);
   w.events.push({ type: 'cast', skill, pos: { ...pos }, ...(dir && { dir: { ...dir } }) });
 }
 

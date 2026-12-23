@@ -3,6 +3,7 @@ import { updateBasicAttack } from './combat';
 import { ARENA_RADIUS, CARD_SLOTS, CASTING, FORGE, HERO, MAX_CARD_SLOTS, MATCH_DURATION, SKILLS } from './data';
 import { updateDrops } from './drops';
 import { spawnCalm, updateEnemies } from './enemies';
+import { bonus, updateItems } from './items';
 import { claimReward, updateKing } from './king';
 import { createRng } from './rng';
 import { updateSkills } from './skills';
@@ -86,7 +87,7 @@ function movePlayer(w: World, { move }: Intent, dt: number): void {
   const { player } = w;
   const wind = buffActive(w, 'ventoAFavor') ? SKILLS.ventoAFavor.speed : 1;
   const length = Math.max(1, Math.hypot(move.x, move.z));
-  const speed = HERO.speed * (1 + HERO.speedPerAgilidade * player.stats.agilidade) * (1 + cardBonus(player, 'moveSpeed'));
+  const speed = HERO.speed * (1 + HERO.speedPerAgilidade * player.stats.agilidade) * (1 + bonus(player, 'moveSpeed'));
   const distance = speed * wind * (player.casting ? CASTING.moveSpeed : 1) * dt;
   const x = player.pos.x + (move.x / length) * distance;
   const z = player.pos.z + (move.z / length) * distance;
@@ -100,6 +101,7 @@ export function step(w: World, intent: Intent, dt: number): void {
   w.events.length = 0;
   if (w.status !== 'playing') return;
   w.time += dt;
+  const before = { ...w.player.pos };
   movePlayer(w, intent, dt);
   updateKing(w, intent, dt);
   updateEnemies(w, dt);
@@ -108,6 +110,7 @@ export function step(w: World, intent: Intent, dt: number): void {
   } else {
     updateBasicAttack(w, dt);
     updateSkills(w, intent, dt);
+    updateItems(w, dt, before);
     updateDrops(w, dt);
     if (w.time >= MATCH_DURATION) {
       w.status = 'won';

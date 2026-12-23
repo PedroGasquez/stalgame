@@ -1,8 +1,10 @@
 // Items: the parcels that creatures drop, the choice inside them and what the items do.
 import { cardBonus } from './cards';
-import { ARENA_RADIUS, DROPS, ITEMS, PARCELS, SKILLS } from './data';
+import { hitEnemy } from './combat';
+import { ARENA_RADIUS, DROPS, ENEMIES, ITEMS, PARCELS, SKILLS } from './data';
 import { ITEM_NAMES } from './names';
 import { roll } from './rng';
+import { densestTarget, EPSILON, hitAround, mainStat } from './skills/shared';
 import type { CardEffect, Choice, Enemy, ItemEffect, ItemId, ItemPlace, Player, SkillId, Vec, World } from './types';
 
 const IDS = () => Object.keys(ITEMS) as ItemId[];
@@ -120,4 +122,73 @@ export function equip(w: World, id: ItemId, level: number): void {
   }
   if (other && effectOf(other).needle) w.needle = 0;
   w.events.push({ type: 'itemEquipped', id, level, ...(other && { replaced: { ...other } }) });
+}
+
+/** Lays the trail of the skates from where the hero was before this step, and hurts who steps on it. */
+function runTrail(w: World, dt: number, before: Vec): void {
+  const trail = itemEffect(w.player, 'trail');
+  if (!trail) return;
+  const { every, max, interval } = PARCELS.trail;
+  for (const spot of w.trail) spot.left -= dt;
+  w.trail = w.trail.filter((spot) => spot.left > EPSILON);
+  const { pos } = w.player;
+  const last = w.trail.at(-1);
+  const moved = Math.hypot(pos.x - before.x, pos.z - before.z) > 0;
+  if (moved && (!last || Math.hypot(pos.x - last.pos.x, pos.z - last.pos.z) >= every)) {
+    if (w.trail.length >= max) w.trail.shift();
+    w.trail.push({ id: w.nextId++, pos: { ...pos }, radius: trail.radius, left: trail.time, time: trail.time });
+  }
+  for (const id of Object.keys(w.trailTimers).map(Number)) {
+    w.trailTimers[id] -= dt;
+    if (w.trailTimers[id] <= EPSILON) delete w.trailTimers[id];
+  }
+  if (!w.trail.length) return;
+  for (const e of w.enemies) {
+    if (e.hp <= 0 || w.trailTimers[e.id] !== undefined) continue;
+    const size = ENEMIES[e.kind].radius;
+    const onIt = w.trail.some(({ pos: p, radius }) => {
+      const x = p.x - e.pos.x;
+      const z = p.z - e.pos.z;
+      return x * x + z * z <= (radius + size) ** 2;
+    });
+    if (!onIt) continue;
+    w.trailTimers[e.id] = interval;
+    hitEnemy(w, e, trail.mult, mainStat(w));
+  }
+}
+
+/** The blow of the golden needle, on the biggest group close by. Without one it waits. */
+function runNeedle(w: World): void {
+  const needle = itemEffect(w.player, 'needle');
+  if (!needle || w.needle < needle.kills) return;
+  const pos = densestTarget(w, PARCELS.needleRange, needle.radius);
+  if (!pos) return;
+  // What the blow itself kills does not count for the next one.
+  const left = w.needle % needle.kills;
+  w.events.push({ type: 'agulha', pos: { ...pos }, radius: needle.radius });
+  hitAround(w, pos, needle.radius, needle.mult);
+  w.needle = left;
+}
+
+/** The items that act by themselves, on every step. before: where the hero was when it began. */
+export function updateItems(w: World, dt: number, before: Vec): void {
+  const { player } = w;
+  const regen = bonus(player, 'regen');
+  if (regen && player.hp > 0) player.hp = Math.min(player.maxHp, player.hp + regen * dt);
+  runTrail(w, dt, before);
+  runNeedle(w);
+}
+
+/** A creature died: the golden needle counts it. */
+export function countKill(w: World): void {
+  if (itemEffect(w.player, 'needle')) w.needle++;
+}
+
+/** The apron: a potion takes a share off the wait of every skill. */
+export function recharge(w: World): void {
+  const share = itemEffect(w.player, 'recharge');
+  if (!share) return;
+  const { cooldowns, pos } = w.player;
+  for (const skill of Object.keys(cooldowns) as (keyof typeof cooldowns)[]) cooldowns[skill]! *= 1 - share;
+  w.events.push({ type: 'bolsos', pos: { ...pos } });
 }

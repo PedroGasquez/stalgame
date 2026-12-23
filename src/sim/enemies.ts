@@ -167,7 +167,7 @@ function touch(w: World, e: Enemy, dt: number): void {
   const distance = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
   if (distance > radius + HERO_RADIUS + CONTACT_SLACK) return;
   e.contactTimer = CONTACT_COOLDOWN;
-  hurtHero(w, damage);
+  hurtHero(w, damage, true);
 }
 
 /** Spawns, moves and separates the creatures, then applies contact damage. The Rei is left to king.ts. */
