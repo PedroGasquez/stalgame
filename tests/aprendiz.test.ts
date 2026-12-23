@@ -46,6 +46,7 @@ describe('Lampejo', () => {
     const events = run(w, DT);
     expect(casts(events)).toEqual([{ type: 'cast', skill: 'lampejo', pos: { x: 5, z: -2 } }]);
     expect(damage(events).map((e) => e.enemyId)).toEqual(near.map((e) => e.id));
+    expect(near.map((e) => e.pos)).toEqual([{ x: 6, z: -2 }, { x: 5, z: 0 }, { x: 5 - radius, z: -2 }]); // no push
   });
 
   it('dispara sozinho, uma vez por recarga', () => {

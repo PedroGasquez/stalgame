@@ -100,8 +100,8 @@ export const LEVELING = {
   /** XP to leave level 1, and how much the requirement grows per level. */
   baseXp: 25,
   baseGrowth: 1.35,
-  classXp: 15,
-  classGrowth: 1.3,
+  classXp: 12,
+  classGrowth: 1.34,
   /** Fraction of maximum HP healed by each base level. */
   baseHeal: 0.2,
   /** Class level that offers the three classes. */
