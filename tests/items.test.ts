@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hitEnemy, hurtHero, damageRoll, updateBasicAttack } from '../src/sim/combat';
-import { DROPS, ITEMS, PARCELS, SKILLS } from '../src/sim/data';
+import { DROPS, ENEMIES, ITEMS, PARCELS, SKILLS } from '../src/sim/data';
 import { collect, dropItem, updateDrops } from '../src/sim/drops';
 import { spawnEnemy } from '../src/sim/enemies';
 import { cooldownOf, equip, updateItems } from '../src/sim/items';
@@ -63,7 +63,7 @@ describe('o que cada item faz', () => {
     const w = wearing('meiasGrossas', 3);
     dummy(w, 0.8);
     step(w, STILL, DT);
-    expect(w.player.maxHp - w.player.hp).toBeCloseTo(4 * (1 - of('meiasGrossas', 3).contactGuard!));
+    expect(w.player.maxHp - w.player.hp).toBeCloseTo(ENEMIES.bulim.damage * (1 - of('meiasGrossas', 3).contactGuard!));
   });
 
   it('Touca de Dormir cura aos poucos, até a vida máxima', () => {

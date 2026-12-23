@@ -48,22 +48,23 @@ describe('o que se compra na vila', () => {
   });
 });
 
-// Taken with the game of commit 60b4e1a, before there was any gear.
-describe('sem nada comprado a partida é a mesma de antes da vila', () => {
+// Taken with no gear and no parcel taken, with the creatures of the balance of the items. The rules of the items
+// were first checked against the numbers of the game before them (commit 59452e9), and only then these moved.
+describe('sem nada comprado a partida não muda sem se perceber', () => {
   it.each<[number, ClassId, CardId[], object]>([
     [3, 'espadachim', [], {
-      time: 322.23333333336893, baseLevel: 14, classLevel: 17, classTenAt: 123.18333333332762,
-      classFifteenAt: 237.96666666674818, kills: 1022, maxHit: 1738, won: false, cardsFound: 0, kingFight: null,
+      time: 375.08333333332087, baseLevel: 15, classLevel: 18, classTenAt: 123.18333333332762,
+      classFifteenAt: 238.6166666667487, kills: 1394, maxHit: 2756, won: false, cardsFound: 1, kingFight: null,
     }],
     [5, 'mago', ['relojim', 'novelo'], {
-      time: 587.5833333331276, baseLevel: 18, classLevel: 21, classTenAt: 146.40000000000865,
-      classFifteenAt: 248.90000000009022, kills: 3109, maxHit: 1682, won: false, cardsFound: 3,
-      kingBeaten: true, kingFight: 71.16666666660194,
+      time: 600.0166666664496, baseLevel: 18, classLevel: 21, classTenAt: 146.40000000000865,
+      classFifteenAt: 256.2500000000956, kills: 3080, maxHit: 1902, won: true, cardsFound: 3,
+      kingBeaten: true, kingFight: 94.31666666658089,
     }],
     [7, 'arqueiro', ['bulimDourado', 'bulim', 'rei'], {
-      time: 544.8666666664998, baseLevel: 17, classLevel: 20, classTenAt: 122.03333333332769,
-      classFifteenAt: 250.5666666667582, kills: 2676, maxHit: 4802, won: false, cardsFound: 3,
-      kingBeaten: false, kingFight: 64.86666666660767,
+      time: 477.4333333332278, baseLevel: 17, classLevel: 20, classTenAt: 122.03333333332769,
+      classFifteenAt: 261.4000000000909, kills: 2303, maxHit: 4604, won: false, cardsFound: 2,
+      kingBeaten: false, kingFight: null,
     }],
   ])('semente %i, %s', (seed, classId, cards, before) => {
     // The parcels are left on the ground unseen: without any taken, the match is the same as before the items.

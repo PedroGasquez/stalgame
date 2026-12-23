@@ -223,7 +223,7 @@ describe('criaturas', () => {
     expect(spawnRate(0)).toBe(0.4);
     expect(spawnRate(600)).toBe(12.4);
     expect(enemyHp('bulim', 0)).toBe(10);
-    expect(enemyHp('relojim', 60)).toBe(62);
+    expect(enemyHp('relojim', 60)).toBe(63);
   });
 
   it('nascem num anel de 16 a 20 e dentro da arena, mesmo na borda', () => {
@@ -331,9 +331,10 @@ describe('vida e fim de partida', () => {
       hits += w.events.filter((ev) => ev.type === 'playerHit').length;
     });
     const lost = w.player.maxHp - w.player.hp;
-    expect(lost).toBeGreaterThanOrEqual(8);
-    expect(lost).toBeLessThanOrEqual(12);
-    expect(hits * 4).toBe(lost);
+    const one = ENEMIES.bulim.damage;
+    expect(lost).toBeGreaterThanOrEqual(2 * one);
+    expect(lost).toBeLessThanOrEqual(3 * one);
+    expect(hits * one).toBe(lost);
   });
 
   it('o Espadachim recebe menos dano, e bem menos com a Muralha', () => {
@@ -350,11 +351,11 @@ describe('vida e fim de partida', () => {
       expect(amount).toBeCloseTo(ENEMIES.relojim.damage * damageTaken(w));
       return amount;
     };
-    for (const classId of ['aprendiz', 'mago', 'arqueiro'] as const) expect(hit(classId, 0)).toBe(10);
+    for (const classId of ['aprendiz', 'mago', 'arqueiro'] as const) expect(hit(classId, 0)).toBe(ENEMIES.relojim.damage);
     const { damageTaken: own } = CLASSES.espadachim;
     expect(own).toBeLessThan(1);
-    expect(hit('espadachim', 0)).toBeCloseTo(10 * own);
-    expect(hit('espadachim', 3)).toBeCloseTo(10 * own * SKILLS.muralha.damageTaken);
+    expect(hit('espadachim', 0)).toBeCloseTo(ENEMIES.relojim.damage * own);
+    expect(hit('espadachim', 3)).toBeCloseTo(ENEMIES.relojim.damage * own * SKILLS.muralha.damageTaken);
   });
 
   it('HP em zero vira "lost" e não fica negativo', () => {
