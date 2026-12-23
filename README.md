@@ -191,7 +191,7 @@ Os botões **Herói** e **Bulim**, logo abaixo, trocam o desenho entre a forma f
 | Comando | O que faz |
 |---|---|
 | `npm test` | testa as regras, a entrada e a interface |
-| `npm run smoke` | gera o build e joga nele em um navegador de verdade, em 1280x720 e em 390x844 com toque, com as três classes: tela inicial, álbum, uma carta, o Rei, o progresso depois de recarregar, o preparo e a troca de classe. Também passa pelo ranking e desenha cada som e cada música fora de tempo real, medindo pico, volume médio e a emenda dos laços. Leva até dois minutos |
+| `npm run smoke` | gera o build e joga nele em um navegador de verdade, em 1280x720 e em 390x844 com toque, com as três classes: tela inicial, álbum, uma carta, o Rei, o progresso depois de recarregar, o preparo e a troca de classe. Também passa pelo ranking e desenha cada som e cada música fora de tempo real, medindo pico, volume médio e a emenda dos laços. Leva uns 6 minutos em uma máquina sem placa de vídeo, e menos com uma |
 | `npm run balance` | um jogador automático joga as sementes 1 a 40 com cada uma das três classes e as compara. Outras sementes: `npm run balance -- 41 80`. Uma classe só, com uma linha por partida: `npm run balance -- 1 20 mago` |
 
 O `smoke` precisa do Playwright instalado fora do projeto: `npm install --global playwright && playwright install chromium`. Se ele não for encontrado, rode com `NODE_PATH="$(npm root -g)"`. As capturas vão para `.smoke/`, ou para a pasta em `SMOKE_OUT`. Os fps que ele mostra só valem em uma máquina com placa de vídeo. Em uma máquina lenta ou ocupada ele passa dos dois minutos; aumente a espera com `SMOKE_PATIENCE=60000`.
@@ -281,6 +281,6 @@ As sprites são fotos desses modelos em 8 direções, com a mesma luz do jogo. P
 npm run sprites -- pasta-dos-modelos
 ```
 
-Leva uns 5 minutos. Para refazer só alguns, diga os nomes: `npm run sprites -- pasta-dos-modelos mago relojim`. Os nomes são `aprendiz`, `espadachim`, `mago`, `arqueiro`, `bulim`, `novelo` e `relojim`. Se a luz mudar em `src/view/light.ts`, refaça todos.
+Leva uns 6 minutos. Para refazer só alguns, diga os nomes: `npm run sprites -- pasta-dos-modelos mago relojim`. Os nomes são `aprendiz`, `espadachim`, `mago`, `arqueiro`, `bulim`, `novelo`, `relojim` e `rei` (as cinco folhas dele, feitas por código em `scripts/bake/rei.mjs`; sozinho leva cerca de 1 minuto). Se a luz mudar em `src/view/light.ts`, refaça todos.
 
 As páginas do Tripo indicam que modelos do plano gratuito são públicos e não podem ter uso comercial. Antes de ganhar dinheiro com o jogo, refaça essa arte num plano pago ou confirme com o Tripo.

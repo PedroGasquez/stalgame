@@ -250,7 +250,8 @@ const FRAGMENT = /* glsl */ `
       px = spans.y;
       color = eye(color, vEyes.zw, -1.0);
     #endif
-    gl_FragColor = vec4(mix(color, vec3(1.0), flash), min(texel.a, 1.0));
+    // A hit lights him up, and the dark lines of his face stay dark.
+    gl_FragColor = vec4(color + flash * (0.16 + 1.5 * color), min(texel.a, 1.0));
     #include <colorspace_fragment>
     #include <fog_fragment>
   }

@@ -308,6 +308,12 @@ export function updateKing(w: World, { move }: Intent, dt: number): void {
   if (king.left <= EPSILON) finish(w, e);
 }
 
+/** Pulled back inside the arena, like every item on the ground. */
+function onGround({ x, z }: Vec): Vec {
+  const outside = Math.max(1, Math.hypot(x, z) / (ARENA_RADIUS - DROPS.scatter));
+  return { x: x / outside, z: z / outside };
+}
+
 /** Splits an amount in piles of whole numbers, in a ring around pos. */
 function shower(w: World, kind: 'xp' | 'sucata', amount: number, pos: Vec, ring: number): void {
   const { piles } = KING.reward;
@@ -315,10 +321,7 @@ function shower(w: World, kind: 'xp' | 'sucata', amount: number, pos: Vec, ring:
   for (let i = 0; i < piles; i++) {
     const value = Math.floor(amount / piles) + (i < amount % piles ? 1 : 0);
     const angle = start + (i / piles) * Math.PI * 2;
-    const x = pos.x + Math.cos(angle) * ring;
-    const z = pos.z + Math.sin(angle) * ring;
-    const outside = Math.max(1, Math.hypot(x, z) / (ARENA_RADIUS - DROPS.scatter));
-    if (value) dropItem(w, kind, value, { x: x / outside, z: z / outside });
+    if (value) dropItem(w, kind, value, onGround({ x: pos.x + Math.cos(angle) * ring, z: pos.z + Math.sin(angle) * ring }));
   }
 }
 
@@ -357,14 +360,14 @@ export function claimReward(w: World): void {
 }
 
 function dropReward(w: World, at: Vec): void {
-  const { sucata, cardWait } = KING.reward;
+  const { sucata, cardAt, cardWait } = KING.reward;
   shower(w, 'xp', ENEMIES.rei.xp, at, 2);
   shower(w, 'sucata', sucata, at, 3.2);
   dropItem(w, 'pocao', DROPS.pocaoHeal, { x: at.x + 0.8, z: at.z });
   const card = rewardCard(w);
   // Beside the heap he leaves, on the hero's side, so it is not drawn over his face.
   const side = towards(at, w.player.pos);
-  const pos = { x: at.x + side.x * RADIUS, z: at.z + side.z * RADIUS };
+  const pos = onGround({ x: at.x + side.x * cardAt, z: at.z + side.z * cardAt });
   dropItem(w, 'carta', 0, pos, card);
   // It is still in the air: without this a hero standing there would take a card never seen.
   w.drops.at(-1)!.wait = cardWait;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STEP } from '../src/clock';
 import { hitEnemy, nearestEnemy } from '../src/sim/combat';
-import { ARENA_RADIUS, CARDS, CONTACT_COOLDOWN, ENEMIES, HERO, KING, MATCH_DURATION, SPAWN } from '../src/sim/data';
+import { ARENA_RADIUS, CARDS, CONTACT_COOLDOWN, DROPS, ENEMIES, HERO, KING, MATCH_DURATION, SPAWN } from '../src/sim/data';
 import { spawnEnemy, updateEnemies } from '../src/sim/enemies';
 import { startMove } from '../src/sim/king';
 import { pushAway, tickZone } from '../src/sim/skills/shared';
@@ -383,9 +383,20 @@ describe('o fim do Rei', () => {
     const { w, events } = slay(1);
     const card = w.drops.find((d) => d.kind === 'carta')!;
     // He was at (9, 0) and the hero at the middle.
-    expect(card.pos.x).toBeCloseTo(9 - ENEMIES.rei.radius, 5);
+    expect(card.pos.x).toBeCloseTo(9 - KING.reward.cardAt, 5);
     expect(card.pos.z).toBeCloseTo(0, 5);
     expect(events.find((e) => e.type === 'cardDrop')).toMatchObject({ pos: card.pos });
+  });
+
+  it('a carta dele não cai fora da arena', () => {
+    const { w, rei } = fight();
+    rei.pos = { x: ARENA_RADIUS - ENEMIES.rei.radius, z: 0 };
+    w.player.pos = { x: ARENA_RADIUS, z: 0 };
+    rei.hp = 1;
+    hitEnemy(w, rei, 1, 'forca');
+    run(w, KING.reward.after + STEP);
+    const { pos } = w.drops.find((d) => d.kind === 'carta')!;
+    expect(Math.hypot(pos.x, pos.z)).toBeLessThanOrEqual(ARENA_RADIUS - DROPS.scatter + 1e-9);
   });
 
   it('a carta é a do Rei na chance dele, senão uma comum', () => {
