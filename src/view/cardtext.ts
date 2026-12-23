@@ -1,6 +1,6 @@
-import { CLASSES, DAMAGE, HERO, SKILLS } from '../sim/data';
-import { STAT_NAMES } from '../sim/names';
-import type { Choice, ClassId, SkillId, Stat, World } from '../sim/types';
+import { CARDS, CLASSES, DAMAGE, ENEMIES, HERO, SKILLS } from '../sim/data';
+import { CARD_NAMES, STAT_NAMES } from '../sim/names';
+import type { CardEffect, CardId, Choice, ClassId, SkillId, Stat, World } from '../sim/types';
 
 // What each card says, built from the numbers in data.ts.
 
@@ -88,4 +88,34 @@ export function describePoints({ player }: World, classId: Path): string {
   if (points === 0) return `${STAT_NAMES[stat]} fortalece tudo o que você faz`;
   const force = points === 1 ? '1 ponto de Força' : `${points} pontos de Força`;
   return stat === 'forca' ? `Mantém ${force}` : `${force} ${points === 1 ? 'vira' : 'viram'} ${STAT_NAMES[stat]}`;
+}
+
+/** "o dobro", "o triplo" or "4 vezes". */
+const times = (value: number) => ({ 2: 'o dobro', 3: 'o triplo' })[value] ?? `${decimal(value)} vezes`;
+
+const CARD_TEXTS: Record<keyof CardEffect, (value: number) => string> = {
+  maxHp: (value) => `+${value} de vida máxima`,
+  lifeOnKill: (value) => `Recupera ${value} de vida a cada criatura derrotada`,
+  moveSpeed: (value) => `Anda ${percent(value)} mais rápido`,
+  attackSpeed: (value) => `Ataca ${percent(value)} mais rápido`,
+  damage: (value) => `+${percent(value)} de dano`,
+  critMultiplier: (value) =>
+    `O golpe crítico vale ${times(DAMAGE.critMultiplier + value)} em vez de ${times(DAMAGE.critMultiplier)}`,
+};
+
+/** What a card does while equipped. */
+export function describeCard(card: CardId): string {
+  return (Object.entries(CARDS[card].effect) as [keyof CardEffect, number][])
+    .map(([effect, value]) => CARD_TEXTS[effect](value))
+    .join('. ');
+}
+
+/** Where to look for a card not found yet. */
+export function hintCard(card: CardId): string {
+  const { from, golden } = CARDS[card];
+  const creature = CARD_NAMES[(Object.keys(CARDS) as CardId[]).find((id) => CARDS[id].from === from && !CARDS[id].golden)!];
+  const name = creature.replace('Carta ', '');
+  const minute = ENEMIES[from].unlockAt / 60;
+  const when = minute ? `, que aparece depois de ${decimal(minute)} min` : '';
+  return `${golden ? 'Muito raramente' : 'Às vezes'} cai de um ${name}${when}.`;
 }

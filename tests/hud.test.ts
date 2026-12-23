@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSave } from '../src/save';
 import { CLASSES, SKILLS } from '../src/sim/data';
 import { SKILL_NAMES } from '../src/sim/names';
 import { baseXpToNext, choose, classXpToNext, gainXp } from '../src/sim/progression';
@@ -275,5 +276,174 @@ describe('skills e opções', () => {
     root.querySelector<HTMLInputElement>('input[name="fewerNumbers"]')!.click();
     expect(on.options).toHaveBeenLastCalledWith(expect.objectContaining({ fewerNumbers: true }));
     blocked.mockRestore();
+  });
+});
+
+describe('tela inicial, álbum e carta achada', () => {
+  // New handlers for each page: the HUDs of earlier tests still listen to the keys.
+  const handlers = () => ({ choose: vi.fn(), restart: vi.fn(), pause: vi.fn(), options: vi.fn(), play: vi.fn() });
+  let on: ReturnType<typeof handlers>;
+  let page: HTMLElement;
+  let screen: ReturnType<typeof createHud>;
+  let save: ReturnType<typeof createSave>;
+  const q = (selector: string) => page.querySelector<HTMLButtonElement>(selector)!;
+  const tile = (card: string) => q(`[data-tile="${card}"]`);
+  const shown = () => q('.overlay').hidden ? 'none' : q('.overlay').dataset.screen;
+  /** Clicks once the guard against early clicks is over. */
+  const click = (selector: string) => {
+    vi.advanceTimersByTime(310);
+    q(selector).click();
+  };
+  const frame = (celebrating = false) => screen.update(w, false, celebrating);
+
+  beforeEach(() => {
+    localStorage.clear();
+    on = handlers();
+    page = document.createElement('div');
+    document.body.replaceChildren(page);
+    save = createSave();
+    screen = createHud(page, on, save);
+  });
+
+  it('começa na tela inicial e só Jogar entra na partida', () => {
+    screen.title();
+    frame();
+    expect([shown(), screen.inMenu()]).toEqual(['title', true]);
+    press('Escape');
+    expect(on.pause).not.toHaveBeenCalled();
+    click('[data-action="play"]');
+    frame();
+    expect([shown(), screen.inMenu(), on.play.mock.calls.length]).toEqual(['none', false, 1]);
+  });
+
+  it('o álbum mostra as que faltam em silhueta, com pista', () => {
+    save.found('bulim', false);
+    screen.title();
+    frame();
+    click('[data-action="album"]');
+    expect(shown()).toBe('album');
+    expect(page.querySelectorAll('.tile')).toHaveLength(6);
+    expect(tile('bulim').textContent).toContain('+30 de vida máxima');
+    expect(tile('bulim').textContent).toContain('×1');
+    expect(tile('relojim').className).toContain('missing');
+    expect(tile('relojim').textContent).toContain('depois de 3 min');
+    expect(tile('relojim').querySelector('button')).toBeNull();
+  });
+
+  it('encaixa e tira, guardando, com o foco na mesma carta', () => {
+    save.found('bulim', false);
+    screen.title();
+    frame();
+    click('[data-action="album"]');
+    click('[data-equip="bulim"]');
+    expect(createSave().equipped).toEqual(['bulim']);
+    expect(document.activeElement).toBe(q('[data-tile="bulim"] [data-remove]'));
+    expect(q('.announce').textContent).toBe('Carta Bulim encaixada');
+    click('.slot.filled');
+    expect(createSave().equipped).toEqual([]);
+  });
+
+  it('com os dois espaços cheios não deixa encaixar outra', () => {
+    for (const card of ['bulim', 'novelo', 'relojim'] as const) save.found(card, false);
+    save.equip('bulim');
+    save.equip('novelo');
+    screen.title();
+    frame();
+    click('[data-action="album"]');
+    expect(q('[data-equip="relojim"]').disabled).toBe(true);
+  });
+
+  it('Esc e Voltar saem do álbum para de onde se veio', () => {
+    screen.title();
+    frame();
+    click('[data-action="album"]');
+    press('Escape');
+    expect(shown()).toBe('title');
+    click('[data-action="play"]');
+    w.status = 'lost';
+    frame();
+    click('[data-action="album"]');
+    expect(shown()).toBe('album');
+    click('[data-action="back"]');
+    expect(shown()).toBe('lost');
+    click('[data-action="restart"]');
+    expect(on.restart).toHaveBeenCalledOnce();
+  });
+
+  it('avisa quando o navegador não guarda nada', () => {
+    const blocked = createSave(() => {
+      throw new Error('blocked');
+    });
+    const other = document.createElement('div');
+    const hud = createHud(other, on, blocked);
+    hud.title();
+    hud.update(w, false);
+    vi.advanceTimersByTime(310);
+    other.querySelector<HTMLButtonElement>('[data-action="album"]')!.click();
+    expect(other.querySelector('.warning')!.textContent).toContain('até a página ser fechada');
+  });
+
+  it('a carta achada aparece por um instante, sem abrir tela', () => {
+    frame();
+    screen.found('bulim', true);
+    frame();
+    expect(q('.found-card').classList.contains('show')).toBe(true);
+    expect(q('.found-card').textContent).toContain('Encaixada');
+    expect(shown()).toBe('none');
+    vi.advanceTimersByTime(1000);
+    frame();
+    expect(q('.found-card').classList.contains('show')).toBe(true);
+    vi.advanceTimersByTime(2000);
+    frame();
+    expect(q('.found-card').classList.contains('show')).toBe(false);
+  });
+
+  it('a carta achada pode ser dispensada, e a próxima espera a vez', () => {
+    frame();
+    screen.found('bulim', false);
+    screen.found('novelo', false);
+    frame();
+    q('.found-close').click();
+    frame();
+    expect(q('.found-card').textContent).toContain('Carta Novelo');
+    press('Escape');
+    frame();
+    expect(q('.found-card').classList.contains('show')).toBe(false);
+    expect(on.pause).not.toHaveBeenCalled();
+  });
+
+  it('o tempo da carta não corre enquanto outra tela a cobre', () => {
+    frame();
+    screen.found('bulim', false);
+    frame();
+    screen.update(w, true);
+    vi.advanceTimersByTime(5000);
+    screen.update(w, true);
+    frame();
+    expect(q('.found-card').classList.contains('show')).toBe(true);
+  });
+
+  it('durante a cena da classe os cartões esperam, e depois têm a guarda', () => {
+    gainBaseLevels(1);
+    frame(true);
+    vi.advanceTimersByTime(2000);
+    press('Digit1');
+    expect([shown(), on.choose.mock.calls.length]).toEqual(['none', 0]);
+    expect(page.classList.contains('celebrating')).toBe(true);
+    frame(false);
+    press('Digit1');
+    expect([shown(), on.choose.mock.calls.length]).toEqual(['cards', 0]);
+  });
+
+  it('as opções de som ficam guardadas', () => {
+    screen.update(w, true);
+    const volume = q('input[name="volume"]') as unknown as HTMLInputElement;
+    volume.value = '30';
+    volume.dispatchEvent(new Event('input', { bubbles: true }));
+    q('input[name="sound"]').click();
+    expect(on.options).toHaveBeenLastCalledWith(expect.objectContaining({ sound: false, volume: 30 }));
+    const again = createHud(document.createElement('div'), on, save);
+    expect(again).toBeDefined();
+    expect(on.options).toHaveBeenLastCalledWith(expect.objectContaining({ sound: false, volume: 30 }));
   });
 });

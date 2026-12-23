@@ -1,34 +1,56 @@
-import { CLASSES, LEVELING, MATCH_DURATION, SKILLS } from '../sim/data';
-import { CLASS_NAMES, SKILL_NAMES } from '../sim/names';
+import { createSave, type Save } from '../save';
+import { CARD_SLOTS, CARDS, CLASSES, LEVELING, MATCH_DURATION, SKILLS } from '../sim/data';
+import { CARD_NAMES, CLASS_NAMES, SKILL_NAMES } from '../sim/names';
 import { baseXpToNext, classXpToNext } from '../sim/progression';
-import type { ButtonSkillId, Choice, World } from '../sim/types';
-import { describe, describeClass, describePoints, type Path } from './cardtext';
+import type { ButtonSkillId, CardId, Choice, World } from '../sim/types';
+import { cardArt } from './cardart';
+import { describe, describeCard, describeClass, describePoints, hintCard, type Path } from './cardtext';
 import { classPortrait, LOCK_ICON, NUT_ICON, PAUSE_ICON, SKILL_ICONS, svg } from './icons';
 import { formatNumber } from './numbers';
 
-export type Options = { fewerNumbers: boolean; noShake: boolean; lessGlow: boolean };
+/** The checkboxes of the pause. */
+type Toggle = 'fewerNumbers' | 'noShake' | 'lessGlow';
+/** volume goes from 0 to 100. */
+export type Options = Record<Toggle | 'sound', boolean> & { volume: number };
 
 type Handlers = {
   choose(i: number): void;
   restart(): void;
+  /** "Jogar" on the title screen. */
+  play?(): void;
   /** Pauses or resumes. */
   pause(): void;
   /** Called with the saved options at once, and again whenever one changes. */
   options?(o: Options): void;
 };
 
-type Screen = 'none' | 'cards' | 'pause' | 'end';
+type Screen = 'none' | 'title' | 'album' | 'cards' | 'pause' | 'end';
+
+export type Hud = {
+  /** celebrating: the class change scene is playing, and the cards wait. */
+  update(w: World, paused: boolean, celebrating?: boolean): void;
+  /** Shows the title screen, until "Jogar". */
+  title(): void;
+  /** True on the title and in the album: there is no match being played. */
+  inMenu(): boolean;
+  /** Shows a card just picked up, large, without stopping the match. */
+  found(card: CardId, equipped: boolean): void;
+};
 
 /** Clicks and keys are ignored for this long after a screen or new cards appear. */
 const GUARD_MS = 300;
 const STORAGE_KEY = 'stalgame.options';
 /** Seconds of the match during which the controls are explained. */
 const HINT_TIME = 7;
+/** Milliseconds a found card stays up. */
+const FOUND_TIME = 2600;
+const DEFAULT_VOLUME = 70;
+const ALL_CARDS = Object.keys(CARDS) as CardId[];
 
 /** The hit flash: milliseconds, weakest opacity and how much the share of life lost adds. */
 const HIT_FLASH = { time: 380, base: 0.1, perShare: 3 };
 
-const OPTION_LABELS: [keyof Options, string, string][] = [
+const OPTION_LABELS: [Toggle, string, string][] = [
   ['fewerNumbers', 'Menos números', 'Mostra só os mais recentes e soma os do mesmo alvo'],
   ['noShake', 'Sem tremor', 'A câmera não treme'],
   ['lessGlow', 'Menos brilho', 'Clarões e luzes mais fracos'],
@@ -68,6 +90,8 @@ const MARKUP = `
       </button>`,
     ).join('')}
   </div>
+  <div class="found-card" role="status"></div>
+  <p class="sr announce" role="status"></p>
   <div class="overlay" role="dialog" aria-modal="true" aria-labelledby="panel-title" hidden>
     <div class="panel" tabindex="-1"></div>
   </div>`;
@@ -84,12 +108,13 @@ const formatTime = (seconds: number) =>
 
 function loadOptions(): Options {
   const noShake = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-  const options: Options = { fewerNumbers: false, noShake, lessGlow: false };
+  const options: Options = { fewerNumbers: false, noShake, lessGlow: false, sound: true, volume: DEFAULT_VOLUME };
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<Options> | null;
-    for (const [name] of OPTION_LABELS) {
+    for (const name of [...OPTION_LABELS.map(([toggle]) => toggle), 'sound'] as const) {
       if (typeof saved?.[name] === 'boolean') options[name] = saved[name];
     }
+    if (typeof saved?.volume === 'number') options.volume = Math.max(0, Math.min(100, saved.volume));
   } catch {
     // Storage blocked or damaged: the game goes on with the defaults.
   }
@@ -105,10 +130,7 @@ function saveOptions(options: Options): void {
 }
 
 /** Everything drawn over the world. Built once per page; new matches reuse it. */
-export function createHud(
-  root: HTMLElement,
-  on: Handlers,
-): { update(w: World, paused: boolean): void } {
+export function createHud(root: HTMLElement, on: Handlers, save: Save = createSave()): Hud {
   root.innerHTML = MARKUP;
   const find = <T extends HTMLElement = HTMLElement>(selector: string) =>
     root.querySelector<T>(selector)!;
@@ -141,6 +163,9 @@ export function createHud(
   const hint = find('.hint');
   const vignette = find('.vignette');
   const overlay = find('.overlay');
+  const top = find('.top');
+  const skills = find('.skills');
+  const announce = find('.announce');
   const panel = find('.panel');
   const buttons = BUTTONS.map((info, i) => ({
     ...info,
@@ -167,6 +192,10 @@ export function createHud(
   let lastSucata = 0;
   /** Button skills won and not announced yet. */
   let news: string[] = [];
+  let menu: 'title' | 'album' | null = null;
+  /** Where "Voltar" leads from the album: the title, or else the end of the match. */
+  let albumFromTitle = false;
+  let celebrating = false;
 
   const flash = vignette.animate?.([{ opacity: 0 }, { opacity: 0 }], HIT_FLASH.time);
   let flashStrength = 0;
@@ -193,16 +222,28 @@ export function createHud(
   panel.addEventListener('click', (e) => {
     const button = (e.target as Element).closest<HTMLElement>('button');
     if (!button) return;
-    if (button.dataset.card) pickCard(Number(button.dataset.card));
-    else if (armed() && button.dataset.action === 'resume') on.pause();
-    else if (armed() && button.dataset.action === 'restart') on.restart();
+    if (button.dataset.card) return pickCard(Number(button.dataset.card));
+    if (!armed()) return;
+    const { action, equip, remove } = button.dataset;
+    if (equip) changeSlot(equip as CardId, true);
+    else if (remove) changeSlot(remove as CardId, false);
+    else if (action === 'resume') on.pause();
+    else if (action === 'restart') on.restart();
+    else if (action === 'play') {
+      menu = null;
+      on.play?.();
+    } else if (action === 'album') openAlbum();
+    else if (action === 'back') closeAlbum();
   });
-  panel.addEventListener('change', (e) => {
+  const setOption = (e: Event) => {
     const input = e.target as HTMLInputElement;
-    options[input.name as keyof Options] = input.checked;
+    if (input.type === 'range') options.volume = Number(input.value);
+    else options[input.name as Toggle | 'sound'] = input.checked;
     saveOptions(options);
     applyOptions();
-  });
+  };
+  panel.addEventListener('change', setOption);
+  panel.addEventListener('input', setOption);
   find('.pause-button').addEventListener('click', () => on.pause());
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -211,7 +252,11 @@ export function createHud(
       if (screen !== 'none' && e.code === 'Enter') e.preventDefault();
       return;
     }
-    if (e.code === 'Escape' && screen !== 'end') on.pause();
+    if (e.code === 'Escape') {
+      if (screen === 'album') closeAlbum();
+      else if (foundShown()) dropFound();
+      else if (!menu && screen !== 'end' && !celebrating) on.pause();
+    }
     const digit = /^(?:Digit|Numpad)([1-5])$/.exec(e.code);
     if (digit) pickCard(Number(digit[1]) - 1);
   });
@@ -263,6 +308,7 @@ export function createHud(
       <label><input type="checkbox" name="${name}" ${options[name] ? 'checked' : ''} />
         <span><strong>${label}</strong>${about}</span></label>`,
     ).join('')}</div>
+    ${soundPanel()}
     <button type="button" class="main" data-action="resume">Continuar</button>`;
 
   const endPanel = (w: World) => `
@@ -273,13 +319,135 @@ export function createHud(
       <div><dt>Mortes</dt><dd>${formatNumber(w.stats.kills)}</dd></div>
       <div><dt>Maior golpe</dt><dd>${formatNumber(w.stats.maxHit)}</dd></div>
     </dl>
-    <button type="button" class="main" data-action="restart">Jogar de novo</button>`;
+    <button type="button" class="main" data-action="restart">Jogar de novo</button>
+    <button type="button" class="second" data-action="album">Álbum</button>`;
+
+  const soundPanel = () => `
+    <div class="sound">
+      <label><input type="checkbox" name="sound" ${options.sound ? 'checked' : ''} /><span><strong>Sons</strong></span></label>
+      <label class="volume"><span>Volume</span><input type="range" name="volume" min="0" max="100" step="5" value="${options.volume}" /></label>
+    </div>`;
+
+  const titlePanel = () => `
+    <h1 class="game-title" id="panel-title">Stalgame</h1>
+    <p class="tagline">Mantenha a lanterna acesa no Vale do Sótão</p>
+    <button type="button" class="main" data-action="play">Jogar</button>
+    <button type="button" class="second" data-action="album">Álbum</button>
+    <p class="note">Sucata guardada: ${formatNumber(save.sucata)}</p>`;
+
+  const copiesEquipped = (card: CardId) => save.equipped.filter((other) => other === card).length;
+
+  function albumTile(card: CardId): string {
+    const count = save.count(card);
+    const equipped = copiesEquipped(card);
+    const name = CARD_NAMES[card];
+    const full = save.equipped.length >= CARD_SLOTS;
+    const action = (kind: 'equip' | 'remove', label: string, disabled = false) =>
+      `<button type="button" class="equip" data-${kind}="${card}" aria-label="${label} ${name}"${disabled ? ' disabled' : ''}>${label}</button>`;
+    // Another copy can only go in with a free slot; a card with none in use always says why not.
+    const buttons = [
+      equipped ? action('remove', 'Tirar') : '',
+      count > equipped && (!full || !equipped) ? action('equip', 'Encaixar', full) : '',
+    ].join('');
+    const classes = ['tile', count ? 'found' : 'missing', CARDS[card].golden ? 'golden' : '', equipped ? 'equipped' : ''];
+    return `
+      <li class="${classes.filter(Boolean).join(' ')}" data-tile="${card}">
+        <span class="art">${cardArt(card, count > 0)}</span>
+        <strong>${name}</strong>
+        <p class="effect">${count ? describeCard(card) : hintCard(card)}</p>
+        <span class="count">${count ? `×${count}` : 'Ainda não encontrada'}</span>
+        ${buttons}
+      </li>`;
+  }
+
+  function albumPanel(): string {
+    const have = ALL_CARDS.filter((card) => save.count(card)).length;
+    const warning = save.persistent
+      ? ''
+      : '<p class="warning">Este navegador não deixa guardar nada: o álbum dura até a página ser fechada.</p>';
+    const slots = Array.from({ length: CARD_SLOTS }, (_, i) => {
+      const card = save.equipped[i];
+      return card
+        ? `<button type="button" class="slot filled" data-slot="${i}" data-remove="${card}" aria-label="Espaço ${i + 1}: ${CARD_NAMES[card]}. Tirar">${cardArt(card, true)}<span>${CARD_NAMES[card]}</span></button>`
+        : `<button type="button" class="slot empty" data-slot="${i}" disabled><span>Espaço ${i + 1} vazio</span></button>`;
+    });
+    return `
+      <h2 id="panel-title">Álbum</h2>
+      <p class="tally">${have} de ${ALL_CARDS.length} cartas. As encaixadas valem na próxima partida.</p>
+      ${warning}
+      <div class="slots">${slots.join('')}</div>
+      <ul class="album">${ALL_CARDS.map(albumTile).join('')}</ul>
+      <button type="button" class="main" data-action="back">Voltar</button>`;
+  }
+
+  function openAlbum(): void {
+    albumFromTitle = menu === 'title';
+    menu = 'album';
+    refresh();
+  }
+
+  function closeAlbum(): void {
+    menu = albumFromTitle ? 'title' : null;
+    refresh();
+  }
+
+  function changeSlot(card: CardId, put: boolean): void {
+    if (put) save.equip(card);
+    else save.unequip(card);
+    announce.textContent = `${CARD_NAMES[card]} ${put ? 'encaixada' : 'retirada'}`;
+    const top = panel.scrollTop;
+    panel.innerHTML = albumPanel();
+    panel.scrollTop = top;
+    // The focus stays on the same card, so the keyboard does not start over.
+    const same = panel.querySelector<HTMLElement>(`[data-tile="${card}"] button:not([disabled])`);
+    (same ?? panel.querySelector<HTMLElement>('[data-action="back"]'))!.focus({ preventScroll: true });
+  }
+
+  // -------------------------------------------------------------- the card found
+
+  const foundBox = find('.found-card');
+  const finds: { card: CardId; equipped: boolean }[] = [];
+  let shownFor = 0;
+  let lastFrame = 0;
+  const foundShown = () => foundBox.classList.contains('show');
+
+  function fillFound(): void {
+    shownFor = 0;
+    const next = finds[0];
+    if (!next) return foundBox.replaceChildren();
+    const { card, equipped } = next;
+    foundBox.classList.toggle('golden', CARDS[card].golden);
+    foundBox.innerHTML = `
+      <span class="art">${cardArt(card, true)}</span>
+      <strong>${CARD_NAMES[card]}</strong><span class="effect">${describeCard(card)}</span>
+      <span class="where">${equipped ? 'Encaixada: já está valendo' : 'Guardada no álbum'}</span>
+      <button type="button" class="found-close" aria-label="Fechar">×</button>`;
+  }
+
+  function dropFound(): void {
+    finds.shift();
+    foundBox.classList.remove('show');
+    fillFound();
+  }
+
+  foundBox.addEventListener('click', dropFound);
+
+  /** Its time only runs while the match is on screen. */
+  function updateFound(): void {
+    const now = performance.now();
+    const visible = finds.length > 0 && screen === 'none' && !celebrating;
+    if (visible && foundShown()) shownFor += now - lastFrame;
+    lastFrame = now;
+    if (shownFor >= FOUND_TIME) return dropFound();
+    foundBox.classList.toggle('show', visible);
+  }
 
   /** A match won while leveling keeps entries in pending, so only status decides. */
   function currentScreen(w: World, paused: boolean): Screen {
+    if (menu) return menu;
     if (w.status === 'won' || w.status === 'lost') return 'end';
     if (paused) return 'pause';
-    return w.status === 'choosing' ? 'cards' : 'none';
+    return w.status === 'choosing' && !celebrating ? 'cards' : 'none';
   }
 
   function updateScreen(w: World, paused: boolean): void {
@@ -289,6 +457,10 @@ export function createHud(
     screen = next;
     cards = head;
     armedAt = performance.now() + GUARD_MS;
+    root.classList.toggle('in-menu', menu !== null);
+    // What is behind a screen can be neither focused nor read.
+    for (const behind of [top, skills]) behind.toggleAttribute('inert', next !== 'none');
+    panel.classList.toggle('wide', next === 'album');
     overlay.hidden = next === 'none';
     overlay.dataset.screen = next === 'end' ? w.status : next;
     overlay.classList.toggle('big', next === 'cards' && w.pendingKinds[0] === 'class');
@@ -297,8 +469,14 @@ export function createHud(
       panel.replaceChildren();
       return;
     }
-    panel.innerHTML =
-      next === 'cards' ? cardsPanel(w) : next === 'pause' ? pausePanel() : endPanel(w);
+    const panels = {
+      title: titlePanel,
+      album: albumPanel,
+      cards: () => cardsPanel(w),
+      pause: pausePanel,
+      end: () => endPanel(w),
+    };
+    panel.innerHTML = panels[next]();
     // Restarts the entrance, which lasts as long as the guard against early clicks.
     panel.classList.remove('enter');
     void panel.offsetWidth;
@@ -314,7 +492,7 @@ export function createHud(
 
   /** Waits for the cards to close, so the message is not hidden behind them. */
   function showNews(): void {
-    if (!news.length || screen !== 'none') return;
+    if (!news.length || screen !== 'none' || celebrating) return;
     toast.textContent = `${news.length > 1 ? 'Novas skills' : 'Nova skill'}: ${news.join(' e ')}`;
     news = [];
     toast.classList.remove('show');
@@ -355,8 +533,15 @@ export function createHud(
     }
   }
 
-  function update(w: World, paused: boolean): void {
+  /** The last match drawn, to change screens between two frames. */
+  let lastPaused = false;
+  const refresh = () => match && updateScreen(match, lastPaused);
+
+  function update(w: World, paused: boolean, scene = false): void {
     const { player } = w;
+    celebrating = scene;
+    lastPaused = paused;
+    root.classList.toggle('celebrating', celebrating);
     const fresh = w !== match;
     if (fresh) {
       match = w;
@@ -364,6 +549,9 @@ export function createHud(
       lastSucata = player.sucata;
       news = [];
       toast.classList.remove('show');
+      finds.length = 0;
+      foundBox.classList.remove('show');
+      fillFound();
     }
     if (player.hp < lastHp) flashHit((lastHp - player.hp) / player.maxHp);
     if (player.sucata > lastSucata) {
@@ -385,8 +573,20 @@ export function createHud(
     hint.classList.toggle('gone', w.time > HINT_TIME);
     updateScreen(w, paused);
     showNews();
+    updateFound();
   }
 
   applyOptions();
-  return { update };
+  return {
+    update,
+    title() {
+      menu = 'title';
+      refresh();
+    },
+    inMenu: () => menu !== null,
+    found(card, equipped) {
+      finds.push({ card, equipped });
+      if (finds.length === 1) fillFound();
+    },
+  };
 }

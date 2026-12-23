@@ -3,8 +3,10 @@ import { createInput } from './input/input';
 import { ENEMIES, SPAWN } from './sim/data';
 import { spawnEnemy } from './sim/enemies';
 import { choose } from './sim/progression';
-import type { EnemyKind, World } from './sim/types';
+import type { EnemyKind, Intent, World } from './sim/types';
 import { createWorld, step } from './sim/world';
+import { createSave } from './save';
+import { createSound, measureSounds } from './sound';
 import { createHud } from './view/hud';
 import { DamageNumbers } from './view/numbers';
 import { createScene } from './view/scene';
@@ -17,6 +19,7 @@ declare global {
       readonly world: World;
       spawn(n: number): void;
       fps(): number;
+      measureSounds: typeof measureSounds;
       sprites: ReturnType<typeof createScene>['sprites'];
     };
   }
@@ -30,13 +33,25 @@ const FEWER_NUMBERS = 16;
 const TEST_CROWD = 150;
 /** A screen whose shorter side has fewer CSS pixels than this is a phone. */
 const PHONE_SIDE = 500;
+/** The hero of the title screen stands still. */
+const STILL: Intent = { move: { x: 0, z: 0 }, cast: [false, false] };
 
 function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
   const isPhone = Math.min(window.innerWidth, window.innerHeight) < PHONE_SIDE;
   const scene = createScene(canvas, isPhone);
   const input = createInput(window, app);
+  const save = createSave();
+  const sound = createSound();
+  // Before the listener that skips the class change, so that it hears every gesture.
+  for (const gesture of ['keydown', 'pointerdown', 'touchend', 'click']) {
+    window.addEventListener(gesture, () => sound.unlock(), true);
+  }
 
   let world: World;
+  /** The sucata of this match already saved. */
+  let saved = 0;
+  /** True on the title screen: the world behind it lives, and nothing happens to it. */
+  let demo = false;
   const maxNumbers = isPhone ? MAX_NUMBERS_PHONE : MAX_NUMBERS;
   let numberLimit = maxNumbers;
   let numbers = new DamageNumbers(numberLimit);
@@ -45,7 +60,9 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
   const isOver = () => world.status === 'won' || world.status === 'lost';
 
   function newMatch(): void {
-    world = createWorld(Math.floor(Math.random() * 2 ** 32));
+    world = createWorld(Math.floor(Math.random() * 2 ** 32), [...save.equipped]);
+    saved = 0;
+    demo = false;
     numbers = new DamageNumbers(numberLimit);
     clock.paused = document.hidden;
     clock.discard();
@@ -56,34 +73,75 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
   newMatch();
 
   const hud = createHud(hudRoot, {
-    choose: (i) => choose(world, i),
+    choose: (i) => {
+      // A choice is made between steps: what it brings is shown and heard here.
+      choose(world, i);
+      scene.afterStep(world);
+      sound.events(world.events);
+    },
     restart: newMatch,
+    play: newMatch,
     pause: () => {
       if (!isOver()) clock.paused = !clock.paused;
     },
-    options: ({ fewerNumbers, noShake, lessGlow }) => {
+    options: ({ fewerNumbers, noShake, lessGlow, sound: on, volume }) => {
+      sound.setOptions(on, volume);
       scene.setOptions({ shake: !noShake, glow: !lessGlow });
       const limit = fewerNumbers ? FEWER_NUMBERS : maxNumbers;
       if (limit !== numberLimit) numbers = new DamageNumbers((numberLimit = limit));
     },
-  });
+  }, save);
 
   // Coming back does not resume: the player does it when ready.
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) return;
+    sound.setHidden(document.hidden);
+    if (!document.hidden || demo) return;
     input.reset();
     if (!isOver()) clock.paused = true;
   });
   window.addEventListener('resize', scene.resize);
+
+  /**
+   * Any key or touch ends the class change, and does nothing else: it must not pick
+   * the card that comes next, nor cast or walk.
+   */
+  function skip(e: Event): void {
+    if (!scene.celebrating() || clock.paused) return;
+    if (e instanceof KeyboardEvent && (e.ctrlKey || e.metaKey || e.altKey)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    scene.skipCelebration();
+    input.reset();
+  }
+  window.addEventListener('keydown', skip, true);
+  window.addEventListener('pointerdown', skip, true);
 
   function run(steps: number): void {
     if (steps === 0) return; // keeps a quick tap for the next frame
     const intent = input.read();
     for (let i = 0; i < steps && world.status === 'playing'; i++) {
       scene.beforeStep(world);
-      step(world, intent, STEP);
+      if (demo) {
+        // Nothing new arrives and the match never gets older.
+        world.spawnBudget = -1e9;
+        world.time = 0;
+      }
+      step(world, demo ? STILL : intent, STEP);
       // Every step clears the events of the previous one.
-      for (const e of world.events) if (e.type === 'damage') numbers.push(e);
+      for (const e of world.events) {
+        if (e.type === 'damage') numbers.push(e);
+        else if (e.type === 'cardFound') {
+          // Saved at once: closing the page a moment later must not lose it.
+          save.found(e.card, e.equipped);
+          hud.found(e.card, e.equipped);
+        }
+      }
+      if (world.player.sucata > saved) {
+        save.addSucata(world.player.sucata - saved);
+        saved = world.player.sucata;
+      }
+      sound.events(world.events);
+      if (isOver()) sound.play((world.status as World['status']) === 'won' ? 'vitoria' : 'derrota');
       scene.afterStep(world);
     }
     if (world.status !== 'playing') clock.discard();
@@ -93,7 +151,16 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
   const frames: number[] = [];
   let testPanel: ReturnType<typeof createTestPanel> | undefined;
 
-  if (new URLSearchParams(location.search).has('teste') || location.hash === '#teste') {
+  const address = new URLSearchParams(location.search);
+  const testing = address.has('teste') || location.hash === '#teste';
+  // A test goes straight into a match, unless it asks for the title screen.
+  if (!testing || address.has('titulo')) {
+    demo = true;
+    world!.player.attackTimer = Infinity;
+    hud.title();
+  }
+
+  if (testing) {
     const jogo = {
       get world() {
         return world; // each match has its own
@@ -111,6 +178,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       },
       fps: () => (frames.length < 2 ? 0 : ((frames.length - 1) * 1000) / (frames.at(-1)! - frames[0])),
       sprites: scene.sprites,
+      measureSounds,
     };
     window.__jogo = jogo;
     testPanel = createTestPanel(hudRoot, {
@@ -130,13 +198,14 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       frames.push(now);
       while (now - frames[0] > 1000) frames.shift();
     }
-    run(clock.tick(now, world.status === 'playing'));
-    if (clock.paused || world.status !== 'playing') {
+    const celebrating = scene.celebrating();
+    run(clock.tick(now, world.status === 'playing' && !celebrating));
+    if (clock.paused || world.status !== 'playing' || celebrating || hud.inMenu()) {
       input.read(); // a tap made on another screen is forgotten
       input.releaseStick();
     }
     scene.render(world, numbers.update(clock.elapsed), clock.alpha, clock.elapsed);
-    hud.update(world, clock.paused);
+    hud.update(world, clock.paused, celebrating);
     testPanel?.update(now);
   }
   requestAnimationFrame(frame);
