@@ -2,7 +2,7 @@ import { cardBonus } from './cards';
 import { updateBasicAttack } from './combat';
 import { ARENA_RADIUS, CARD_SLOTS, HERO, MATCH_DURATION, SKILLS } from './data';
 import { updateDrops } from './drops';
-import { updateEnemies } from './enemies';
+import { spawnCalm, updateEnemies } from './enemies';
 import { createRng } from './rng';
 import { updateSkills } from './skills';
 import { buffActive } from './skills/shared';
@@ -35,7 +35,7 @@ export function createWorld(seed: number, cards: CardId[] = []): World {
   const player = createPlayer();
   player.cards = cards.slice(0, CARD_SLOTS);
   player.hp = player.maxHp += cardBonus(player, 'maxHp');
-  return {
+  const w: World = {
     time: 0,
     status: 'playing',
     rng: createRng(seed),
@@ -54,6 +54,8 @@ export function createWorld(seed: number, cards: CardId[] = []): World {
     spawnBudget: 0,
     stats: { kills: 0, maxHit: 0 },
   };
+  spawnCalm(w);
+  return w;
 }
 
 /** Intent longer than 1 is normalised; shorter vectors (analog stick) keep their magnitude. */

@@ -1,5 +1,5 @@
 import { cardBonus } from './cards';
-import { BASIC_ATTACK, CLASSES, DAMAGE, ENEMIES, SKILLS } from './data';
+import { BASIC_ATTACK, CALM, CLASSES, DAMAGE, ENEMIES, SKILLS } from './data';
 import { spawnDrops } from './drops';
 import type { Enemy, Stat, Vec, World } from './types';
 
@@ -15,6 +15,15 @@ export function damageRoll(w: World, mult: number, stat: Stat): { amount: number
   );
   const crit = w.rng() < DAMAGE.critChance + DAMAGE.critPerSorte * stats.sorte;
   return { amount: crit ? base * (DAMAGE.critMultiplier + cardBonus(w.player, 'critMultiplier')) : base, crit };
+}
+
+/** A calm creature was hit: it and the calm ones of its kind close by turn angry. */
+function anger(w: World, hit: Enemy): void {
+  hit.calm = false;
+  for (const e of w.enemies) {
+    if (e.kind === hit.kind && Math.hypot(e.pos.x - hit.pos.x, e.pos.z - hit.pos.z) <= CALM.angerRadius) e.calm = false;
+  }
+  w.events.push({ type: 'angered', pos: { ...hit.pos } });
 }
 
 /**
@@ -34,6 +43,7 @@ export function hitEnemy(w: World, e: Enemy, mult: number, stat: Stat, total?: n
     crit,
     ...(total !== undefined && { total: total + amount }),
   });
+  if (e.calm) anger(w, e);
   if (e.hp <= 0) {
     w.stats.kills++;
     const { player } = w;

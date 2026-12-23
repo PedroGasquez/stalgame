@@ -1,6 +1,7 @@
 import { damageTaken } from './combat';
 import {
   ARENA_RADIUS,
+  CALM,
   CONTACT_COOLDOWN,
   ENEMIES,
   ENEMY_HP_GROWTH_PER_MINUTE,
@@ -35,6 +36,16 @@ export function spawnEnemy(w: World, kind: EnemyKind, pos: Vec): Enemy {
   return enemy;
 }
 
+/** The calm Bulins strolling around the hero when a match starts. */
+export function spawnCalm(w: World): void {
+  const { x, z } = w.player.pos;
+  for (let i = 0; i < CALM.atStart; i++) {
+    const angle = w.rng() * Math.PI * 2;
+    const distance = CALM.minDistance + (CALM.maxDistance - CALM.minDistance) * w.rng();
+    spawnEnemy(w, 'bulim', { x: x + Math.cos(angle) * distance, z: z + Math.sin(angle) * distance }).calm = true;
+  }
+}
+
 /** A point on the ring around the hero that lies inside the arena. */
 function spawnPoint(w: World): Vec {
   const hero = w.player.pos;
@@ -56,7 +67,8 @@ function spawn(w: World, dt: number): void {
   for (; w.spawnBudget >= 1; w.spawnBudget--) {
     if (w.enemies.length >= SPAWN.maxAlive) continue; // the excess is discarded
     const kind = unlocked[Math.floor(w.rng() * unlocked.length)];
-    spawnEnemy(w, kind, spawnPoint(w));
+    const e = spawnEnemy(w, kind, spawnPoint(w));
+    if (kind === 'bulim') e.calm = w.rng() < CALM.share;
   }
 }
 
@@ -72,6 +84,20 @@ function chase(e: Enemy, hero: Vec, dt: number): void {
   if (advance <= 0) return;
   e.pos.x += (dx / distance) * advance;
   e.pos.z += (dz / distance) * advance;
+}
+
+/** A slow walk, on a heading of its own that keeps turning. Near the edge it turns back. */
+function stroll(e: Enemy, dt: number): void {
+  e.timer += dt;
+  const angle = e.id * 2.4 + 2 * Math.sin(e.timer * 0.3 + e.id);
+  let x = Math.cos(angle);
+  let z = Math.sin(angle);
+  if (Math.hypot(e.pos.x, e.pos.z) > ARENA_RADIUS - 2 && x * e.pos.x + z * e.pos.z > 0) {
+    x = -x;
+    z = -z;
+  }
+  e.pos.x += x * CALM.speed * dt;
+  e.pos.z += z * CALM.speed * dt;
 }
 
 /** Pushes overlapping creatures apart, half of the overlap each. */
@@ -112,7 +138,7 @@ function keepInArena(e: Enemy): void {
 function touch(w: World, e: Enemy, dt: number): void {
   e.contactTimer = Math.max(0, e.contactTimer - dt);
   const { player } = w;
-  if (e.contactTimer > 0 || player.hp <= 0) return;
+  if (e.calm || e.contactTimer > 0 || player.hp <= 0) return;
   const { damage, radius } = ENEMIES[e.kind];
   const distance = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
   if (distance > radius + HERO_RADIUS + CONTACT_SLACK) return;
@@ -125,7 +151,10 @@ function touch(w: World, e: Enemy, dt: number): void {
 /** Spawns, moves and separates the creatures, then applies contact damage. */
 export function updateEnemies(w: World, dt: number): void {
   spawn(w, dt);
-  for (const e of w.enemies) chase(e, w.player.pos, dt);
+  for (const e of w.enemies) {
+    if (e.calm) stroll(e, dt);
+    else chase(e, w.player.pos, dt);
+  }
   separate(w.enemies);
   for (const e of w.enemies) {
     keepInArena(e);

@@ -3,7 +3,14 @@ import { hitEnemy } from '../src/sim/combat';
 import { dropItem, spawnDrops, updateDrops } from '../src/sim/drops';
 import { spawnEnemy } from '../src/sim/enemies';
 import type { Drop, GameEvent, Intent, World } from '../src/sim/types';
-import { createWorld, step } from '../src/sim/world';
+import { createWorld as newMatch, step } from '../src/sim/world';
+
+/** A match on an empty field: the tests put their own creatures. */
+function createWorld(seed: number): World {
+  const w = newMatch(seed);
+  w.enemies.length = 0;
+  return w;
+}
 
 const DT = 1 / 60;
 const still: Intent = { move: { x: 0, z: 0 }, cast: [false, false] };

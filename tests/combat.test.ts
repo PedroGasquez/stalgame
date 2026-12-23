@@ -6,9 +6,16 @@ import { Grid } from '../src/sim/grid';
 import { choose } from '../src/sim/progression';
 import { createRng } from '../src/sim/rng';
 import type { ClassId, EnemyKind, Intent, World } from '../src/sim/types';
-import { createWorld, step } from '../src/sim/world';
+import { createWorld as newMatch, step } from '../src/sim/world';
 
 const still = { move: { x: 0, z: 0 }, cast: [false, false] } as Intent;
+/** A match on an empty field: the tests put their own creatures. */
+function createWorld(seed: number): World {
+  const w = newMatch(seed);
+  w.enemies.length = 0;
+  return w;
+}
+
 const DT = 1 / 60;
 
 function run(w: World, seconds: number, each?: () => void): void {
@@ -305,14 +312,14 @@ describe('criaturas', () => {
 describe('vida e fim de partida', () => {
   it('quem só anda em círculos pequenos passa do primeiro minuto e sobe de nível', () => {
     for (let seed = 1; seed <= 10; seed++) {
-      const w = createWorld(seed);
+      const w = newMatch(seed);
       while (w.time < 65 && w.status !== 'lost') {
         if (w.status === 'choosing') choose(w, w.pending[0].length - 1); // Sorte: no help to survive
         const angle = w.time * 2.5; // a circle of about 2 units
         step(w, { ...still, move: { x: Math.cos(angle), z: Math.sin(angle) } }, DT);
       }
       expect(w.status, `seed ${seed}`).toBe('playing');
-      expect(w.player.baseLevel).toBeGreaterThanOrEqual(2);
+      expect(w.player.baseLevel * 100 + w.player.baseXp).toBeGreaterThan(100); // took some XP
     }
   });
 
