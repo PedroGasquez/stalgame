@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STEP } from '../src/clock';
 import { hitEnemy, nearestEnemy } from '../src/sim/combat';
-import { ARENA_RADIUS, CARDS, CONTACT_COOLDOWN, ENEMIES, HERO, KING, SPAWN } from '../src/sim/data';
+import { ARENA_RADIUS, CARDS, CONTACT_COOLDOWN, ENEMIES, HERO, KING, MATCH_DURATION, SPAWN } from '../src/sim/data';
 import { spawnEnemy, updateEnemies } from '../src/sim/enemies';
 import { startMove } from '../src/sim/king';
 import { pushAway, tickZone } from '../src/sim/skills/shared';
@@ -320,6 +320,52 @@ describe('o fim do Rei', () => {
     const found = (seconds: number) => run(w, seconds).some((e) => e.type === 'cardFound');
     expect(found(KING.reward.cardWait - 0.1)).toBe(false);
     expect(found(0.2)).toBe(true);
+  });
+
+  /** Beats him and ends the match the given seconds later, with the hero alive or not. */
+  const end = (after: number, how: 'won' | 'lost' = 'won') => {
+    const { w, rei } = fight();
+    rei.hp = 1;
+    hitEnemy(w, rei, 1, 'forca');
+    run(w, after);
+    if (how === 'won') w.time = MATCH_DURATION;
+    else w.player.hp = 0;
+    step(w, still, STEP);
+    expect(w.status).toBe(how);
+    return w;
+  };
+  const found = (w: World) => w.events.filter((e) => e.type === 'cardFound');
+
+  it('vencer antes de o prêmio cair entrega a carta e a sucata dele', () => {
+    const w = end(0.5);
+    expect(found(w)).toHaveLength(1);
+    expect(w.player.cards).toHaveLength(1);
+    expect(w.player.sucata).toBe(KING.reward.sucata);
+    expect(w.events).toContainEqual({ type: 'pickup', kind: 'sucata', value: KING.reward.sucata });
+    expect(w.kingReward).toBeNull();
+  });
+
+  it('vencer com a carta dele no chão a entrega, uma vez só', () => {
+    const w = end(KING.reward.after + STEP);
+    expect(found(w)).toHaveLength(1);
+    expect(w.drops.filter((d) => d.kind === 'carta')).toEqual([]);
+  });
+
+  it('cair depois de derrotá-lo não entrega o prêmio', () => {
+    for (const after of [0.5, KING.reward.after + STEP]) {
+      const w = end(after, 'lost');
+      expect(found(w)).toEqual([]);
+      expect(w.player.sucata).toBe(0);
+    }
+  });
+
+  it('vencer não entrega a carta de uma criatura da horda que ficou no chão', () => {
+    const w = quiet();
+    w.drops.push({ id: 1, kind: 'carta', card: 'bulim', pos: { x: 30, z: 0 }, value: 0, pulled: false });
+    w.time = MATCH_DURATION;
+    step(w, still, STEP);
+    expect(found(w)).toEqual([]);
+    expect(w.drops).toHaveLength(1);
   });
 
   it('deixa XP, sucata em montes, uma poção e uma carta', () => {

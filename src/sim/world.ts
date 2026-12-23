@@ -3,7 +3,7 @@ import { updateBasicAttack } from './combat';
 import { ARENA_RADIUS, CARD_SLOTS, CASTING, HERO, MATCH_DURATION, SKILLS } from './data';
 import { updateDrops } from './drops';
 import { spawnCalm, updateEnemies } from './enemies';
-import { updateKing } from './king';
+import { claimReward, updateKing } from './king';
 import { createRng } from './rng';
 import { updateSkills } from './skills';
 import { buffActive } from './skills/shared';
@@ -93,7 +93,10 @@ export function step(w: World, intent: Intent, dt: number): void {
     updateBasicAttack(w, dt);
     updateSkills(w, intent, dt);
     updateDrops(w, dt);
-    if (w.time >= MATCH_DURATION) w.status = 'won';
+    if (w.time >= MATCH_DURATION) {
+      w.status = 'won';
+      claimReward(w);
+    }
   }
   w.enemies = w.enemies.filter((e) => e.hp > 0);
   // A finished match leaves nothing about to fall.

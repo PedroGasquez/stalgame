@@ -2,7 +2,7 @@
 import { cardOf } from './cards';
 import { hurtHero } from './combat';
 import { ARENA_RADIUS, CONTACT_COOLDOWN, DROPS, ENEMIES, HERO, HERO_RADIUS, KING, SPAWN } from './data';
-import { dropItem } from './drops';
+import { collect, dropItem } from './drops';
 import { spawnEnemy } from './enemies';
 import type { CardId, Enemy, Intent, King, KingMove, Vec, World } from './types';
 
@@ -331,13 +331,37 @@ export function defeatKing(w: World, e: Enemy): void {
   w.events.push({ type: 'kingDefeated', pos: { ...e.pos } });
 }
 
+/** The Rei's card with his chance, else a common one. */
+function rewardCard(w: World): CardId {
+  if (w.rng() < KING.reward.cardChance) return cardOf('rei', true);
+  const common = ['bulim', 'novelo', 'relojim'] as const;
+  return cardOf(common[Math.floor(w.rng() * common.length)], false);
+}
+
+/**
+ * The match is won: what was still to fall, or his card not yet taken, goes to the hero at once, so a Rei
+ * beaten in the last moments is not beaten for nothing. The card of a horde creature stays where it is.
+ */
+export function claimReward(w: World): void {
+  if (w.kingReward) {
+    w.kingReward = null;
+    collect(w, { kind: 'carta', card: rewardCard(w), value: 0 });
+    collect(w, { kind: 'sucata', value: KING.reward.sucata });
+    return;
+  }
+  // Only his card has a wait.
+  const his = w.drops.find((d) => d.kind === 'carta' && d.wait !== undefined);
+  if (!his) return;
+  w.drops = w.drops.filter((d) => d !== his);
+  collect(w, his);
+}
+
 function dropReward(w: World, at: Vec): void {
-  const { sucata, cardChance, cardWait } = KING.reward;
+  const { sucata, cardWait } = KING.reward;
   shower(w, 'xp', ENEMIES.rei.xp, at, 2);
   shower(w, 'sucata', sucata, at, 3.2);
   dropItem(w, 'pocao', DROPS.pocaoHeal, { x: at.x + 0.8, z: at.z });
-  const common = ['bulim', 'novelo', 'relojim'] as const;
-  const card: CardId = w.rng() < cardChance ? cardOf('rei', true) : cardOf(common[Math.floor(w.rng() * 3)], false);
+  const card = rewardCard(w);
   // Beside the heap he leaves, on the hero's side, so it is not drawn over his face.
   const side = towards(at, w.player.pos);
   const pos = { x: at.x + side.x * RADIUS, z: at.z + side.z * RADIUS };

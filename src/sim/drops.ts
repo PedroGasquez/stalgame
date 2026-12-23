@@ -4,7 +4,7 @@ import { gainXp } from './progression';
 import type { CardId, Drop, Enemy, Vec, World } from './types';
 
 /** Applies the item's effect. The caller takes it off the ground. */
-function collect(w: World, { kind, value, card }: Drop): void {
+export function collect(w: World, { kind, value, card }: Pick<Drop, 'kind' | 'value' | 'card'>): void {
   const { player } = w;
   if (kind === 'carta') return findCard(w, card!); // it has its own event
   if (kind === 'xp') gainXp(w, value);
