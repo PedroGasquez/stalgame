@@ -70,7 +70,7 @@ const boss = async () => [
   { name: 'rei-abre', size: 336, directions: [0, 1, 2, 6, 7], subject: () => rei(['cabides', 'abre']) },
   { name: 'rei-cena', size: 336, directions: [0], subject: () => rei(['tonto', 'tontinho', 'furia', 'cai', 'cede', 'monte', 'acena']) },
   { name: 'rei-coroa', size: 144, directions: [0], subject: reiCrown },
-].map((sheet) => ({ ...sheet, times: TIMES, quality: 0.7 }));
+].map((sheet) => ({ ...sheet, times: TIMES, quality: 0.64 }));
 
 export const RECIPES = {
   aprendiz: hero('aprendiz'),

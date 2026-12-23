@@ -426,7 +426,7 @@ class LooseCrown {
 
   /** It flies off his head and rolls on the ground until it stops. */
   fly(dt: number): void {
-    this.away ??= new THREE.Vector3(2.4, 12.5, 1.6);
+    this.away ??= new THREE.Vector3(1.9, 12, 1.4);
     const { away, at } = this;
     for (let left = Math.min(dt, 0.25); left > 0; left -= TICK) {
       const h = Math.min(left, TICK);
@@ -436,8 +436,8 @@ class LooseCrown {
       if (onGround) {
         at.y = 0.02;
         away.y = away.y < -2 ? -away.y * 0.42 : 0;
-        away.x *= 1 - (away.y > 0 ? 0.35 : 3 * h);
-        away.z *= 1 - (away.y > 0 ? 0.35 : 3 * h);
+        away.x *= 1 - (away.y > 0 ? 0.35 : 4 * h);
+        away.z *= 1 - (away.y > 0 ? 0.35 : 4 * h);
       }
       const pace = Math.hypot(away.x, away.z);
       this.turn += pace * h * 1.6;
@@ -477,13 +477,13 @@ function mothGeometry(): THREE.BufferGeometry {
 
 // ---------------------------------------------------------------- him
 
-/** A soft square, dark in the middle. */
+/** A soft square with round corners, dark in the middle. */
 function shadeTexture(): THREE.DataTexture {
   const SIDE = 32;
   const data = new Uint8Array(SIDE * SIDE * 4).fill(255);
   for (let i = 0; i < SIDE * SIDE; i++) {
     const [x, y] = [(i % SIDE) + 0.5, Math.floor(i / SIDE) + 0.5].map((v) => Math.abs((v / SIDE) * 2 - 1));
-    const out = Math.hypot(Math.max(0, x - 0.55), Math.max(0, y - 0.55)) / 0.45;
+    const out = Math.hypot(Math.max(0, x - 0.4), Math.max(0, y - 0.4)) / 0.6;
     data[i * 4 + 3] = 255 * (1 - THREE.MathUtils.smoothstep(out, 0.1, 1));
   }
   const texture = new THREE.DataTexture(data, SIDE, SIDE);
@@ -667,7 +667,7 @@ export class KingSprite {
     his.visible = near > 0.05;
     his.position.set(x + 0.4 + high * 0.04, 0.05, z - 0.3 - high * 0.03);
     his.rotation.y = yaw;
-    his.scale.set(4.9 * near, 1, 3.9 * near);
+    his.scale.set(5.2 * near, 1, 4.2 * near);
     const { at } = this.loose;
     const low = Math.max(0, 1 - at.y / 6) * act.shown;
     its.visible = thrown && low > 0.05;

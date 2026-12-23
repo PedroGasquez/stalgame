@@ -156,8 +156,8 @@ export function actOf(pose: KingPose, time: number): Act {
       const knocks = (t > 0.2 && t < 0.27) || (t > 0.37 && t < 0.44);
       return {
         ...still, picture: since < 0 ? (knocks ? 'cabides' : 'parado') : t < 0.86 ? 'abre' : t < 0.94 ? 'cabides' : 'parado',
-        pivot: [0, -0.8], lean: since < 0 ? 5 * swell : -8 - 13 * settle(since * 1.2, 9, 5) * (t < 0.86 ? 1 : 0),
-        tall: since < 0 ? 1 - 0.13 * swell : 1 + 0.17 * settle(since * 1.2, 15, 6), shake: since < 0 ? 0.02 + 0.07 * swell : 0.02,
+        pivot: [0, -0.8], lean: since < 0 ? 5 * swell : -8 - 6 * settle(since * 1.2, 9, 5) * (t < 0.86 ? 1 : 0),
+        tall: since < 0 ? 1 - 0.13 * swell : 1 + 0.12 * settle(since * 1.2, 15, 6), shake: since < 0 ? 0.02 + 0.07 * swell : 0.02,
         face: since < 0 ? { ...face, lids: knocks ? 1.1 : 0.35, frown: 0.7 } : { ...face, lids: 0.25 + 0.6 * ease(t, 0.65, 0.8), frown: 0.8 },
       };
     }
@@ -169,8 +169,8 @@ export function actOf(pose: KingPose, time: number): Act {
         return { ...still, front: true, lean: 9 * swell, tall: 1 - 0.2 * swell, shake: 0.02 + 0.06 * swell, face: { ...MAD, lids: 0, fire: swell } };
       }
       return {
-        ...still, front: true, picture: t < 0.92 ? 'furia' : 'parado', lean: -12 - 8 * settle(since, 11, 4), pivot: [0, -0.8],
-        roll: 2.2 * Math.sin(time * 37), tall: 1.04 + 0.2 * settle(since, 14, 5), shake: 0.075, slip: [5 * Math.sin(time * 43), 6 * Math.sin(time * 31)],
+        ...still, front: true, picture: t < 0.92 ? 'furia' : 'parado', lean: -12 - 5 * settle(since, 11, 4), pivot: [0, -0.8],
+        roll: 2.2 * Math.sin(time * 37), tall: 1.03 + 0.13 * settle(since, 14, 5), shake: 0.075, slip: [5 * Math.sin(time * 43), 6 * Math.sin(time * 31)],
         face: { ...MAD, lids: 1.15, frown: 1 },
       };
     }

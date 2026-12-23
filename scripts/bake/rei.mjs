@@ -325,7 +325,7 @@ function cloak(body) {
     },
     hold: (u, v) => (v === 0 ? 1 : 0.02 * (1 - v)),
     paint(u, v, inside) {
-      if (inside) return 0x5a1524;
+      if (inside) return 0xa3263c;
       if (u < 0.055 || u > 0.945 || v > 0.925) return ermine(v > 0.925 ? u : v, v > 0.925 ? (v - 0.925) / 0.075 : (u < 0.5 ? u : 1 - u) / 0.055, v > 0.925 ? 18 : 9) ? INK : CREAM;
       for (const [cu, cv, r] of holes) {
         const d = spot(u, v, cu, cv, r);
