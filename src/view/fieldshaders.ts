@@ -146,29 +146,37 @@ export function groundMaterial(shared: FieldUniforms, strokes: THREE.Texture, ea
       void main() {
         vec2 p = vAt;
         vec4 here = landAt(p);
-        // The land a little closer to the sun and to the camera.
-        vec4 front = landAt(p + vec2(-0.22, 0.32));
         vec4 near = nearAt(p);
         vec3 stroke = strokesAt(p, near.b * 6.0) / mean;
         float tall = stroke.g - 1.0;
         vec4 small = texture2D(noise, p / 13.0) - 0.5;
         vec3 color = lawnTone(p, near, tall * 0.12) * stroke;
 
-        // Grass grows over the border of the path, and shades it on the side of the sun.
-        vec3 dust = texture2D(earth, p / 8.0).rgb;
-        float ragged = small.r * 1.0 + small.a * 0.25 - tall * 0.75;
-        float path = insideOf(here.r) + ragged;
-        float sunny = insideOf(front.r) + ragged;
-        vec3 worn = dust * mix(vec3(0.84, 0.80, 0.70), vec3(1.10, 1.08, 1.04), smoothstep(-0.1, 1.1, path));
-        worn *= mix(vec3(0.60, 0.66, 0.64), vec3(1.0), smoothstep(-0.1, 0.22, sunny));
-        color = mix(color, worn, smoothstep(-0.05, 0.05, path));
-
-        // The water runs lower than the land, so the bank that faces the camera shows its earth.
+        float path = insideOf(here.r) + small.r * 1.0 + small.a * 0.25 - tall * 0.75;
         float stream = insideOf(here.g);
-        float faces = smoothstep(0.03, 0.28, insideOf(front.g) - stream);
-        float bank = stream + mix(0.12, 0.5, faces) + small.r * 0.8 + small.a * 0.4 - tall * 0.5;
-        vec3 wall = dust * mix(vec3(0.52, 0.50, 0.44), vec3(0.92, 0.86, 0.74), smoothstep(0.0, 0.16, bank) * smoothstep(0.75, 0.2, bank));
-        color = mix(color, wall, smoothstep(-0.04, 0.04, bank));
+        // Up to 0.5 more where it faces the camera.
+        float bank = stream + small.r * 0.8 + small.a * 0.4 - tall * 0.5;
+        // Most of the screen is lawn: only what shows earth pays for it. The slope of the picture
+        // is taken out here, because it does not exist inside a condition.
+        vec2 dx = dFdx(p) / 8.0;
+        vec2 dy = dFdy(p) / 8.0;
+        if (path > -0.05 || bank > -0.54) {
+          vec3 dust = textureGrad(earth, p / 8.0, dx, dy).rgb;
+          // The land a little closer to the sun and to the camera.
+          vec4 front = landAt(p + vec2(-0.22, 0.32));
+
+          // Grass grows over the border of the path, and shades it on the side of the sun.
+          float sunny = path + insideOf(front.r) - insideOf(here.r);
+          vec3 worn = dust * mix(vec3(0.84, 0.80, 0.70), vec3(1.10, 1.08, 1.04), smoothstep(-0.1, 1.1, path));
+          worn *= mix(vec3(0.60, 0.66, 0.64), vec3(1.0), smoothstep(-0.1, 0.22, sunny));
+          color = mix(color, worn, smoothstep(-0.05, 0.05, path));
+
+          // The water runs lower than the land, so the bank that faces the camera shows its earth.
+          float faces = smoothstep(0.03, 0.28, insideOf(front.g) - stream);
+          bank += mix(0.12, 0.5, faces);
+          vec3 wall = dust * mix(vec3(0.52, 0.50, 0.44), vec3(0.92, 0.86, 0.74), smoothstep(0.0, 0.16, bank) * smoothstep(0.75, 0.2, bank));
+          color = mix(color, wall, smoothstep(-0.04, 0.04, bank));
+        }
 
         // Where the land steps up, grass hangs over a face of earth and stones.
         float face = vStep.x;
@@ -180,8 +188,8 @@ export function groundMaterial(shared: FieldUniforms, strokes: THREE.Texture, ea
           color = mix(color, rock, cliff);
         }
 
-        float gust = texture2D(noise, (p - time * vec2(4.2, -1.1)) / 52.0).b;
-        color *= 1.0 + 0.5 * max(0.0, tall) * smoothstep(0.55, 0.8, gust);
+        // The wind shows only on the tips of the strokes.
+        if (tall > 0.0) color *= 1.0 + 0.5 * tall * smoothstep(0.55, 0.8, textureLod(noise, (p - time * vec2(4.2, -1.1)) / 52.0, 0.0).b);
         gl_FragColor = vec4(color * vLit * shadeOf(here.b) * cloudsAt(p), 1.0);
         ${FINISH}
       }

@@ -9,6 +9,7 @@ import { createCardDrops } from './carddrops';
 import { castProgress, createCastFx, THREAD } from './castfx';
 import { CLASS_CHANGE, createCeremony, NAME_AT } from './ceremony';
 import { createField } from './ground';
+import { Pace } from './pace';
 import { addLight, HAZE } from './light';
 import { LOOK, MarkBatch } from './marks';
 import { CastTotals, createNumberPainter, type NumberItem, type TotalItem } from './numbers';
@@ -108,6 +109,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     color: 0x16382c, transparent: true, opacity: 0.38, depthWrite: false,
   });
   const field = createField(scene, isPhone);
+  const pace = new Pace();
 
   const flat = (g: THREE.BufferGeometry) => g.rotateX(-Math.PI / 2);
   const flashing = flashMaterial();
@@ -683,6 +685,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     for (const batch of [shadows, marks, behind, over, ribbons, particles]) batch.flush();
     placeCamera(dt);
     field.update(dt, heroNow);
+    if (pace.frame(performance.now())) resize();
     renderer.render(scene, camera);
     write(w, numbers, alpha, dt);
   }
@@ -693,7 +696,8 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     screen.width = width;
     screen.height = height;
     const ratio = Math.min(MAX_RATIO, window.devicePixelRatio || 1);
-    renderer.setPixelRatio(isPhone ? Math.min(MAX_WORLD_RATIO_PHONE, ratio) : ratio);
+    // Only the world loses points on a slow device: numbers and texts stay sharp.
+    renderer.setPixelRatio((isPhone ? Math.min(MAX_WORLD_RATIO_PHONE, ratio) : ratio) * pace.sharpness);
     renderer.setSize(width, height, false);
     overlay.width = Math.round(width * ratio);
     overlay.height = Math.round(height * ratio);
