@@ -897,11 +897,19 @@ async function main() {
       const done = await Promise.all(devices.map((device) => script(browser, url, device)));
       devices.forEach((device, i) => report(`${prefix}${device.name} ${size(device)}`, done[i]));
     }
-    const [normal, blocked, audio] = await Promise.all([
-      wanted('normal') && checkNormalPage(browser, url),
-      wanted('imagens') && checkBlockedPictures(browser, url),
-      wanted('audio') && checkAudio(browser, url),
-    ]);
+    // A part that stops is a failure of its own, and the ones after it still run.
+    const tried = async (part, check) => {
+      if (!wanted(part)) return null;
+      try {
+        return await check(browser, url);
+      } catch (error) {
+        report(part, [{ what: 'roteiro completo', ok: false, detail: String(error.stack ?? error.message) }]);
+        return null;
+      }
+    };
+    // The page without pictures runs alone: beside the audio it does not get enough of the machine.
+    const [normal, audio] = await Promise.all([tried('normal', checkNormalPage), tried('audio', checkAudio)]);
+    const blocked = await tried('imagens', checkBlockedPictures);
     if (normal) report('página normal', normal);
     if (blocked) report('imagens bloqueadas', blocked);
     if (audio) {
