@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { choose, classXpToNext, gainXp } from '../src/sim/progression';
-import type { World } from '../src/sim/types';
+import { CLASSES, SKILLS } from '../src/sim/data';
+import { SKILL_NAMES } from '../src/sim/names';
+import { baseXpToNext, choose, classXpToNext, gainXp } from '../src/sim/progression';
+import type { ClassId, SkillId, World } from '../src/sim/types';
 import { createWorld } from '../src/sim/world';
 import { createHud } from '../src/view/hud';
 
@@ -12,6 +14,18 @@ let w: World;
 
 const cards = () => [...root.querySelectorAll<HTMLButtonElement>('.card')];
 const overlay = () => root.querySelector<HTMLElement>('.overlay')!;
+/** Base levels only: the cards are the attributes of the Aprendiz. */
+const gainBaseLevels = (levels: number) => {
+  w.player.classXp = -1e6;
+  for (let i = 0; i < levels; i++) gainXp(w, baseXpToNext(w.player.baseLevel) - w.player.baseXp);
+};
+/** Up to the choice of class. */
+const reachClassChoice = () => {
+  w.player.baseXp = -1e6;
+  w.player.classLevel = 9;
+  gainXp(w, classXpToNext(9));
+  hud.update(w, false);
+};
 const press = (code: string) => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
 
 // One HUD for the whole page, as in the game.
@@ -31,7 +45,7 @@ beforeEach(() => {
 
 describe('cartões de escolha', () => {
   it('ignora clique e tecla logo depois de aparecer', () => {
-    gainXp(w, 25);
+    gainBaseLevels(1);
     hud.update(w, false);
     expect(cards()).toHaveLength(4);
     cards()[2].click();
@@ -43,7 +57,7 @@ describe('cartões de escolha', () => {
   });
 
   it('um toque duplo escolhe uma vez só, mesmo antes do próximo quadro', () => {
-    gainXp(w, 60); // two base levels: another choice is waiting behind the first
+    gainBaseLevels(2); // another choice is waiting behind the first
     hud.update(w, false);
     vi.advanceTimersByTime(310);
     cards()[2].click();
@@ -59,7 +73,7 @@ describe('cartões de escolha', () => {
   });
 
   it('protege de novo quando chegam outros cartões', () => {
-    gainXp(w, 60); // two base levels
+    gainBaseLevels(2);
     hud.update(w, false);
     vi.advanceTimersByTime(310);
     choose(w, 0);
@@ -70,7 +84,7 @@ describe('cartões de escolha', () => {
   });
 
   it('vitória com escolhas pendentes mostra o fim, não os cartões', () => {
-    gainXp(w, 25);
+    gainBaseLevels(1);
     w.status = 'won';
     hud.update(w, false);
     vi.advanceTimersByTime(310);
@@ -81,7 +95,7 @@ describe('cartões de escolha', () => {
   });
 
   it('com o jogo pausado os números não escolhem', () => {
-    gainXp(w, 25);
+    gainBaseLevels(1);
     hud.update(w, true);
     vi.advanceTimersByTime(310);
     press('Digit1');
@@ -90,21 +104,98 @@ describe('cartões de escolha', () => {
   });
 });
 
-describe('textos dos cartões', () => {
-  it('a troca de classe mostra um cartão para cada classe', () => {
-    w.player.classLevel = 9;
-    gainXp(w, classXpToNext(9));
-    for (let i = 0; i < 20 && w.pendingKinds[0] !== 'class'; i++) choose(w, 0);
-    expect(w.pendingKinds[0]).toBe('class');
+describe('escolha da classe', () => {
+  const paths = () => [...root.querySelectorAll<HTMLButtonElement>('.path')];
+
+  it('mostra as três classes com as skills de botão pelo nome', () => {
+    reachClassChoice();
+    expect(paths().map((card) => card.querySelector('strong')!.textContent)).toEqual(['Espadachim', 'Mago', 'Arqueiro']);
+    (['espadachim', 'mago', 'arqueiro'] as const).forEach((classId, i) => {
+      for (const skill of CLASSES[classId].buttons) expect(paths()[i].textContent).toContain(SKILL_NAMES[skill]);
+    });
+  });
+
+  it('diz o que acontece com os pontos de Força em cada classe', () => {
+    w.player.stats.forca = 5;
+    reachClassChoice();
+    const points = paths().map((card) => card.querySelector('.points')!.textContent);
+    expect(points).toEqual([
+      'Mantém 4 pontos de Força',
+      '4 pontos de Força viram Mente',
+      '4 pontos de Força viram Agilidade',
+    ]);
+  });
+
+  it('com um ponto só, fala no singular', () => {
+    w.player.stats.forca = 2;
+    reachClassChoice();
+    expect(paths()[1].querySelector('.points')!.textContent).toBe('1 ponto de Força vira Mente');
+  });
+
+  it.each([1, 2, 3])('a tecla %i escolhe a classe daquele cartão', (digit) => {
+    reachClassChoice();
+    vi.advanceTimersByTime(310);
+    press(`Digit${digit}`);
+    expect(on.choose.mock.calls).toEqual([[digit - 1]]);
+  });
+
+  it('em seguida anuncia a classe e oferece as duas automáticas, com texto', () => {
+    reachClassChoice();
+    choose(w, 0);
     hud.update(w, false);
-    expect(root.querySelectorAll('[data-card]')).toHaveLength(3);
+    expect(overlay().textContent).toContain('Agora você é Espadachim!');
+    expect(cards()).toHaveLength(2);
+    for (const card of cards()) expect(card.querySelector('span')!.textContent).not.toBe('');
+  });
+});
+
+describe('textos dos cartões', () => {
+  const textOf = (id: string, kind: 'stat' | 'skill' | 'upgrade') => {
+    w.pending = [[{ id, kind, label: id }]];
+    w.pendingKinds = ['classLevel'];
+    w.status = 'choosing';
+    hud.update(w, false);
+    return cards()[0].querySelector('span')!.textContent;
+  };
+
+  it.each(Object.keys(SKILLS) as SkillId[])('a melhoria de %s tem descrição em todos os níveis', (skill) => {
+    for (let level = 1; level < 5; level++) {
+      w.player.skills[skill] = level;
+      const about = textOf(`upgrade:${skill}`, 'upgrade');
+      expect(about).toMatch(/\d/);
+      expect(about).not.toMatch(/NaN|undefined/);
+    }
+  });
+
+  it('toda skill automática diz o que faz ao ser aprendida', () => {
+    for (const { autos } of Object.values(CLASSES)) {
+      for (const skill of autos) expect(textOf(`skill:${skill}`, 'skill')).toMatch(/\d/);
+    }
+  });
+
+  it('a melhoria conta o ganho sobre o nível atual', () => {
+    const { mult, multPerLevel } = SKILLS.pancada;
+    w.player.skills.pancada = 3;
+    const gain = Math.round((multPerLevel / (mult + multPerLevel * 2)) * 100);
+    expect(textOf('upgrade:pancada', 'upgrade')).toContain(`+${gain}% de dano`);
+  });
+
+  it.each([
+    ['aprendiz', 'forca'],
+    ['espadachim', 'forca'],
+    ['mago', 'mente'],
+    ['arqueiro', 'agilidade'],
+  ] as const)('para %s, %s é o atributo que bate mais forte', (classId, stat) => {
+    w.player.classId = classId;
+    expect(textOf(`stat:${stat}`, 'stat')).toMatch(/mais forte/i);
+    if (stat !== 'agilidade') expect(textOf('stat:agilidade', 'stat')).not.toMatch(/forte/);
   });
 });
 
 describe('toque nos cartões', () => {
   const focusAfterLevelUp = (coarse: boolean) => {
     vi.stubGlobal('matchMedia', () => ({ matches: coarse }));
-    gainXp(w, 25);
+    gainBaseLevels(1);
     hud.update(w, false);
     vi.unstubAllGlobals();
     return document.activeElement;
@@ -120,17 +211,60 @@ describe('toque nos cartões', () => {
 });
 
 describe('skills e opções', () => {
-  it('o botão mostra trancada, pronta e recarregando', () => {
-    const button = root.querySelector('[data-cast="0"]')!;
-    expect(button.classList.contains('locked')).toBe(true);
-    w.player.classId = 'mago';
-    w.player.skills.chuvaDeBrasas = 1;
+  const button = (slot: number) => root.querySelector<HTMLElement>(`[data-cast="${slot}"]`)!;
+  const become = (classId: ClassId, ...known: SkillId[]) => {
+    w.player.classId = classId;
+    for (const skill of known) w.player.skills[skill] = 1;
     hud.update(w, false);
-    expect(button.classList.contains('ready')).toBe(true);
+  };
+
+  it('o Aprendiz vê os dois botões trancados, com o nível de classe de cada um', () => {
+    expect([0, 1].map((slot) => button(slot).classList.contains('locked'))).toEqual([true, true]);
+    expect([0, 1].map((slot) => button(slot).querySelector('.needs')!.textContent)).toEqual(['Classe 10', 'Classe 15']);
+    expect(button(0).querySelector('.name')!.textContent).toBe('');
+  });
+
+  it.each(['espadachim', 'mago', 'arqueiro'] as const)('os botões seguem a classe %s', (classId) => {
+    const [first, second] = CLASSES[classId].buttons;
+    become(classId, first);
+    expect([0, 1].map((slot) => button(slot).querySelector('.name')!.textContent)).toEqual([
+      SKILL_NAMES[first],
+      SKILL_NAMES[second],
+    ]);
+    expect(button(0).classList.contains('ready')).toBe(true);
+    expect(button(1).classList.contains('locked')).toBe(true);
+    expect(root.querySelector('.toast')!.textContent).toBe(`Nova skill: ${SKILL_NAMES[first]}`);
+  });
+
+  it('o botão mostra recarregando, com os segundos', () => {
+    become('mago', 'chuvaDeBrasas');
     w.player.cooldowns.chuvaDeBrasas = 7.2;
     hud.update(w, false);
-    expect(button.classList.contains('cooling')).toBe(true);
-    expect(button.querySelector('b')!.textContent).toBe('8');
+    expect(button(0).classList.contains('cooling')).toBe(true);
+    expect(button(0).querySelector('b')!.textContent).toBe('8');
+  });
+
+  it.each([
+    ['espadachim', 'muralha'],
+    ['arqueiro', 'ventoAFavor'],
+  ] as const)('com %s, o botão de %s conta o tempo do efeito e só depois a recarga', (classId, skill) => {
+    become(classId, skill);
+    w.player.cooldowns[skill] = 15.5;
+    w.buffs[skill] = 3.4;
+    hud.update(w, false);
+    expect(button(1).classList.contains('active')).toBe(true);
+    expect(button(1).querySelector('b')!.textContent).toBe('4');
+    w.buffs[skill] = 0;
+    hud.update(w, false);
+    expect(button(1).classList.contains('cooling')).toBe(true);
+    expect(button(1).querySelector('b')!.textContent).toBe('16');
+  });
+
+  it('uma partida nova volta a trancar os botões, sem aviso de skill', () => {
+    become('arqueiro', 'tempestadeDeFlechas');
+    hud.update(createWorld(2), false);
+    expect(button(0).classList.contains('locked')).toBe(true);
+    expect(root.querySelector('.toast')!.classList.contains('show')).toBe(false);
   });
 
   it('as opções valem mesmo sem armazenamento', () => {

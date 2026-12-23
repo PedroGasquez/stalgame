@@ -1,6 +1,9 @@
-import { DAMAGE, HERO, LEVELING, MATCH_DURATION, SKILLS } from '../sim/data';
+import { CLASSES, LEVELING, MATCH_DURATION, SKILLS } from '../sim/data';
+import { CLASS_NAMES, SKILL_NAMES } from '../sim/names';
 import { baseXpToNext, classXpToNext } from '../sim/progression';
-import type { Choice, Stat, World, ZoneSkillId } from '../sim/types';
+import type { ButtonSkillId, Choice, World } from '../sim/types';
+import { describe, describeClass, describePoints, type Path } from './cardtext';
+import { classPortrait, LOCK_ICON, NUT_ICON, PAUSE_ICON, SKILL_ICONS, svg } from './icons';
 import { formatNumber } from './numbers';
 
 export type Options = { fewerNumbers: boolean; noShake: boolean; lessGlow: boolean };
@@ -31,27 +34,11 @@ const OPTION_LABELS: [keyof Options, string, string][] = [
   ['lessGlow', 'Menos brilho', 'Clarões e luzes mais fracos'],
 ];
 
-const SKILL_BUTTONS: { skill: ZoneSkillId; name: string; key: string; lock: string; icon: string }[] = [
-  {
-    skill: 'chuvaDeBrasas',
-    name: 'Chuva de Brasas',
-    key: 'Q',
-    lock: `Classe ${LEVELING.changeAtClassLevel}`,
-    icon: '<path d="M10 4c4 6 5 8 5 11a5 5 0 0 1-10 0c0-3 2-6 5-11zM27 2c3 5 4 7 4 9a4 4 0 0 1-8 0c0-2 1-5 4-9zM24 19c4 6 6 9 6 12a6 6 0 0 1-12 0c0-4 3-7 6-12z"/>',
-  },
-  {
-    skill: 'circuloDeVelas',
-    name: 'Círculo de Velas',
-    key: 'E',
-    lock: `Classe ${LEVELING.secondButtonAtClassLevel}`,
-    icon: '<path d="M18 2c3 3 3 6 0 8-3-2-3-5 0-8zM16 12h4v9h-4zM6 11c3 3 3 6 0 8-3-2-3-5 0-8zM4 21h4v9H4zM30 11c3 3 3 6 0 8-3-2-3-5 0-8zM28 21h4v9h-4zM18 22c3 3 3 5 0 7-3-2-3-4 0-7zM16 30h4v5h-4z"/>',
-  },
+/** The two skill buttons. What they cast depends on the class. */
+const BUTTONS = [
+  { key: 'Q', lock: `Classe ${LEVELING.changeAtClassLevel}` },
+  { key: 'E', lock: `Classe ${LEVELING.secondButtonAtClassLevel}` },
 ];
-const LOCK_ICON =
-  '<path d="M10 16v-4a8 8 0 0 1 16 0v4h2v16H8V16zm4 0h8v-4a4 4 0 0 0-8 0z" fill-rule="evenodd"/>';
-
-const svg = (paths: string, name: string) =>
-  `<svg class="${name}" viewBox="0 0 36 36" aria-hidden="true">${paths}</svg>`;
 
 const MARKUP = `
   <div class="vignette"></div>
@@ -63,8 +50,8 @@ const MARKUP = `
     </div>
     <div class="clock"><strong></strong><span>de ${MATCH_DURATION / 60} min</span></div>
     <div class="side">
-      <div class="sucata" title="Sucata">${svg('<path d="M18 3l13 7.5v15L18 33 5 25.5v-15zm0 9a6 6 0 1 0 0 12 6 6 0 0 0 0-12z" fill-rule="evenodd"/>', 'nut')}<b></b><span class="sr">de sucata</span></div>
-      <button type="button" class="pause-button" aria-label="Pausar">${svg('<path d="M9 6h7v24H9zM20 6h7v24h-7z"/>', '')}</button>
+      <div class="sucata" title="Sucata">${svg(NUT_ICON, 'nut')}<b></b><span class="sr">de sucata</span></div>
+      <button type="button" class="pause-button" aria-label="Pausar">${svg(PAUSE_ICON)}</button>
     </div>
   </div>
   <div class="toast" role="status"></div>
@@ -73,50 +60,17 @@ const MARKUP = `
     <span class="for-touch">Arraste o polegar na metade esquerda para andar. O ataque é automático.</span>
   </p>
   <div class="skills">
-    ${SKILL_BUTTONS.map(
-      ({ name, key, lock, icon }, i) => `
-      <button type="button" class="cast locked" data-cast="${i}" tabindex="-1">
-        <span class="face">${svg(icon, 'icon')}${svg(LOCK_ICON, 'lock')}<span class="cool"></span><b></b><kbd>${key}</kbd></span>
-        <span class="name">${name}</span><span class="needs">${lock}</span>
+    ${BUTTONS.map(
+      ({ key, lock }, i) => `
+      <button type="button" class="cast" data-cast="${i}" tabindex="-1">
+        <span class="face"><span class="icon"></span>${svg(LOCK_ICON, 'lock')}<span class="cool"></span><b></b><kbd>${key}</kbd></span>
+        <span class="name"></span><span class="needs">${lock}</span>
       </button>`,
     ).join('')}
   </div>
   <div class="overlay" role="dialog" aria-modal="true" aria-labelledby="panel-title" hidden>
     <div class="panel" tabindex="-1"></div>
   </div>`;
-
-const formatPercent = (share: number) =>
-  `${Number((share * 100).toFixed(2)).toLocaleString('pt-BR')}%`;
-
-/** "+1 golpe", "+2 golpes". */
-const plus = (count: number, noun: string) => `+${count} ${noun}${count === 1 ? '' : 's'}`;
-
-/** What each point does now, for the current class and level. */
-function describeStat(w: World, stat: Stat): string {
-  const mage = w.player.classId === 'mago';
-  const effect: Record<Stat, string> = {
-    forca: 'Seu ataque básico bate mais forte',
-    agilidade: 'Anda e ataca mais rápido',
-    vigor: `+${HERO.hpPerVigor} de vida máxima`,
-    mente: mage ? 'Ataque e skills batem mais forte' : 'Skills do Mago batem mais forte',
-    sorte: `+${formatPercent(DAMAGE.critPerSorte)} de chance de crítico`,
-  };
-  return `${effect[stat]}. Agora:\u00a0${w.player.stats[stat]}`;
-}
-
-const SKILL_TEXT: Record<string, [learn: string, upgrade: string]> = {
-  fagulhas: ['Rajada automática de golpes no alvo mais próximo', `${plus(SKILLS.fagulhas.hitsPerLevel, 'golpe')} por rajada`],
-  vagalumes: ['Luzes giram à sua volta e queimam quem encosta', plus(SKILLS.vagalumes.countPerLevel, 'vagalume')],
-  chuvaDeBrasas: ['', 'Cada brasa bate mais forte'],
-  circuloDeVelas: ['', 'As velas queimam mais forte'],
-};
-
-function describe(w: World, { id, kind }: Choice): string {
-  const key = id.split(':')[1];
-  if (kind === 'stat') return describeStat(w, key as Stat);
-  if (kind === 'class') return 'Magia de lanterna. Libera a Chuva de Brasas no botão. Seus pontos de Força viram Mente';
-  return SKILL_TEXT[key]?.[kind === 'skill' ? 0 : 1] ?? '';
-}
 
 const CARD_TAGS: Record<Choice['kind'], string> = {
   stat: 'Atributo',
@@ -188,11 +142,16 @@ export function createHud(
   const vignette = find('.vignette');
   const overlay = find('.overlay');
   const panel = find('.panel');
-  const buttons = SKILL_BUTTONS.map((info, i) => {
-    const element = find(`[data-cast="${i}"]`);
-    const seconds = element.querySelector('b')!;
-    return { ...info, element, seconds, state: '', shown: '', sweep: -1 };
-  });
+  const buttons = BUTTONS.map((info, i) => ({
+    ...info,
+    element: find(`[data-cast="${i}"]`),
+    icon: find(`[data-cast="${i}"] .icon`),
+    name: text(`[data-cast="${i}"] .name`),
+    seconds: text(`[data-cast="${i}"] b`),
+    skill: undefined as ButtonSkillId | undefined,
+    state: '',
+    sweep: -1,
+  }));
 
   const options = loadOptions();
   const applyOptions = () => {
@@ -206,8 +165,8 @@ export function createHud(
   let armedAt = 0;
   let lastHp = 0;
   let lastSucata = 0;
-  /** Message waiting to be shown. */
-  let news = '';
+  /** Button skills won and not announced yet. */
+  let news: string[] = [];
 
   const flash = vignette.animate?.([{ opacity: 0 }, { opacity: 0 }], HIT_FLASH.time);
   let flashStrength = 0;
@@ -259,25 +218,42 @@ export function createHud(
 
   // ------------------------------------------------------------- screens
 
+  /** One of the three paths, much larger than the other cards. */
+  function classCard(w: World, choice: Choice, i: number): string {
+    const classId = choice.id.split(':')[1] as Path;
+    const skills = CLASSES[classId].buttons.map((skill, slot) => {
+      const later = slot === 1 ? ` <i>na ${BUTTONS[slot].lock.toLowerCase()}</i>` : '';
+      return `<li>${svg(SKILL_ICONS[skill])}<kbd>${BUTTONS[slot].key}</kbd><span>${SKILL_NAMES[skill]}${later}</span></li>`;
+    });
+    return `
+      <button type="button" class="path ${classId}" data-card="${i}">
+        <kbd class="number">${i + 1}</kbd>${classPortrait(classId)}
+        <span class="about"><strong>${CLASS_NAMES[classId]}</strong><span>${describeClass(classId)}</span></span>
+        <ul>${skills.join('')}</ul>
+        <span class="points">${describePoints(w, classId)}</span>
+      </button>`;
+  }
+
   function cardsPanel(w: World): string {
-    const { baseLevel, classLevel } = w.player;
+    const { baseLevel, classId, classLevel } = w.player;
+    const kind = w.pendingKinds[0];
     const [title, subtitle] = {
       attribute: [`Base ${baseLevel}!`, 'Ganhe 1 ponto de atributo'],
-      class: ['Chegou a sua hora', 'O Aprendiz encontra um caminho'],
-      classSkill: ['Primeira skill', 'Escolha 1'],
+      class: ['Escolha o seu caminho', 'Ele vale até o fim da partida'],
+      classSkill: [`Agora você é ${CLASS_NAMES[classId]}!`, 'Escolha a primeira skill automática'],
       classLevel: [`Classe ${classLevel}!`, 'Escolha 1 reforço'],
-    }[w.pendingKinds[0]];
+    }[kind];
     const more = w.pending.length - 1;
     const waiting = more > 0 ? `<p class="more">Depois desta: mais ${more}</p>` : '';
-    const items = w.pending[0].map(
-      (choice, i) => `
+    const items = w.pending[0].map((choice, i) =>
+      choice.kind === 'class' ? classCard(w, choice, i) : `
       <button type="button" class="card ${choice.kind}" data-card="${i}">
         <kbd>${i + 1}</kbd><small>${CARD_TAGS[choice.kind]}</small>
         <strong>${choice.label}</strong><span>${describe(w, choice)}</span>
       </button>`,
     );
     return `<h2 id="panel-title">${title}</h2><p>${subtitle}</p>
-      <div class="cards">${items.join('')}</div>${waiting}`;
+      <div class="${kind === 'class' ? 'paths' : 'cards'}">${items.join('')}</div>${waiting}`;
   }
 
   const pausePanel = () => `
@@ -315,6 +291,7 @@ export function createHud(
     armedAt = performance.now() + GUARD_MS;
     overlay.hidden = next === 'none';
     overlay.dataset.screen = next === 'end' ? w.status : next;
+    overlay.classList.toggle('big', next === 'cards' && w.pendingKinds[0] === 'class');
     if (next === 'none') {
       (document.activeElement as HTMLElement | null)?.blur();
       panel.replaceChildren();
@@ -337,29 +314,42 @@ export function createHud(
 
   /** Waits for the cards to close, so the message is not hidden behind them. */
   function showNews(): void {
-    if (!news || screen !== 'none') return;
-    toast.textContent = news;
-    news = '';
+    if (!news.length || screen !== 'none') return;
+    toast.textContent = `${news.length > 1 ? 'Novas skills' : 'Nova skill'}: ${news.join(' e ')}`;
+    news = [];
     toast.classList.remove('show');
     void toast.offsetWidth;
     toast.classList.add('show');
   }
 
-  function updateSkill(w: World, button: (typeof buttons)[number], fresh: boolean): void {
-    const { element, skill } = button;
-    const left = w.player.cooldowns[skill] ?? 0;
-    const state = w.player.skills[skill] === undefined ? 'locked' : left > 0 ? 'cooling' : 'ready';
-    if (state !== button.state) {
-      if (button.state === 'locked' && !fresh) news = `Nova skill: ${button.name}`;
-      element.classList.remove('locked', 'cooling', 'ready');
-      element.classList.add(state);
-      const status = { locked: `trancada até ${button.lock}`, cooling: 'recarregando', ready: 'pronta' };
-      element.setAttribute('aria-label', `${button.name}, ${status[state]}`);
-      button.state = state;
+  /** Shows the skill of the class on the button: locked, ready, recharging, or active while its effect lasts on the hero. */
+  function updateSkill(w: World, button: (typeof buttons)[number], slot: number, fresh: boolean): void {
+    const { player, buffs } = w;
+    const { element } = button;
+    const skill: ButtonSkillId | undefined = CLASSES[player.classId].buttons[slot];
+    const known = skill !== undefined && player.skills[skill] !== undefined;
+    const name = skill ? SKILL_NAMES[skill] : '';
+    const data = known ? SKILLS[skill] : null;
+    const cooldown = known ? (player.cooldowns[skill] ?? 0) : 0;
+    const effect = skill === 'muralha' || skill === 'ventoAFavor' ? (buffs[skill] ?? 0) : 0;
+    const state = !known ? 'locked' : effect > 0 ? 'active' : cooldown > 0 ? 'cooling' : 'ready';
+    if (skill !== button.skill) {
+      button.icon.innerHTML = skill ? svg(SKILL_ICONS[skill]) : '';
+      button.name(name);
     }
-    const seconds = state === 'cooling' ? String(Math.ceil(left)) : '';
-    if (seconds !== button.shown) button.seconds.textContent = button.shown = seconds;
-    const sweep = Math.round((left / SKILLS[skill].cooldown) * 120) / 120;
+    if (state !== button.state || skill !== button.skill) {
+      if (button.state === 'locked' && known && !fresh) news.push(name);
+      element.classList.remove('locked', 'active', 'cooling', 'ready');
+      element.classList.add(state);
+      const status = { locked: `trancada até ${button.lock}`, active: 'ativa', cooling: 'recarregando', ready: 'pronta' };
+      element.setAttribute('aria-label', `${name || `Skill ${button.key}`}, ${status[state]}`);
+      button.state = state;
+      button.skill = skill;
+    }
+    const left = effect || cooldown;
+    button.seconds(left > 0 ? String(Math.ceil(left)) : '');
+    const whole = effect && data && 'duration' in data ? data.duration : (data?.cooldown ?? 1);
+    const sweep = Math.round((left / whole) * 120) / 120;
     if (sweep !== button.sweep) {
       element.style.setProperty('--cool', String((button.sweep = sweep)));
     }
@@ -372,7 +362,7 @@ export function createHud(
       match = w;
       lastHp = player.hp;
       lastSucata = player.sucata;
-      news = '';
+      news = [];
       toast.classList.remove('show');
     }
     if (player.hp < lastHp) flashHit((lastHp - player.hp) / player.maxHp);
@@ -390,7 +380,8 @@ export function createHud(
     classBar(player.classXp, classXp, `Classe ${player.classLevel}`);
     clock(formatTime(w.time));
     sucata(formatNumber(player.sucata));
-    for (const button of buttons) updateSkill(w, button, fresh);
+    if (root.dataset.class !== player.classId) root.dataset.class = player.classId;
+    buttons.forEach((button, i) => updateSkill(w, button, i, fresh));
     hint.classList.toggle('gone', w.time > HINT_TIME);
     updateScreen(w, paused);
     showNews();

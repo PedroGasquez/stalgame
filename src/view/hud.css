@@ -159,6 +159,7 @@ kbd {
   --size: 68px;
   width: 92px;
   display: grid;
+  align-content: start;
   justify-items: center;
   gap: 5px;
   padding: 0;
@@ -184,7 +185,8 @@ kbd {
   border: 2px dashed rgb(247 232 200 / 55%);
   border-radius: 14px 11px 15px 10px;
 }
-.face svg { width: 62%; fill: var(--cream); }
+.face svg { width: 62%; color: var(--cream); fill: currentColor; }
+.face .icon { display: contents; }
 .face .lock { display: none; }
 .face b { position: absolute; font-size: 27px; font-variant-numeric: tabular-nums; }
 .face kbd { position: absolute; top: -9px; left: -9px; }
@@ -195,13 +197,34 @@ kbd {
   background: conic-gradient(rgb(18 14 24 / 72%) calc(var(--cool, 0) * 360deg), transparent 0);
 }
 .cast .name { min-height: 28px; font-size: 12px; line-height: 1.15; text-align: center; }
+.cast .name:empty { display: none; }
 .cast .needs { display: none; font-size: 12px; line-height: 1.15; }
 
-.ready .face { background: linear-gradient(160deg, #f6b04a, #cf5a2c); box-shadow: 0 0 20px 3px rgb(255 160 60 / 60%); }
-.ready .face svg { fill: #fff6df; filter: drop-shadow(0 2px 1px #6d2413); }
+/* The colours of each class, on its buttons and on its card. */
+[data-class='mago'], .path.mago { --light: #f6b04a; --deep: #cf5a2c; --shade: #6d2413; }
+[data-class='espadachim'], .path.espadachim { --light: #d9647c; --deep: #7b2239; --shade: #45101f; }
+[data-class='arqueiro'], .path.arqueiro { --light: #b9c65a; --deep: #55702f; --shade: #2c3f16; }
+
+.ready .face {
+  background: linear-gradient(160deg, var(--light), var(--deep));
+  box-shadow: 0 0 20px 3px color-mix(in srgb, var(--light) 65%, transparent);
+}
+.ready .face svg { color: #fff6df; filter: drop-shadow(0 2px 1px var(--shade)); }
 .ready:active .face { transform: scale(0.92); }
 .cooling .face svg { opacity: 0.4; }
+/* The effect is on: a bright ring that empties, with the seconds inside. */
+.active .face { background: #0f5a5c; border-color: #eafff8; box-shadow: 0 0 20px 4px rgb(79 216 203 / 70%); }
+.active .face::before { display: none; }
+.active .face svg { opacity: 0.45; }
+.active .face b { color: #eafff8; text-shadow: 0 0 5px #06282c, 0 1px 3px #06282c; }
+.active .cool {
+  inset: 3px;
+  background: conic-gradient(var(--turquoise) calc(var(--cool, 0) * 360deg), rgb(6 40 44 / 80%) 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  padding: 6px;
+}
 .locked { cursor: default; }
+.locked .name { min-height: 0; }
 .locked .face { background: #2b3a3e; }
 .locked .face .icon, .locked .face kbd { display: none; }
 .locked .face .lock { display: block; width: 42%; fill: #aeb9b2; }
@@ -320,7 +343,78 @@ kbd {
 .card { --tone: #c97f22; }
 .card.skill { --tone: #1f9d94; }
 .card.upgrade { --tone: #2f7f8c; }
-.card.class { --tone: var(--wine); max-width: 320px; }
+
+/* ---- the choice of class ---- */
+
+.overlay.big { background: radial-gradient(ellipse at center, rgb(60 34 40 / 76%), rgb(8 14 20 / 92%)); }
+/* Nothing competes with the title. */
+#hud:has(.big) .top, #hud:has(.big) .skills { visibility: hidden; }
+.big .panel {
+  width: min(100%, 1060px) !important;
+  padding: 8px;
+  border: 0;
+  outline: 0;
+  background: none;
+}
+.big .panel h2 { font-size: 40px; text-shadow: 0 3px 8px var(--bark); }
+.paths { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; padding: 6px 4px; }
+.path {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  align-content: start;
+  gap: 12px;
+  padding: 0 0 12px;
+  overflow: hidden;
+  border: 4px solid var(--bark);
+  border-radius: 22px 17px 24px 15px;
+  background: var(--cream);
+  color: var(--bark);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 0 0 3px var(--light), 0 10px 30px rgb(0 0 0 / 45%);
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.path:hover, .path:focus-visible {
+  transform: translateY(-6px);
+  box-shadow: 0 0 0 5px var(--light), 0 0 34px 4px color-mix(in srgb, var(--light) 60%, transparent);
+}
+.path:focus-visible { outline-color: #fff; outline-offset: 6px; }
+.path .number { position: absolute; top: 10px; left: 10px; min-width: 30px; height: 30px; font-size: 18px; }
+.portrait {
+  display: block;
+  width: 100%;
+  height: 176px;
+  padding-top: 14px;
+  background:
+    repeating-conic-gradient(from 6deg at 50% 78%, rgb(255 255 255 / 13%) 0 10deg, transparent 0 24deg),
+    linear-gradient(170deg, var(--light), var(--deep));
+  border-bottom: 4px solid var(--bark);
+}
+.about { display: grid; gap: 4px; padding: 0 16px; font-weight: 500; }
+.about strong { font-size: 27px; line-height: 1.1; font-weight: 800; color: var(--deep); }
+.path.mago .about strong { color: #b0431b; }
+.path ul { display: grid; align-content: start; gap: 7px; margin: 0; padding: 0 16px; list-style: none; }
+.path li { display: flex; align-items: center; gap: 8px; line-height: 1.15; }
+.path li svg {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 5px;
+  border-radius: 10px 8px 11px 7px;
+  background: var(--deep);
+  color: #fff6df;
+  fill: currentColor;
+}
+.path li kbd { flex: none; background: var(--bark); color: var(--cream); box-shadow: none; }
+.path li i { font-size: 13px; font-weight: 500; font-style: normal; white-space: nowrap; }
+.points {
+  margin: 0 12px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--light) 32%, var(--cream));
+  font-size: 14px;
+}
 
 .options { display: grid; gap: 8px; margin-bottom: 18px; text-align: left; }
 .options label {
@@ -365,14 +459,14 @@ kbd {
 .for-touch { display: none; }
 @media (pointer: coarse) {
   .for-touch { display: inline; }
-  .for-keys, .face kbd, .card kbd { display: none; }
+  .for-keys, .face kbd, .card kbd, .path kbd { display: none; }
   .cast { --size: 84px; width: 96px; }
   .pause-button { width: 50px; height: 50px; }
 }
 
 @media (max-width: 700px) {
   .cards { flex-direction: column; gap: 9px; }
-  .card, .card.class { max-width: none; min-height: 72px; flex: none; gap: 2px; padding: 9px 13px; border-top-width: 3px; border-left: 9px solid var(--tone); }
+  .card { max-width: none; min-height: 72px; flex: none; gap: 2px; padding: 9px 13px; border-top-width: 3px; border-left: 9px solid var(--tone); }
   .panel { padding: 20px 18px; }
   .panel h2 { font-size: 26px; }
   .panel p { margin-bottom: 12px; }
@@ -384,6 +478,56 @@ kbd {
   .panel { padding: 14px 18px; }
   .panel p { margin-bottom: 8px; }
   .card { min-height: 0; padding: 9px 11px; }
+
+  /* A phone lying down: three narrow columns. */
+  .big .panel { padding: 0 4px; }
+  .big .panel h2 { font-size: 24px; }
+  .big .panel p { margin: 0 0 4px; }
+  .paths { gap: 12px; }
+  .path { gap: 7px; padding-bottom: 8px; }
+  .portrait { height: 96px; padding-top: 6px; }
+  .about { gap: 2px; padding: 0 11px; font-size: 13px; line-height: 1.25; }
+  .about strong { font-size: 20px; }
+  .path ul { gap: 4px; padding: 0 11px; }
+  .path li { font-size: 13px; }
+  .path li svg { width: 26px; height: 26px; padding: 4px; }
+  .points { margin: 0 8px; padding: 4px 8px; font-size: 12.5px; }
+}
+
+@media (max-height: 480px) and (max-width: 740px) { .portrait { height: 70px; } }
+
+/* A phone upright: three wide cards, one over the other. */
+@media (max-width: 700px) and (orientation: portrait) {
+  .big .panel { padding: 0; }
+  .big .panel h2 { font-size: 29px; }
+  .paths { grid-template-columns: 1fr; gap: 13px; }
+  .path {
+    grid-template: 'art about' 1fr 'art skills' auto 'art points' auto / 122px 1fr;
+    gap: 8px 12px;
+    padding: 0;
+  }
+  .portrait { grid-area: art; width: 122px; height: 100%; padding: 0; border: 0; border-right: 4px solid var(--bark); }
+  .about { grid-area: about; padding: 10px 10px 0 0; font-size: 14px; line-height: 1.25; }
+  .about strong { font-size: 24px; }
+  .path ul { grid-area: skills; gap: 5px; padding: 0 10px 0 0; }
+  .path li { font-size: 14px; }
+  .path li svg { width: 28px; height: 28px; padding: 4px; }
+  .points { grid-area: points; margin: 0 8px 9px 0; padding: 5px 8px; font-size: 12.5px; }
+}
+/* Small phones. */
+@media (max-width: 700px) and (max-height: 760px) and (orientation: portrait) {
+  .big .panel h2 { font-size: 24px; }
+  .big .panel p { margin-bottom: 4px; }
+  .paths { gap: 10px; }
+  .path { grid-template-columns: 96px 1fr; gap: 5px 10px; }
+  .portrait { width: 96px; }
+  .about { padding-top: 6px; font-size: 13px; line-height: 1.2; }
+  .about strong { font-size: 20px; }
+  .path ul { gap: 3px; }
+  .path li { gap: 6px; font-size: 13px; }
+  .path li i { font-size: 12px; }
+  .path li svg { width: 24px; height: 24px; }
+  .points { margin-bottom: 7px; padding: 3px 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
