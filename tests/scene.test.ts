@@ -4,7 +4,7 @@ import type { SkillId, World } from '../src/sim/types';
 import { spawnEnemy } from '../src/sim/enemies';
 import { createWorld } from '../src/sim/world';
 import { createScene } from '../src/view/scene';
-import { HeroMotion, SpriteBatch } from '../src/view/sprites';
+import { HeroMotion, HeroSprite, SpriteBatch } from '../src/view/sprites';
 
 /** Where the camera was in each picture. */
 const views = vi.hoisted(() => [] as number[][]);
@@ -42,7 +42,9 @@ let world: World;
 let scene: ReturnType<typeof createScene>;
 
 beforeEach(async () => {
-  const paper = new Proxy({}, { get: () => () => ({ width: 1 }), set: () => true }); // takes any drawing
+  vi.stubGlobal('Path2D', class {});
+  // Takes any drawing.
+  const paper: object = new Proxy({}, { get: (_, key) => (key === 'width' ? 1 : () => paper), set: () => true });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(paper as never);
   scene = createScene(document.body.appendChild(document.createElement('canvas')), false);
   world = createWorld(1);
@@ -107,6 +109,71 @@ it('muitas criaturas atingidas de uma vez clareiam menos que uma só', async () 
   };
   expect(whitest(1)).toBeGreaterThan(0.8);
   expect(whitest(60)).toBeLessThan(0.45);
+});
+
+describe('mudança de classe', () => {
+  const drawn = vi.spyOn(HeroSprite.prototype, 'draw');
+  /** What the hero wore in the last picture. */
+  const worn = () => drawn.mock.calls.at(-1)![1].classId;
+  const change = () => {
+    world.player.classId = 'mago';
+    world.events = [{ type: 'classChange', classId: 'mago', pos: { x: 0, z: 0 } }];
+    scene.afterStep(world);
+    world.events = [];
+  };
+  const run = (seconds: number) => {
+    for (let t = 0; t < seconds; t += 1 / 60) scene.render(world, []);
+  };
+
+  it('dura cerca de 2 segundos, e a roupa só troca no auge', () => {
+    expect(scene.celebrating()).toBe(false);
+    change();
+    run(0.8);
+    expect(scene.celebrating()).toBe(true);
+    expect(worn()).toBe('aprendiz');
+    run(0.3);
+    expect(worn()).toBe('mago');
+    run(0.7);
+    expect(scene.celebrating()).toBe(true);
+    run(0.4);
+    expect(scene.celebrating()).toBe(false);
+  });
+
+  it('pular termina na hora, já com a roupa nova', () => {
+    change();
+    run(0.2);
+    scene.skipCelebration();
+    expect(scene.celebrating()).toBe(false);
+    run(0.02);
+    expect(worn()).toBe('mago');
+  });
+
+  it('com o jogo pausado a cena espera', () => {
+    change();
+    for (let i = 0; i < 300; i++) scene.render(world, [], 1, 0);
+    expect(scene.celebrating()).toBe(true);
+    expect(worn()).toBe('aprendiz');
+  });
+
+  it('uma partida nova não herda a cena', () => {
+    change();
+    scene.reset();
+    expect(scene.celebrating()).toBe(false);
+  });
+
+  it('com "Sem tremor" a câmera não se aproxima', () => {
+    const height = () => views.at(-1)![1];
+    const still = height();
+    change();
+    run(0.7);
+    expect(height()).toBeLessThan(still * 0.95);
+    scene.reset();
+    scene.setOptions({ shake: false, glow: true });
+    scene.render(world, []);
+    change();
+    run(0.7);
+    expect(height()).toBeCloseTo(still);
+  });
 });
 
 describe('tremor da tela', () => {

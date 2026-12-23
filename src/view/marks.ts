@@ -48,6 +48,8 @@ export const LOOK = {
   firefly: 20,
   /** Ground that burns. at: how hot it is now. extra: moves the embers. */
   scorch: 21,
+  /** Rays of light behind something. at: how far they reach. extra: turn. */
+  rays: 22,
 } as const;
 
 const VERTEX = /* glsl */ `
@@ -169,14 +171,14 @@ const FRAGMENT = /* glsl */ `
     float between = 1.0 - abs(fract(s + 0.5) - 0.5) * 2.0;
     float reach = open * max(0.42 + 0.55 * tip * tip, 0.42 + 0.3 * between * between);
     // It hollows out from the middle while it goes away.
-    float hollow = open * 1.02 * smoothstep(0.3, 1.0, t);
+    float hollow = open * 1.02 * pow(clamp((t - 0.3) / 0.7, 0.0, 1.0), 0.65);
     float d = max(r - reach, hollow - r) * 0.6;
     float shown = 1.0 - smoothstep(0.8, 1.0, t);
     lay(ink, 0.85 * shown * fill(d - 0.018));
     lay(tone, shown * fill(d));
-    float inner = max(r - reach * 0.8 + 0.03, hollow + 0.03 - r) * 0.6;
-    lay(mix(tone, PALE, 0.55), shown * fill(inner));
-    lay(PALE, shown * fill(max(r - reach * 0.62 + 0.03, hollow + 0.06 - r) * 0.6));
+    float rim = min(0.06, hollow * 0.3);
+    lay(mix(tone, PALE, 0.55), shown * fill(max(r - reach * 0.8 + 0.03, hollow + rim * 0.5 - r) * 0.6));
+    lay(PALE, shown * fill(max(r - reach * 0.62 + 0.03, hollow + rim - r) * 0.6));
   }
 
   void moon() {
@@ -249,7 +251,8 @@ const FRAGMENT = /* glsl */ `
     p = slice(turned, 6.0, id);
     float u = clamp((p.y - 0.1) / 0.28, 0.0, 1.0);
     holes = min(holes, max(abs(p.x) - 0.24 * sqrt(u) * (1.0 - u), max(0.1 - p.y, p.y - 0.38)));
-    lay(ink, 0.5 * shown * fill(r - hem - 0.025));
+    // Through the holes the ground is seen, a little darker.
+    lay(ink, mix(0.2, 0.6, smoothstep(0.0, 0.02, r - hem)) * shown * fill(r - hem - 0.025));
     lay(mix(PALE, tone, smoothstep(0.05, 0.75, r)), shown * fill(r - hem) * (1.0 - fill(holes)) * 0.95);
     float thread = max(line(r - hem + 0.012, 0.015), max(line(holes, 0.013), line(r - 0.385, 0.011)));
     lay(PALE, shown * max(thread, fill(r - 0.06)));
@@ -433,6 +436,15 @@ const FRAGMENT = /* glsl */ `
     lay(mix(tone, GOLD, 0.35 + 0.65 * t), line(edge, 0.017));
   }
 
+  void rays() {
+    float wide = 0.5 + 0.5 * cos(a * 9.0 + extra);
+    float thin = 0.5 + 0.5 * cos(a * 7.0 - extra * 0.6 + 1.0);
+    float ray = max(smoothstep(0.52, 0.6, wide), 0.55 * smoothstep(0.7, 0.8, thin));
+    float reach = 1.0 - smoothstep(0.35, 1.0, r / max(t, 0.001));
+    lay(tone, 0.8 * ray * reach);
+    lay(PALE, ray * reach * (1.0 - smoothstep(0.0, 0.55, r / max(t, 0.001))) * 0.9);
+  }
+
   void shade() {
     lay(tone, smoothstep(t * 0.6, t * 2.6, r));
   }
@@ -468,6 +480,7 @@ const FRAGMENT = /* glsl */ `
     else if (look == ${LOOK.fire}) fire();
     else if (look == ${LOOK.firefly}) firefly();
     else if (look == ${LOOK.scorch}) scorch();
+    else if (look == ${LOOK.rays}) rays();
     else shade();
     if (max(cover, light.r + light.g + light.b) < 0.004) discard;
     gl_FragColor = vec4(light * vMark.z, min(1.0, cover * min(1.0, vMark.z)));
@@ -481,7 +494,8 @@ export class MarkBatch {
   private readonly mark: THREE.InstancedBufferAttribute;
   private count = 0;
 
-  constructor(scene: THREE.Scene, private readonly max: number, order: number) {
+  /** depthTest off draws over everything that came before. */
+  constructor(scene: THREE.Scene, private readonly max: number, order: number, depthTest = true) {
     const square = new THREE.BufferGeometry();
     square.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0, 1], 3));
     square.setIndex([0, 1, 2, 2, 1, 3]);
@@ -493,6 +507,7 @@ export class MarkBatch {
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       transparent: true,
+      depthTest,
       depthWrite: false,
       side: THREE.DoubleSide, // some are mirrored
       // Light is added and cover hides, each in its own amount. The screen itself stays opaque.

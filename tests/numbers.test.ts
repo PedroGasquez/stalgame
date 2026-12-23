@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../src/sim/types';
-import { clearingAlpha, DamageNumbers, formatNumber, type NumberItem } from '../src/view/numbers';
+import { CastTotals, clearingAlpha, DamageNumbers, formatNumber, type NumberItem } from '../src/view/numbers';
+import { placeTotal, totalSize } from '../src/view/overlay';
 
 type Damage = GameEvent & { type: 'damage' };
 
@@ -89,6 +90,49 @@ describe('combo', () => {
     numbers.push(hit(5, 10, { total: 10 }));
     numbers.push(hit(5, 11, { total: 11 }));
     expect(numbers.update(0).map((item) => item.text)).toEqual(['10', '11']);
+  });
+});
+
+describe('total dourado', () => {
+  const hitBy = (castId: number, total: number, x = 0) =>
+    ({ type: 'castTotal', castId, skill: 'chuvaDeBrasas', pos: { x, z: 0 }, total }) as const;
+
+  it('cada lance tem um número só, que cresce a cada acerto', () => {
+    const totals = new CastTotals(1.5);
+    totals.push(hitBy(1, 90));
+    const first = totalSize(totals.update(0.3)[0]);
+    totals.push(hitBy(1, 1190));
+    totals.push(hitBy(2, 40, 7));
+    const items = totals.update(0);
+    expect(items.map(({ castId, text }) => [castId, text])).toEqual([[1, '1.190'], [2, '40']]);
+    expect(totalSize(items[0])).toBeGreaterThan(first);
+    expect(items[0].age).toBe(0);
+  });
+
+  it('some um tempo depois do último acerto', () => {
+    const totals = new CastTotals(1.5);
+    totals.push(hitBy(1, 10));
+    totals.update(1.4);
+    totals.push(hitBy(1, 20));
+    expect(totals.update(1.4)).toHaveLength(1);
+    expect(totals.update(0.2)).toHaveLength(0);
+  });
+
+  it('nunca cobre o herói nem sai da tela', () => {
+    const hero = { x: 200, head: 380, feet: 460, half: 30 };
+    const screen = { width: 390, height: 844 };
+    const size = { width: 180, height: 70 };
+    for (const at of [{ x: 200, y: 420 }, { x: 260, y: 400 }, { x: -300, y: 430 }, { x: 900, y: -200 }, { x: 200, y: 2000 }]) {
+      const { x, y } = placeTotal(at, size, hero, screen, 64);
+      const covers = Math.abs(x - hero.x) < size.width / 2 + hero.half && y + size.height / 2 > hero.head && y - size.height / 2 < hero.feet;
+      expect(covers).toBe(false);
+      expect(x - size.width / 2).toBeGreaterThanOrEqual(0);
+      expect(x + size.width / 2).toBeLessThanOrEqual(screen.width);
+      expect(y - size.height / 2).toBeGreaterThanOrEqual(64);
+      expect(y + size.height / 2).toBeLessThanOrEqual(screen.height);
+    }
+    // Far from him it stays where the skill hit.
+    expect(placeTotal({ x: 180, y: 200 }, size, hero, screen, 64)).toEqual({ x: 180, y: 200 });
   });
 });
 

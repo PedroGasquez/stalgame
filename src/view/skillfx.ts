@@ -19,7 +19,9 @@ export type Kit = {
   solid: THREE.Material;
   /** Pictures on the ground and among the crowd. */
   marks: MarkBatch;
-  /** Pictures over the crowd. The hero still hides the ones behind him. */
+  /** Pictures over the crowd and behind the hero. */
+  behind: MarkBatch;
+  /** Pictures over the crowd that go around the hero: he hides the ones behind him. */
   over: MarkBatch;
   ribbons: RibbonBatch;
   particles: Pool<ReturnType<typeof newParticle>>;

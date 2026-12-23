@@ -57,7 +57,7 @@ const VERTEX = /* glsl */ `
     vec3 face = normalize(away - up * dot(away, up));
     bool inside = dot(face, ${vec3(new THREE.Vector3(0, Math.sin(TILT), Math.cos(TILT)))}) < 0.0;
     float sun = dot(inside ? -face : face, ${vec3(SUN)});
-    vShade = (inside ? vec3(0.62, 0.58, 0.68) : vec3(1.0)) * (0.8 + 0.28 * sun + 0.08 * ripple);
+    vShade = (inside ? vec3(0.72, 0.68, 0.76) : vec3(1.0)) * (0.8 + 0.28 * sun + 0.08 * ripple);
     float around = coil.y * (place.z + place.w) * 0.5;
     float path = length(vec2(around, climb.y - climb.x));
     vLength = path * (coil.w - coil.z);
@@ -85,13 +85,11 @@ const FRAGMENT = /* glsl */ `
     if (alpha < 0.01) discard;
     vec3 cloth = linearToOutputTexel(vec4(vCloth.rgb, 1.0)).rgb;
     vec3 color = cloth * vShade;
-    // The hem: a darker fold and a line of cream stitches on it.
-    float hem = vWidth * 0.2;
-    color *= 1.0 - 0.16 * step(side, hem);
-    float stitch = 1.0 - smoothstep(0.02, 0.02 + px * 1.5, abs(side - hem * 0.72));
-    stitch *= step(0.42, fract(vRun / 0.13));
-    color = mix(color, vec3(1.0, 0.96, 0.84) * mix(1.0, vShade.r, 0.6), stitch);
-    color = mix(cloth * cloth * 0.3, color, smoothstep(px * 0.8, px * 0.8 + 0.022, inside));
+    // A line of long cream stitches near each edge.
+    float stitch = 1.0 - smoothstep(0.014, 0.014 + px, abs(side - vWidth * 0.17));
+    stitch *= smoothstep(0.0, 0.08, abs(fract(vRun / 0.3) - 0.5) - 0.14);
+    color = mix(color, vec3(1.0, 0.96, 0.84) * mix(1.0, vShade.r, 0.6), stitch * 0.85);
+    color = mix(cloth * cloth * 0.35, color, smoothstep(px * 0.4, px * 0.4 + 0.02, inside));
     gl_FragColor = vec4(color, alpha);
   }
 `;

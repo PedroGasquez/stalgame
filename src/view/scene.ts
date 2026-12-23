@@ -2,17 +2,20 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { STEP } from '../clock';
 import { DROPS, ENEMIES, SPAWN } from '../sim/data';
+import { CLASS_NAMES, SKILL_NAMES } from '../sim/names';
 import type { ClassId, Drop, Enemy, EnemyKind, Vec, World } from '../sim/types';
 import { Batch, FlashBatch, flashMaterial, newBolt, newGhost, newParticle, newRing, Pool } from './batches';
+import { castProgress, createCastFx, THREAD } from './castfx';
+import { CLASS_CHANGE, createCeremony, NAME_AT } from './ceremony';
 import { createField } from './ground';
 import { addLight, HAZE } from './light';
 import { LOOK, MarkBatch } from './marks';
-import { createNumberPainter, type NumberItem } from './numbers';
+import { CastTotals, createNumberPainter, type NumberItem, type TotalItem } from './numbers';
+import { createOverlay, TOTAL_LIFE } from './overlay';
 import { RibbonBatch } from './ribbons';
 import {
   box,
   CLASS_COLORS,
-  CREAM,
   CREATURE_SHAPES,
   DEBRIS,
   DROP_COLOR,
@@ -27,7 +30,7 @@ import {
   TURQUOISE,
   WHITE,
 } from './shapes';
-import { createSkillFx, FACING } from './skillfx';
+import { createSkillFx, FACING, type Kit } from './skillfx';
 import {
   creatureMaterial, directionIndex, frameIndex, HERO_ORDER, HeroSprite, loadBulim, loadHero, SpriteBatch, SpriteSource,
   TILT,
@@ -62,8 +65,12 @@ const FEW_HITS = 10;
 const LEAST_GLARE = 0.4;
 /** Middle of the hero's body, above the ground. */
 const HERO_MIDDLE = 0.9;
-/** Seconds of the scene of the class change. */
-const CELEBRATION = 2;
+/** Height over his feet where something can be written clear of what he wears on his head. */
+const HERO_TOP: Record<ClassId, number> = { aprendiz: 1.75, espadachim: 2.2, mago: 2.2, arqueiro: 2.2 };
+/** Pixels that the bars at the top of the screen may take. */
+const TOP_BARS = 64;
+/** How much nearer the camera comes in the class change. */
+const ZOOM = 0.24;
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const randomBetween = (a: number, b: number) => a + (b - a) * Math.random();
@@ -85,6 +92,8 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   canvas.after(overlay);
   const overlayCtx = overlay.getContext('2d')!;
   const paintNumbers = createNumberPainter(overlayCtx);
+  const written = createOverlay(overlayCtx);
+  const totals = new CastTotals(TOTAL_LIFE);
 
   // Materials and shapes live as long as the page: a new match reuses them all.
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -111,7 +120,8 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   ) as Record<Drop['kind'], Batch>;
   const shadows = new Batch(scene, flat(new THREE.CircleGeometry(1, 16)), shade, SPAWN.maxAlive + 1, 1);
   const marks = new MarkBatch(scene, 360, 3);
-  const over = new MarkBatch(scene, 120, HERO_ORDER + 3);
+  const behind = new MarkBatch(scene, 32, HERO_ORDER - 2, false);
+  const over = new MarkBatch(scene, 140, HERO_ORDER + 3);
   const ribbons = new RibbonBatch(scene, 24);
   const particles = new Batch(scene, box(), plain, 700);
 
@@ -156,13 +166,17 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   /** How fast he is going, in units per second. */
   const heroMoved: Vec = { x: 0, z: 0 };
   let heroYaw = 0;
+  /** The class he was last drawn with. */
+  let wearing: ClassId = 'aprendiz';
   let heroFlash = 0;
   let walk = 0;
   let clock = 0;
   let steamTimer = 0;
   let trauma = 0;
-  /** Seconds left of the scene of the class change. */
-  let celebration = 0;
+  /** Seconds since the skill in preparation started. */
+  let preparing = 0;
+  /** 0 is the usual distance of the camera, 1 the nearest. */
+  let nearness = 0;
   let cameraFollows = false;
   const focus = new THREE.Vector3();
   const options: SceneOptions = { shake: true, glow: true };
@@ -180,6 +194,10 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const direction = new THREE.Vector3();
   const numberAt = { x: 0, y: 0 };
   const heroAt = { x: 0, y: 0 };
+  const headAt = { x: 0, y: 0 };
+  const totalAt = { x: 0, y: 0 };
+  const heroBox = { x: 0, head: 0, feet: 0, half: 0 };
+  const screen = { width: 1, height: 1 };
   const spot: Vec = { x: 0, z: 0 };
 
   const pose = (
@@ -241,10 +259,13 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     Object.assign(ringPool.take(), { x: at.x, z: at.z, from, to, life, color });
   }
 
-  const fx = createSkillFx(scene, {
-    solid, marks, over, ribbons, particles: particlePool, pose, burst, ring, shine,
+  const kit: Kit = {
+    solid, marks, behind, over, ribbons, particles: particlePool, pose, burst, ring, shine,
     shake: (amount) => (trauma = Math.min(1, trauma + amount)),
-  });
+  };
+  const fx = createSkillFx(scene, kit);
+  const castFx = createCastFx(kit);
+  const ceremony = createCeremony(kit);
 
   /** A quick streak of light from the lantern to where the hit landed. */
   function bolt(to: Vec, color: THREE.Color, thickness: number): void {
@@ -296,13 +317,9 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
           ghost.yaw = Math.atan2(w.player.pos.x - e.pos.x, w.player.pos.z - e.pos.z);
           break;
         }
-        case 'levelUp': {
-          const color = e.track === 'base' ? FLAME : TURQUOISE;
-          ring(w.player.pos, 0.4, 5, 0.7, color);
-          ring(w.player.pos, 0.2, 2.6, 0.55, color);
-          burst(w.player.pos, 0.4, 22, [color, CREAM], 8, 0.16);
+        case 'levelUp':
+          ceremony.levelUp(e.track, w.player.pos);
           break;
-        }
         case 'pickup':
           if (e.kind === 'xp') break; // hundreds of these: the bar tells the story
           burst(w.player.pos, 1.1, e.kind === 'pocao' ? 14 : 3, [DROP_COLOR[e.kind]], 4, 0.12);
@@ -314,9 +331,14 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
           break;
         case 'cast':
           fx.cast(e);
+          castFx.cast(e, w);
+          break;
+        case 'castTotal':
+          totals.push(e);
           break;
         case 'classChange':
-          celebration = CELEBRATION;
+          ceremony.classChange(wearing, e.classId);
+          heroYaw = 0; // towards the camera
           break;
       }
     }
@@ -433,16 +455,17 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     }
     heroFlash = Math.max(0, heroFlash - dt / 0.22);
     const fallen = w.status === 'lost';
+    const classId = (wearing = ceremony.outfit(player.classId));
     const sprite = heroArt.current;
     heroArt.loaded?.hide();
     hero.visible = !sprite;
     if (sprite) {
-      sprite.draw(dt, { pos: heroNow, yaw: heroYaw, speed, flash: heroFlash, classId: player.classId, fallen });
+      sprite.draw(dt, { pos: heroNow, yaw: heroYaw, speed, flash: heroFlash, classId, fallen });
       held.hand.copy(sprite.hand);
     } else {
-      drawHeroShape(player.classId, moving, fallen);
+      drawHeroShape(classId, moving, fallen);
     }
-    const { classId, attackTimer } = player;
+    const { attackTimer } = player;
     if (fallen) held.hide();
     else held.draw(dt, { classId, yaw: sprite?.yaw ?? heroYaw, moving, nextAttack: attackTimer });
 
@@ -536,10 +559,13 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     focus.z = lerp(focus.z, heroNow.z, follow);
     trauma = Math.max(0, trauma - dt * 2.4);
     const shake = options.shake && dt > 0 ? 0.4 * trauma * trauma : 0; // still while paused
+    const wanted = options.shake && ceremony.celebrating() ? 1 : 0;
+    nearness = lerp(nearness, wanted, 1 - Math.exp(-5 * dt));
+    const distance = cameraDistance * (1 - ZOOM * nearness);
     camera.position.set(
       focus.x + randomBetween(-shake, shake),
-      focus.y + Math.sin(TILT) * cameraDistance + randomBetween(-shake, shake),
-      focus.z + Math.cos(TILT) * cameraDistance,
+      focus.y + Math.sin(TILT) * distance + randomBetween(-shake, shake),
+      focus.z + Math.cos(TILT) * distance,
     );
     camera.rotation.set(-TILT, 0, 0);
     camera.updateMatrixWorld();
@@ -554,6 +580,36 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   }
 
   const placeNumber = (n: NumberItem) => toScreen(n.pos.x, 1.3, n.pos.z, numberAt);
+  const placeTotal = (n: TotalItem) => {
+    toScreen(n.pos.x, 1.3, n.pos.z, totalAt);
+    totalAt.y -= 34;
+    return totalAt;
+  };
+
+  /** Numbers, names and bars, over the world. */
+  function write(w: World, numbers: NumberItem[], alpha: number, dt: number): void {
+    const { player } = w;
+    overlayCtx.clearRect(0, 0, width, height);
+    paintNumbers(numbers, placeNumber, toScreen(heroNow.x, HERO_MIDDLE, heroNow.z, heroAt));
+    toScreen(heroNow.x, HERO_TOP[wearing], heroNow.z, headAt);
+    heroBox.x = heroAt.x;
+    heroBox.head = headAt.y;
+    heroBox.feet = heroAt.y + (heroAt.y - headAt.y) * 0.9;
+    heroBox.half = (heroBox.feet - heroBox.head) * 0.42;
+
+    preparing = player.casting ? preparing + dt : 0;
+    if (player.casting && player.classId !== 'aprendiz' && w.status === 'playing') {
+      const { skill } = player.casting;
+      written.castBar(headAt, SKILL_NAMES[skill], castProgress(w, alpha), THREAD[player.classId], preparing / 0.08);
+      heroBox.head -= 44;
+    }
+    written.totals(totals.update(dt), placeTotal, heroBox, screen, TOP_BARS);
+    if (ceremony.celebrating()) {
+      const age = ceremony.changeAge();
+      const { classId } = player;
+      written.className(classId, CLASS_NAMES[classId].toUpperCase(), headAt, age - NAME_AT, CLASS_CHANGE - age, screen);
+    }
+  }
 
   /**
    * Draws the match. alpha says how far this frame is between the last two
@@ -561,7 +617,6 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
    */
   function render(w: World, numbers: NumberItem[], alpha = 1, dt = STEP): void {
     clock += dt;
-    celebration = Math.max(0, celebration - dt);
     for (const kind of KINDS) creatureArt[kind]?.loaded?.begin();
     heroNow.x = lerp(heroBefore.x, w.player.pos.x, alpha);
     heroNow.z = lerp(heroBefore.z, w.player.pos.z, alpha);
@@ -571,6 +626,8 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     heroMoved.x = (w.player.pos.x - heroBefore.x) / STEP;
     heroMoved.z = (w.player.pos.z - heroBefore.z) / STEP;
     fx.draw(w, heroNow, heroMoved, alpha, dt, w.status === 'playing' ? dt : 0);
+    castFx.draw(w, heroNow, alpha, dt);
+    ceremony.draw(heroNow, dt);
     puffSteam(w, dt);
     drawEffects(dt);
     for (const kind of KINDS) {
@@ -578,18 +635,18 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       creatureArt[kind]?.loaded?.end();
     }
     for (const kind of DROP_KINDS) drops[kind].flush();
-    for (const batch of [shadows, marks, over, ribbons, particles]) batch.flush();
+    for (const batch of [shadows, marks, behind, over, ribbons, particles]) batch.flush();
     placeCamera(dt);
     field.update(dt, heroNow);
     renderer.render(scene, camera);
-
-    overlayCtx.clearRect(0, 0, width, height);
-    paintNumbers(numbers, placeNumber, toScreen(heroNow.x, HERO_MIDDLE, heroNow.z, heroAt));
+    write(w, numbers, alpha, dt);
   }
 
   function resize(): void {
     width = canvas.clientWidth || window.innerWidth;
     height = canvas.clientHeight || window.innerHeight;
+    screen.width = width;
+    screen.height = height;
     const ratio = Math.min(MAX_RATIO, window.devicePixelRatio || 1);
     renderer.setPixelRatio(isPhone ? Math.min(MAX_WORLD_RATIO_PHONE, ratio) : ratio);
     renderer.setSize(width, height, false);
@@ -611,11 +668,12 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     dropBirths = new WeakMap();
     for (const pool of [particlePool, boltPool, ringPool, ghostPool]) pool.clear();
     heroBefore.x = heroBefore.z = 0;
-    heroYaw = heroFlash = walk = trauma = celebration = 0;
+    heroYaw = heroFlash = walk = trauma = nearness = preparing = 0;
+    wearing = 'aprendiz';
     cameraFollows = false;
     heroArt.loaded?.reset();
     held.reset();
-    fx.clear();
+    for (const part of [fx, castFx, ceremony, totals]) part.clear();
   }
 
   resize();
@@ -629,8 +687,8 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     sprites: { heroi: heroArt, bulim: creatureArt.bulim! },
     setOptions: (next: SceneOptions) => void Object.assign(options, next),
     /** The scene of the class change is on: the match waits for it. It runs with the dt of render. */
-    celebrating: () => celebration > 0,
+    celebrating: ceremony.celebrating,
     /** Ends it at once. */
-    skipCelebration: () => void (celebration = 0),
+    skipCelebration: ceremony.skip,
   };
 }

@@ -26,8 +26,8 @@ beforeEach(() => {
   const elsewhere = new THREE.Scene();
   const [position, turn, size] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
   fx = createSkillFx(scene, {
-    solid: plain, marks: new MarkBatch(elsewhere, 200, 3), over: new MarkBatch(elsewhere, 64, 13),
-    ribbons: new RibbonBatch(elsewhere, 8), particles: new Pool(64, newParticle),
+    solid: plain, marks: new MarkBatch(elsewhere, 200, 3), behind: new MarkBatch(elsewhere, 8, 8),
+    over: new MarkBatch(elsewhere, 64, 13), ribbons: new RibbonBatch(elsewhere, 8), particles: new Pool(64, newParticle),
     pose: (x, y, z, sx, sy = sx, sz = sx, pitch = 0, yaw = 0, roll = 0) =>
       new THREE.Matrix4().compose(
         position.set(x, y, z), turn.setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')), size.set(sx, sy, sz),

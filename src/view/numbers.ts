@@ -109,6 +109,54 @@ export class DamageNumbers {
   }
 }
 
+export type TotalItem = {
+  castId: number;
+  pos: Vec;
+  text: string;
+  /** How many times it has grown. */
+  hits: number;
+  /** Seconds since it appeared, and since it last grew. */
+  born: number;
+  age: number;
+};
+
+/** The total of each cast of a button skill: one number that grows with every hit. */
+export class CastTotals {
+  private items: TotalItem[] = [];
+
+  /** life is how long a total stays after it last grew. */
+  constructor(private readonly life: number, private readonly max = 4) {}
+
+  push({ castId, pos, total }: GameEvent & { type: 'castTotal' }): void {
+    let item = this.items.find((n) => n.castId === castId);
+    if (!item) {
+      if (this.items.length >= this.max) this.items.shift();
+      item = { castId, pos, text: '', hits: 0, born: 0, age: 0 };
+      this.items.push(item);
+    }
+    item.pos = pos;
+    item.text = formatNumber(total);
+    item.hits++;
+    item.age = 0;
+  }
+
+  /** Ages the totals, oldest first. The same array is returned every time. */
+  update(dt: number): readonly TotalItem[] {
+    let kept = 0;
+    for (const n of this.items) {
+      n.born += dt;
+      n.age += dt;
+      if (n.age < this.life) this.items[kept++] = n;
+    }
+    this.items.length = kept;
+    return this.items;
+  }
+
+  clear(): void {
+    this.items.length = 0;
+  }
+}
+
 const GLYPHS = '0123456789.';
 /** Font size of the glyph sheet; numbers are only ever scaled down from it. */
 const SHEET_SIZE = 72;
