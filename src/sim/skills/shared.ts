@@ -1,7 +1,7 @@
 import { hitEnemy } from '../combat';
 import { ARENA_RADIUS, CLASSES, DENSITY_RADIUS, ENEMIES, SKILLS } from '../data';
 import { Grid } from '../grid';
-import type { BuffSkillId, ButtonSkillId, Enemy, ProjectileSkillId, SkillId, Stat, Vec, World, Zone, ZoneSkillId } from '../types';
+import type { BuffSkillId, Enemy, ProjectileSkillId, SkillId, Stat, Vec, World, Zone, ZoneSkillId } from '../types';
 
 /** Absorbs floating-point drift when a timer reaches zero. */
 export const EPSILON = 1e-9;
@@ -91,10 +91,10 @@ export function placeZone(w: World, skill: ZoneSkillId, pos: Vec): void {
   tickZone(w, zone);
 }
 
-/** Starts the cooldown of a button skill and tells the view where it went off. */
-export function announce(w: World, skill: ButtonSkillId, pos: Vec): void {
+/** Starts the cooldown of a skill and tells the view where it went off. dir only for the ones that are aimed. */
+export function announce(w: World, skill: Exclude<SkillId, 'vagalumes'>, pos: Vec, dir?: Vec): void {
   w.player.cooldowns[skill] = SKILLS[skill].cooldown;
-  w.events.push({ type: 'cast', skill, pos: { ...pos } });
+  w.events.push({ type: 'cast', skill, pos: { ...pos }, ...(dir && { dir: { ...dir } }) });
 }
 
 /** Throws something that goes through creatures, from the hero. angle is atan2(z, x). */
