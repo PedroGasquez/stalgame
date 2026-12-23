@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { damageRoll, hitEnemy, nearestEnemy } from '../src/sim/combat';
+import { damageRoll, damageTaken, hitEnemy, nearestEnemy, updateBasicAttack } from '../src/sim/combat';
+import { CLASSES, ENEMIES, SKILLS } from '../src/sim/data';
 import { enemyHp, spawnEnemy, spawnRate } from '../src/sim/enemies';
 import { Grid } from '../src/sim/grid';
 import { choose } from '../src/sim/progression';
 import { createRng } from '../src/sim/rng';
-import type { EnemyKind, Intent, World } from '../src/sim/types';
+import type { ClassId, EnemyKind, Intent, World } from '../src/sim/types';
 import { createWorld, step } from '../src/sim/world';
 
 const still = { move: { x: 0, z: 0 }, cast: [false, false] } as Intent;
@@ -111,6 +112,76 @@ describe('ataque básico', () => {
     sturdy(w, 'bulim', 5);
     step(w, still, DT);
     expect(w.stats.maxHit).toBeGreaterThan(100);
+  });
+
+  it('o corte do Espadachim acerta uma vez cada criatura no leque, a mirada primeiro', () => {
+    const w = createWorld(1);
+    w.player.classId = 'espadachim';
+    w.player.pos = { x: 10, z: 5 };
+    w.rng = () => 0.5;
+    const { range, arc } = CLASSES.espadachim.attack;
+    // Aimed at -x, where the angle jumps from pi to -pi.
+    const at = (turn: number, d: number) =>
+      sturdy(w, 'bulim', 10 + d * Math.cos(Math.PI + turn), 5 + d * Math.sin(Math.PI + turn));
+    const left = at(arc / 2 - 0.05, 2.5);
+    const aimed = at(0, 2);
+    const right = at(0.05 - arc / 2, 2.5);
+    const edge = at(0.1, range + ENEMIES.bulim.radius - 0.05); // its body is inside
+    const missed = [at(arc / 2 + 0.05, 2.5), at(-arc / 2 - 0.05, 2.5), at(Math.PI, 2.5), at(-0.1, range + 0.6)];
+    const dead = at(0, 2.2);
+    dead.hp = 0;
+    updateBasicAttack(w, DT);
+    const hits = w.events.filter((e) => e.type === 'damage');
+    expect(hits.map((h) => h.enemyId)).toEqual([aimed, left, right, edge].map((e) => e.id));
+    expect(hits.every((h) => h.amount === 13)).toBe(true); // 12 x 1.1
+    expect(missed.every((e) => e.hp === 1e9)).toBe(true);
+    expect(w.events[0]).toEqual({
+      type: 'attack',
+      classId: 'espadachim',
+      pos: { x: 10, z: 5 },
+      targets: [aimed, left, right, edge].map((e) => e.pos),
+    });
+  });
+
+  it('as outras classes acertam só a mirada', () => {
+    for (const classId of ['aprendiz', 'mago', 'arqueiro'] as const) {
+      const w = createWorld(1);
+      w.player.classId = classId;
+      const aimed = sturdy(w, 'bulim', 2);
+      sturdy(w, 'bulim', 2.5);
+      updateBasicAttack(w, DT);
+      expect(w.events.filter((e) => e.type === 'damage').map((h) => h.enemyId)).toEqual([aimed.id]);
+      expect(w.events[0]).toMatchObject({ type: 'attack', classId, targets: [aimed.pos] });
+    }
+  });
+
+  it('sem ninguém no alcance da classe, espera pronto', () => {
+    const w = createWorld(1);
+    w.player.classId = 'espadachim';
+    const e = sturdy(w, 'bulim', 3.2);
+    for (let i = 0; i < 120; i++) updateBasicAttack(w, DT);
+    expect(w.events).toEqual([]);
+    e.pos.x = 2.9;
+    updateBasicAttack(w, DT);
+    updateBasicAttack(w, DT);
+    expect(w.events.filter((ev) => ev.type === 'attack')).toHaveLength(1);
+  });
+
+  it('Vento a Favor acelera o ataque, mais a cada nível, e só enquanto dura', () => {
+    const attacks = (left: number, level: number) => {
+      const w = createWorld(1);
+      w.player.classId = 'arqueiro';
+      w.player.skills.ventoAFavor = level;
+      w.buffs.ventoAFavor = left;
+      sturdy(w, 'bulim', 5);
+      for (let i = 0; i < 60 * 78.4; i++) updateBasicAttack(w, DT); // 100 intervals of 0.784 s
+      return w.events.filter((e) => e.type === 'attack').length;
+    };
+    const { attackSpeed, attackSpeedPerLevel } = SKILLS.ventoAFavor;
+    const near = (count: number, expected: number) => expect(Math.abs(count - expected)).toBeLessThanOrEqual(1);
+    near(attacks(0, 1), 100);
+    near(attacks(1, 1), 100 * attackSpeed);
+    near(attacks(1, 5), 100 * (attackSpeed + 4 * attackSpeedPerLevel));
   });
 });
 
@@ -230,6 +301,27 @@ describe('vida e fim de partida', () => {
     expect(lost).toBeGreaterThanOrEqual(8);
     expect(lost).toBeLessThanOrEqual(12);
     expect(hits * 4).toBe(lost);
+  });
+
+  it('o Espadachim recebe menos dano, e bem menos com a Muralha', () => {
+    const hit = (classId: ClassId, muralha: number) => {
+      const w = createWorld(1);
+      w.player.classId = classId;
+      w.player.attackTimer = Infinity;
+      w.buffs.muralha = muralha;
+      sturdy(w, 'relojim', 0.5);
+      step(w, still, DT);
+      const amount = w.player.maxHp - w.player.hp;
+      const event = w.events.find((e) => e.type === 'playerHit')!;
+      expect(event.amount).toBeCloseTo(amount);
+      expect(amount).toBeCloseTo(ENEMIES.relojim.damage * damageTaken(w));
+      return amount;
+    };
+    for (const classId of ['aprendiz', 'mago', 'arqueiro'] as const) expect(hit(classId, 0)).toBe(10);
+    const { damageTaken: own } = CLASSES.espadachim;
+    expect(own).toBeLessThan(1);
+    expect(hit('espadachim', 0)).toBeCloseTo(10 * own);
+    expect(hit('espadachim', 3)).toBeCloseTo(10 * own * SKILLS.muralha.damageTaken);
   });
 
   it('HP em zero vira "lost" e não fica negativo', () => {

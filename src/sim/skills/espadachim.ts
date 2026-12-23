@@ -1,7 +1,64 @@
+import { nearestEnemy } from '../combat';
+import { SKILLS } from '../data';
 import type { ButtonSkillId, World } from '../types';
+import { announce, buffActive, EPSILON, hitAround, ready, throwProjectile } from './shared';
 
-/** The automatic skills, their projectiles and effects, on every step. */
-export function updateEspadachim(_w: World, _dt: number): void {}
+/** Damage multiplier of a skill at the level the hero has it. */
+function multOf(w: World, skill: 'redemoinho' | 'pancada' | 'muralha'): number {
+  const { mult, multPerLevel } = SKILLS[skill];
+  return mult + multPerLevel * ((w.player.skills[skill] ?? 1) - 1);
+}
 
-/** Casts a button skill. Without a target nothing happens and the cooldown is kept. */
-export function castEspadachim(_w: World, _skill: ButtonSkillId): void {}
+function updateRedemoinho(w: World): void {
+  const { pos } = w.player;
+  const { radius, push } = SKILLS.redemoinho;
+  if (!ready(w, 'redemoinho') || !nearestEnemy(w, pos, radius)) return;
+  announce(w, 'redemoinho', pos);
+  hitAround(w, pos, radius, multOf(w, 'redemoinho'), push);
+}
+
+function updateCorteDeVento(w: World): void {
+  if (!ready(w, 'corteDeVento')) return;
+  const { pos } = w.player;
+  const target = nearestEnemy(w, pos, SKILLS.corteDeVento.range);
+  if (!target) return;
+  const angle = Math.atan2(target.pos.z - pos.z, target.pos.x - pos.x);
+  announce(w, 'corteDeVento', pos, { x: Math.cos(angle), z: Math.sin(angle) });
+  throwProjectile(w, 'corteDeVento', angle);
+}
+
+/** Hurts whoever is close to the hero, wherever the hero is now. */
+function muralhaHit(w: World): void {
+  hitAround(w, w.player.pos, SKILLS.muralha.radius, multOf(w, 'muralha'));
+}
+
+/** The hits come from the time left, so they never drift. The first one is on the cast. */
+function updateMuralha(w: World, dt: number): void {
+  if (!buffActive(w, 'muralha')) return;
+  const { duration, interval } = SKILLS.muralha;
+  const elapsed = duration - w.buffs.muralha!;
+  const hitsBy = (time: number) => Math.floor((time + EPSILON) / interval);
+  if (hitsBy(elapsed) > hitsBy(elapsed - dt)) muralhaHit(w);
+}
+
+/** The automatic skills and the Muralha in progress, on every step. */
+export function updateEspadachim(w: World, dt: number): void {
+  updateRedemoinho(w);
+  updateCorteDeVento(w);
+  updateMuralha(w, dt);
+}
+
+/** Casts a button skill. Pancada without a target does nothing and keeps the cooldown. */
+export function castEspadachim(w: World, skill: ButtonSkillId): void {
+  const { pos } = w.player;
+  if (skill === 'pancada') {
+    const { range, radius, push } = SKILLS.pancada;
+    if (!nearestEnemy(w, pos, range)) return;
+    announce(w, skill, pos);
+    hitAround(w, pos, radius, multOf(w, skill), push);
+  } else if (skill === 'muralha') {
+    announce(w, skill, pos);
+    w.buffs.muralha = SKILLS.muralha.duration;
+    muralhaHit(w);
+  }
+}

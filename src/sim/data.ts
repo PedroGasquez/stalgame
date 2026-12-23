@@ -120,7 +120,8 @@ export const SKILLS = {
   // ---- Espadachim
   redemoinho: { cooldown: 3, radius: 3.2, mult: 0.9, multPerLevel: 0.25, push: 0.5 },
   corteDeVento: { cooldown: 2.5, range: 9, speed: 14, radius: 1.1, mult: 1, multPerLevel: 0.3 },
-  pancada: { cooldown: 11, range: 6, radius: 5, mult: 4, multPerLevel: 1, push: 2.5 },
+  // range is not beyond radius, so a cast always hits someone.
+  pancada: { cooldown: 11, range: 5, radius: 5, mult: 4, multPerLevel: 1, push: 2.5 },
   muralha: {
     cooldown: 18, duration: 6,
     /** Fraction of the damage that still gets through, on top of the class's own. */
