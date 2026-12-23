@@ -103,20 +103,30 @@ export function throwProjectile(w: World, skill: ProjectileSkillId, angle: numbe
   w.projectiles.push({ id: w.nextId++, skill, pos: { ...w.player.pos }, dir, left: SKILLS[skill].range, hit: [] });
 }
 
-/** Moves what is flying. Each projectile hits a creature once. */
+/**
+ * Moves what is flying. Each projectile hits a creature once, anywhere along the path
+ * flown in the step, so a fast one skips nobody. What is behind its start is left alone.
+ */
 export function updateProjectiles(w: World, dt: number): void {
   for (const p of w.projectiles) {
     const { speed, radius, mult, multPerLevel } = SKILLS[p.skill];
-    const flown = Math.min(p.left, speed * dt);
-    p.pos.x += p.dir.x * flown;
-    p.pos.z += p.dir.z * flown;
-    p.left -= flown;
     const level = w.player.skills[p.skill] ?? 1;
+    const flown = Math.min(p.left, speed * dt);
     for (const e of w.enemies) {
-      if (e.hp <= 0 || distance(e.pos, p.pos) > radius + ENEMIES[e.kind].radius || p.hit.includes(e.id)) continue;
+      if (e.hp <= 0) continue;
+      const dx = e.pos.x - p.pos.x;
+      const dz = e.pos.z - p.pos.z;
+      const ahead = dx * p.dir.x + dz * p.dir.z;
+      if (ahead < 0) continue;
+      const aside = dx * p.dir.z - dz * p.dir.x;
+      const beyond = Math.max(0, ahead - flown);
+      if (Math.hypot(aside, beyond) > radius + ENEMIES[e.kind].radius || p.hit.includes(e.id)) continue;
       p.hit.push(e.id);
       hitEnemy(w, e, mult + multPerLevel * (level - 1), mainStat(w));
     }
+    p.pos.x += p.dir.x * flown;
+    p.pos.z += p.dir.z * flown;
+    p.left -= flown;
   }
   w.projectiles = w.projectiles.filter((p) => p.left > EPSILON);
 }

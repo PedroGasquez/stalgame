@@ -51,6 +51,17 @@ describe('world', () => {
     expect(w.player.pos.z).toBeCloseTo(-0.5 * 5 * 1.02, 5);
   });
 
+  it('Vento a Favor anda 1,4 vez mais rápido, só enquanto dura', () => {
+    const w = createWorld(1);
+    const right = { ...still, move: { x: 1, z: 0 } };
+    w.buffs.ventoAFavor = 0.5;
+    for (let i = 0; i < 30; i++) step(w, right, 1 / 60);
+    expect(w.player.pos.x).toBeCloseTo(0.5 * 5 * 1.02 * 1.4, 5);
+    const from = w.player.pos.x;
+    for (let i = 0; i < 30; i++) step(w, right, 1 / 60);
+    expect(w.player.pos.x - from).toBeCloseTo(0.5 * 5 * 1.02, 5);
+  });
+
   it('zera os eventos a cada passo, mesmo parado em uma escolha', () => {
     const w = createWorld(1);
     w.status = 'choosing';

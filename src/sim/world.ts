@@ -4,6 +4,7 @@ import { updateDrops } from './drops';
 import { updateEnemies } from './enemies';
 import { createRng } from './rng';
 import { updateSkills } from './skills';
+import { buffActive } from './skills/shared';
 import type { Intent, Player, World } from './types';
 
 function createPlayer(): Player {
@@ -49,8 +50,9 @@ export function createWorld(seed: number): World {
 }
 
 /** Intent longer than 1 is normalised; shorter vectors (analog stick) keep their magnitude. */
-function movePlayer({ player, buffs }: World, { move }: Intent, dt: number): void {
-  const wind = (buffs.ventoAFavor ?? 0) > 0 ? SKILLS.ventoAFavor.speed : 1;
+function movePlayer(w: World, { move }: Intent, dt: number): void {
+  const { player } = w;
+  const wind = buffActive(w, 'ventoAFavor') ? SKILLS.ventoAFavor.speed : 1;
   const length = Math.max(1, Math.hypot(move.x, move.z));
   const distance = HERO.speed * (1 + HERO.speedPerAgilidade * player.stats.agilidade) * wind * dt;
   const x = player.pos.x + (move.x / length) * distance;
