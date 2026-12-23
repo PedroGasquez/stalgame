@@ -519,7 +519,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       return;
     }
     if (d.kind === 'embrulho') {
-      cards.drawParcel(d.pos.x, d.pos.z, age, Math.abs(d.id) % 7, d.value > 0);
+      cards.drawParcel(d.pos.x, d.pos.z, age, Math.abs(d.id) % 7, d.value > 0, !options.shake);
       return;
     }
     const jump = Math.min(1, age / DROP_TIME);

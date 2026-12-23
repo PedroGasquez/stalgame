@@ -56,6 +56,23 @@ const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
+/** How high a parcel is at this age, and how pressed it is: below 0 it stretches. still: it does not hop once it lies there. */
+export function hopping(age: number, seed: number, still: boolean): { y: number; press: number; hop: number } {
+  const arc = (t: number, high: number) => Math.sin(Math.PI * t) * high;
+  if (age < LEAP.time) return { y: arc(age / LEAP.time, LEAP.high), press: -0.24 * Math.abs(Math.cos((Math.PI * age) / LEAP.time)), hop: 0 };
+  if (still) return { y: 0, press: 0, hop: 0 };
+  let t = age - LEAP.time;
+  if (t < BOUNCE.time) return { y: arc(t / BOUNCE.time, BOUNCE.high), press: 0.34 * Math.exp(-t * 16) - 0.08, hop: 0 };
+  t += seed * 0.29 - BOUNCE.time;
+  const hop = Math.floor(t / HOP.every);
+  t %= HOP.every;
+  if (t < HOP.crouch) return { y: 0, press: 0.24 * Math.sin((Math.PI * t) / HOP.crouch), hop };
+  t -= HOP.crouch;
+  if (t < HOP.time) return { y: arc(t / HOP.time, HOP.high), press: -0.16 * Math.abs(Math.cos((Math.PI * t) / HOP.time)), hop };
+  t -= HOP.time;
+  return { y: 0, press: 0.3 * Math.exp(-8 * t) * Math.cos(t * 24), hop };
+}
+
 const VERTEX = /* glsl */ `
   attribute vec3 tone;
   attribute vec2 card; // which one, and where the light that crosses it is
@@ -212,22 +229,6 @@ export function createCardDrops(scene: THREE.Scene, kit: Kit, upload: (texture: 
     }
   }
 
-  /** How high a parcel is at this age, and how pressed it is: below 0 it stretches. */
-  function hopping(age: number, seed: number): { y: number; press: number; hop: number } {
-    const arc = (t: number, high: number) => Math.sin(Math.PI * t) * high;
-    if (age < LEAP.time) return { y: arc(age / LEAP.time, LEAP.high), press: -0.24 * Math.abs(Math.cos((Math.PI * age) / LEAP.time)), hop: 0 };
-    let t = age - LEAP.time;
-    if (t < BOUNCE.time) return { y: arc(t / BOUNCE.time, BOUNCE.high), press: 0.34 * Math.exp(-t * 16) - 0.08, hop: 0 };
-    t -= BOUNCE.time;
-    const hop = Math.floor((t + seed * 0.29) / HOP.every);
-    t = (t + seed * 0.29) % HOP.every;
-    if (t < HOP.crouch) return { y: 0, press: 0.24 * Math.sin((Math.PI * t) / HOP.crouch), hop };
-    t -= HOP.crouch;
-    if (t < HOP.time) return { y: arc(t / HOP.time, HOP.high), press: -0.16 * Math.abs(Math.cos((Math.PI * t) / HOP.time)), hop };
-    t -= HOP.time;
-    return { y: 0, press: 0.3 * Math.exp(-8 * t) * Math.cos(t * 24), hop };
-  }
-
   /** Its light: two colours that turn into each other, from a thin foot to an open top. */
   function fan(x: number, z: number, age: number, size: number, royal: boolean): void {
     const grown = easeOut(clamp01(age / 0.4));
@@ -300,14 +301,14 @@ export function createCardDrops(scene: THREE.Scene, kit: Kit, upload: (texture: 
       opened = { x: at.x, z: at.z, age: 0 };
     },
     /** royal: it is the one of the Rei. */
-    drawParcel(x: number, z: number, age: number, seed: number, royal: boolean): void {
+    drawParcel(x: number, z: number, age: number, seed: number, royal: boolean, still: boolean): void {
       const size = royal ? PARCEL_SIZE.rei : PARCEL_SIZE.horde;
       if (royal) royalAt = { x, z };
       fan(x, z, age, size, royal);
       const flash = age / 0.4;
       if (flash < 1) over.add(pose(x, 0.9, z, 2.3, 1, 2.3, FACING), LOOK.flash, flash, royal ? GOLD : ORANGE, strong(), seed);
       if (!ready || count >= MAX) return;
-      const { y, press, hop } = hopping(age, seed);
+      const { y, press, hop } = hopping(age, seed, still);
       const grown = size * lerp(0.3, 1, easeOut(clamp01(age / 0.3)));
       // It leans to the side it hops to, and the other way next time.
       const lean = age < LEAP.time ? (1 - age / LEAP.time) * -1.1 : 0.2 * (hop % 2 ? 1 : -1) * clamp01(y / 0.4);

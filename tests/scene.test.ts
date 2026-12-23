@@ -4,6 +4,7 @@ import { LEVELING } from '../src/sim/data';
 import type { CardId, SkillId, World } from '../src/sim/types';
 import { spawnEnemy } from '../src/sim/enemies';
 import { createWorld } from '../src/sim/world';
+import { hopping } from '../src/view/carddrops';
 import { LOOK, MarkBatch } from '../src/view/marks';
 import { createScene } from '../src/view/scene';
 import { directionIndex, HeroMotion, HeroSprite, SpriteBatch } from '../src/view/sprites';
@@ -324,6 +325,17 @@ describe('embrulho no chão', () => {
     expect(fans).toHaveLength(2);
     expect(fans[0][3]).not.toEqual(fans[1][3]);
     for (const [matrix] of fans) expect(matrix.elements[12]).toBeCloseTo(HERE.x);
+  });
+
+  it('pula de vez em quando, e com "Sem tremor" fica parado depois de cair', () => {
+    const highest = (still: boolean, from: number) => {
+      let most = 0;
+      for (let age = from; age < 8; age += 1 / 60) most = Math.max(most, hopping(age, 2, still).y);
+      return most;
+    };
+    expect(highest(false, 2)).toBeGreaterThan(0.5);
+    expect(highest(true, 0)).toBeGreaterThan(1);
+    expect(highest(true, 0.6)).toBe(0);
   });
 
   it('aberto, estoura uma vez e some', () => {
