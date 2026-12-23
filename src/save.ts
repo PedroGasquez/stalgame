@@ -16,8 +16,9 @@ export type Save = {
   count(card: CardId): number;
   /** Counts a card picked up. equipped: the match put it into a free slot. */
   found(card: CardId, equipped: boolean): void;
-  /** Does nothing for a card never found, already equipped, or with both slots taken. */
+  /** The same card may take both slots, one copy each. Does nothing without a free copy or slot. */
   equip(card: CardId): void;
+  /** Frees one slot of this card. */
   unequip(card: CardId): void;
   addSucata(amount: number): void;
 };
@@ -28,6 +29,9 @@ const isCard = (value: unknown): value is CardId => typeof value === 'string' &&
 const whole = (value: unknown) =>
   typeof value === 'number' && value > 0 && Number.isFinite(value) ? Math.floor(value) : 0;
 
+const canEquip = ({ album, equipped }: Data, card: CardId) =>
+  equipped.length < CARD_SLOTS && equipped.filter((other) => other === card).length < (album[card] ?? 0);
+
 /** Keeps of a stored text only what makes sense. */
 function parse(text: string | null): Data {
   const data: Data = { album: {}, equipped: [], sucata: 0 };
@@ -37,8 +41,9 @@ function parse(text: string | null): Data {
       if (isCard(card) && whole(count)) data.album[card] = whole(count);
     }
     if (Array.isArray(saved?.equipped)) {
-      const known = (saved.equipped as unknown[]).filter((card): card is CardId => isCard(card) && !!data.album[card]);
-      data.equipped = [...new Set(known)].slice(0, CARD_SLOTS);
+      for (const card of saved.equipped as unknown[]) {
+        if (isCard(card) && canEquip(data, card)) data.equipped.push(card);
+      }
     }
     data.sucata = whole(saved?.sucata);
   } catch {
@@ -69,7 +74,7 @@ export function createSave(storage: () => Storage = () => window.localStorage): 
   if (persistent) write();
 
   const equip = (card: CardId) => {
-    if (!data.album[card] || data.equipped.includes(card) || data.equipped.length >= CARD_SLOTS) return;
+    if (!canEquip(data, card)) return;
     data.equipped = [...data.equipped, card];
     write();
   };
@@ -92,7 +97,9 @@ export function createSave(storage: () => Storage = () => window.localStorage): 
     },
     equip,
     unequip(card) {
-      data.equipped = data.equipped.filter((other) => other !== card);
+      const slot = data.equipped.lastIndexOf(card);
+      if (slot < 0) return;
+      data.equipped = data.equipped.filter((_, i) => i !== slot);
       write();
     },
     addSucata(amount) {

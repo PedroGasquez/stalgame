@@ -15,7 +15,7 @@ describe('o que fica guardado', () => {
     expect([again.count('bulim'), again.equipped, again.sucata, again.persistent]).toEqual([2, ['bulim'], 5, true]);
   });
 
-  it('só encaixa carta achada, sem repetir e com no máximo duas', () => {
+  it('só encaixa carta achada, com no máximo duas', () => {
     const save = createSave();
     save.equip('relojim');
     expect(save.equipped).toEqual([]);
@@ -28,6 +28,18 @@ describe('o que fica guardado', () => {
     save.unequip('bulim');
     save.equip('relojim');
     expect(createSave().equipped).toEqual(['novelo', 'relojim']);
+  });
+
+  it('a mesma carta ocupa os dois espaços só com duas cópias', () => {
+    const save = createSave();
+    save.found('bulim', false);
+    save.equip('bulim');
+    save.equip('bulim');
+    expect(save.equipped).toEqual(['bulim']);
+    save.found('bulim', true);
+    expect(createSave().equipped).toEqual(['bulim', 'bulim']);
+    save.unequip('bulim');
+    expect(save.equipped).toEqual(['bulim']);
   });
 
   it.each([
