@@ -2,7 +2,7 @@
 
 Roguelite de sobrevivência contra hordas que roda no navegador. No Vale do Sótão, objetos esquecidos ganham vida: você é um Aprendiz com uma lanterna e precisa resistir por 10 minutos, juntando XP, subindo de nível e vendo o dano ir de dezenas a milhares. Mundo, nomes e arte são originais.
 
-Esta é a primeira etapa: o combate, com o herói (nas quatro classes) e as três criaturas em sprites. Você começa como Aprendiz e escolhe entre três classes (Espadachim, Mago e Arqueiro). Já existem 13 skills e três criaturas (Bulim, Novelo e Relojim). Há um campo de dia com criaturas calmas, um chefe no fim da partida (o Rei Guarda-Roupa), cartas de monstro, efeitos sonoros, música, ranking de tempo progresso guardado no aparelho e uma vila, a Vila Retalho, onde se gasta o que se juntou. O plano completo está em `docs/superpowers/specs/`.
+Esta é a primeira etapa: o combate, com o herói (nas quatro classes) e as três criaturas em sprites. Você começa como Aprendiz e escolhe entre três classes (Espadachim, Mago e Arqueiro). Já existem 13 skills e três criaturas (Bulim, Novelo e Relojim). Há um campo de dia com criaturas calmas, um chefe no fim da partida (o Rei Guarda-Roupa), cartas de monstro, itens que caem em embrulhos, efeitos sonoros, música, ranking de tempo progresso guardado no aparelho e uma vila, a Vila Retalho, onde se gasta o que se juntou. O plano completo está em `docs/superpowers/specs/`.
 
 ## Como abrir o jogo no PC
 
@@ -93,7 +93,8 @@ Abra o jogo com `?teste&titulo` no fim do endereço, entre na **Vila** e aperte 
 | Andar | WASD ou setas | arraste o polegar na metade esquerda da tela |
 | 1ª skill de botão (classe 10) | Q | botão da esquerda |
 | 2ª skill de botão (classe 15) | E | botão da direita |
-| Escolher carta | 1 a 4, ou clique | toque |
+| Escolher um reforço | 1 a 4, ou clique | toque |
+| Escolher o item de um embrulho | 1 a 3, ou clique | toque |
 | Escolher a classe | 1 a 3, ou clique | toque |
 | Pausar | Esc, ou o botão no canto | botão no canto |
 | Falar com alguém na vila | E, Enter ou Espaço, ou clique na pessoa | botão **Falar**, ou toque na pessoa |
@@ -104,13 +105,31 @@ Abra o jogo com `?teste&titulo` no fim do endereço, entre na **Vila** e aperte 
 | Pular a cena da troca de classe | qualquer tecla | toque |
 
 - O ataque básico e as skills automáticas saem sozinhos. As skills de botão miram sozinhas.
-- Criaturas soltam XP (cristais), sucata e, às vezes, uma poção. Passe perto para recolher.
+- Criaturas soltam XP (cristais), sucata e, às vezes, uma poção. Passe perto para recolher. De vez em quando uma deixa um [embrulho](#itens), que só abre se você chegar perto.
 - O mesmo XP enche duas barras. Cada nível de **base** dá 1 ponto de atributo. Cada nível de **classe** dá uma escolha entre 3 reforços: atributos, aprender uma skill ou melhorar uma que você já tem, até o nível 5.
 - No nível de classe 10, pouco depois de 2 minutos, você escolhe a classe. Ela vale até o fim da partida.
 - A pausa tem opções para menos números, sem tremor, menos brilho, e liga e ajusta separadamente os efeitos e a música. Trocar de aba pausa o jogo e cala tudo.
 - No alto, à esquerda, a janela do herói mostra a classe, a vida, a XP de base e de classe com porcentagem e as cartas encaixadas. Logo abaixo aparecem avisos curtos do que você pegou.
 - Alguns Bulins só passeiam e não machucam. Se uma dessas criaturas calmas apanha, ela e as da mesma espécie por perto ficam bravas.
 - As skills de botão que atacam têm um preparo curto: um círculo marca onde vão cair. Enquanto isso o herói anda mais devagar e não dá o ataque básico.
+
+### Itens
+
+Às vezes uma criatura derrotada deixa um **embrulho** no chão. Ele faz um som próprio, não é puxado pelo ímã e, na primeira vez de cada partida, um aviso explica o que é. Ao pegá-lo a partida para e você escolhe **1 entre 3 itens**, com as mesmas teclas e toques dos reforços. São 4 a 6 embrulhos por partida, o primeiro até cerca de 2:30, e o Rei deixa um com itens um nível acima.
+
+O herói usa um item em cada um de **5 lugares**. Escolher de novo o que já usa melhora o item, até o nível 3, e a carta mostra de que valor para qual. Um item de um lugar já ocupado mostra o que sai ("Troca: Botas de Feltro nv. 2"). A pausa mostra os cinco lugares e o que cada item faz; na partida aparecem só os ícones, embaixo da janela do herói, e o fim da partida lista os que você usava.
+
+| Lugar | Itens |
+|---|---|
+| Cabeça | Chapéu de Dedal (menos dano recebido), Touca de Dormir (cura aos poucos), Óculos de Lupa (crítico que também fere quem está perto) |
+| Corpo | Colete Acolchoado (vida máxima), Capa de Cortina (velocidade), Avental de Bolsos (cada poção encurta a espera das skills) |
+| Mãos | Luvas de Forno (dano), Dedeiras (velocidade de ataque), Luva de Ímã (puxa itens de mais longe) |
+| Pés | Botas de Feltro (velocidade), Meias Grossas (menos dano de quem encosta), Patins de Carretel (rastro que fere) |
+| Amuleto | Botão da Sorte (chance de crítico), Relógio de Bolso (skills voltam antes), Agulha Dourada (a cada 10 derrotas, um golpe em área) |
+
+Os números de cada nível ficam em `src/sim/data.ts`, e o texto do jogo é escrito a partir deles. Os itens **valem só na partida**: cartas, sucata, retalhos e armas continuam sendo o que fica guardado.
+
+Para ver sem esperar, abra o jogo com `?teste` no fim do endereço e aperte **Embrulho**: um cai ao lado do herói. A partida em que o botão foi usado não entra no ranking.
 
 ### O Rei Guarda-Roupa
 
@@ -150,11 +169,11 @@ O álbum, as cartas encaixadas, a sucata, os retalhos, os lugares de carta, o n�
 
 ### Ranking de tempo
 
-Cada partida terminada entra no ranking guardado no aparelho: os 10 melhores no geral e os 10 de cada classe. Vale o maior tempo de sobrevivência; no empate (toda vitória é 10:00), vem primeiro quem derrotou o Rei, depois mais mortes e depois o maior golpe. A linha de quem o derrotou leva uma coroa; os resultados de antes dele continuam valendo, sem coroa. No fim da partida a sua linha aparece em destaque, com aviso de recorde quando for o caso; o ranking também se abre pela tela inicial. Partidas em que o botão **+150 criaturas** ou **Chamar o Rei** do modo de teste foi usado não contam. Não existe ranking entre jogadores pela internet.
+Cada partida terminada entra no ranking guardado no aparelho: os 10 melhores no geral e os 10 de cada classe. Vale o maior tempo de sobrevivência; no empate (toda vitória é 10:00), vem primeiro quem derrotou o Rei, depois mais mortes e depois o maior golpe. A linha de quem o derrotou leva uma coroa; os resultados de antes dele continuam valendo, sem coroa. No fim da partida a sua linha aparece em destaque, com aviso de recorde quando for o caso; o ranking também se abre pela tela inicial. Partidas em que o botão **+150 criaturas**, **Chamar o Rei** ou **Embrulho** do modo de teste foi usado não contam. Não existe ranking entre jogadores pela internet.
 
 ### Sons
 
-Todos os sons são sintetizados pelo próprio jogo, sem arquivos: golpe, crítico, itens, poção, carta caindo e carta achada, subida de nível, troca de classe, preparo, cada skill de botão, dano recebido e os do Rei (as batidas do aviso, a queda, cada golpe, tonto, fúria e derrota). Eles só começam depois do primeiro toque ou tecla, porque os navegadores exigem isso. Há um limite de sons simultâneos, para uma multidão não virar barulho. 
+Todos os sons são sintetizados pelo próprio jogo, sem arquivos: golpe, crítico, itens, poção, carta caindo e carta achada, embrulho caindo, abrindo e item vestido, os efeitos dos Óculos de Lupa, do Avental e da Agulha (baixos e espaçados), subida de nível, troca de classe, preparo, cada skill de botão, dano recebido e os do Rei (as batidas do aviso, a queda, cada golpe, tonto, fúria e derrota). Eles só começam depois do primeiro toque ou tecla, porque os navegadores exigem isso. Há um limite de sons simultâneos, para uma multidão não virar barulho. 
 A música também é feita por código, com melodias próprias: um tema calmo na tela inicial, no álbum e no ranking, um tema de campo que ganha camadas conforme a horda cresce, o tema do Rei, da chegada dele até a derrota ou o fim, o tema da vila, que entra e sai suave, e uma vinheta de vitória ou de derrota. A vila tem ainda os seus sons: martelo, sucesso, falha, costura, troca, o portão e o murmúrio de cada morador. Há ainda vento, pássaros e o riacho quando o herói está perto. A música tem volume próprio; vento, pássaros e riacho seguem o volume dos efeitos.
 
 ### Classes
@@ -218,12 +237,12 @@ Os botões **Herói** e **Bulim**, logo abaixo, trocam o desenho entre a forma f
 | Comando | O que faz |
 |---|---|
 | `npm test` | testa as regras, a entrada e a interface |
-| `npm run smoke` | gera o build e joga nele em um navegador de verdade, em 1280x720 e em 390x844 com toque, com as três classes: tela inicial, álbum, uma carta, o Rei, o progresso depois de recarregar, o preparo e a troca de classe. Na vila: andar, conversar, forjar com sucesso e com falha, costurar, trocar cartas, recarregar e sair pelo portão. Também passa pelo ranking e desenha cada som e cada música fora de tempo real, medindo pico, volume médio e a emenda dos laços. Leva uns 6 minutos em uma máquina sem placa de vídeo, e menos com uma. `SMOKE_ONLY` roda só algumas partes (`pc`, `celular`, `vila-pc`, `vila-celular`, `normal`, `imagens`, `audio`, `fps`), para dividir o trabalho: `SMOKE_ONLY=vila-pc,vila-celular npm run smoke` |
+| `npm run smoke` | gera o build e joga nele em um navegador de verdade, em 1280x720 e em 390x844 com toque, com as três classes: tela inicial, álbum, uma carta, o Rei, o progresso depois de recarregar, o preparo e a troca de classe. Na vila: andar, conversar, forjar com sucesso e com falha, costurar, trocar cartas, recarregar e sair pelo portão. Nos itens: um embrulho cai, é pego, um item é escolhido e outro troca de lugar. Também passa pelo ranking e desenha cada som e cada música fora de tempo real, medindo pico, volume médio e a emenda dos laços. Leva uns 6 minutos em uma máquina sem placa de vídeo, e menos com uma. `SMOKE_ONLY` roda só algumas partes (`pc`, `celular`, `vila-pc`, `vila-celular`, `itens-pc`, `itens-celular`, `normal`, `imagens`, `audio`, `fps`), para dividir o trabalho: `SMOKE_ONLY=vila-pc,vila-celular npm run smoke` |
 | `npm run balance` | um jogador automático joga as sementes 1 a 40 com cada uma das três classes e as compara. Outras sementes: `npm run balance -- 41 80`. Uma classe só, com uma linha por partida: `npm run balance -- 1 20 mago` |
 
 O `smoke` precisa do Playwright instalado fora do projeto: `npm install --global playwright && playwright install chromium`. Se ele não for encontrado, rode com `NODE_PATH="$(npm root -g)"`. As capturas vão para `.smoke/`, ou para a pasta em `SMOKE_OUT`. Os fps que ele mostra só valem em uma máquina com placa de vídeo. Em uma máquina lenta ou ocupada ele passa dos dois minutos; aumente a espera com `SMOKE_PATIENCE=60000`.
 
-Com `?teste` no endereço, a página também expõe `window.__jogo` (`world`, `spawn(n)`, `callKing(classe)`, `dangers()`, `fps()`, `sprites`, `measureSounds()`, `measureMusic()` e, para a vila, `screen`, `village`, `stand(quem)`, `at(x, y)` e `roll`, que fixa o sorteio da forja).
+Com `?teste` no endereço, a página também expõe `window.__jogo` (`world`, `spawn(n)`, `callKing(classe)`, `parcel()`, `dangers()`, `fps()`, `sprites`, `measureSounds()`, `measureMusic()` e, para a vila, `screen`, `village`, `stand(quem)`, `at(x, y)` e `roll`, que fixa o sorteio da forja).
 
 ## Balanceamento
 

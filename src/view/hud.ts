@@ -1,12 +1,15 @@
 import { createSave, type Placing, type Run, type Save } from '../save';
-import { CARDS, CLASSES, KING, LEVELING, MATCH_DURATION, MAX_CARD_SLOTS, SKILLS } from '../sim/data';
-import { CARD_NAMES, CLASS_NAMES, KING_NAME, SKILL_NAMES, WEAPON_NAMES } from '../sim/names';
+import { CARDS, CLASSES, ITEMS, KING, LEVELING, MATCH_DURATION, MAX_CARD_SLOTS, SKILLS } from '../sim/data';
+import { CARD_NAMES, CLASS_NAMES, ITEM_NAMES, KING_NAME, PLACE_NAMES, SKILL_NAMES, WEAPON_NAMES } from '../sim/names';
+import { cooldownOf } from '../sim/items';
 import { baseXpToNext, classXpToNext } from '../sim/progression';
-import type { ButtonSkillId, CardId, Choice, ClassId, Fighter, GameEvent, World } from '../sim/types';
+import type { ButtonSkillId, CardId, Choice, ClassId, Fighter, GameEvent, ItemId, ItemPlace, World } from '../sim/types';
 import { cardArt, cardFace } from './cardart';
 import { classFace, classPortrait, crownIcon, kingFace, noticeIcon } from './hudart';
 import { describe, describeCard, describeClass, describePoints, hintCard, type Path } from './cardtext';
 import { LOCK_ICON, NUT_ICON, PAUSE_ICON, SKILL_ICONS, svg } from './icons';
+import { itemArt, placeArt } from './itemart';
+import { describeItem } from './itemtext';
 import { formatNumber } from './numbers';
 import { titleArt } from './titleart';
 
@@ -67,6 +70,8 @@ const NOTICE_LEAVING = 250;
 const MAX_NOTICES = 4;
 /** How long a bar stays lit after its level goes up. */
 const LEVEL_LIGHT = 1000;
+const PARCEL_HINT = 'Um embrulho! Chegue perto para abrir.';
+const PLACES = Object.keys(PLACE_NAMES) as ItemPlace[];
 const ALL_CARDS = Object.keys(CARDS) as CardId[];
 const ALL_CLASSES = Object.keys(CLASSES) as ClassId[];
 const day = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit' });
@@ -97,6 +102,7 @@ const MARKUP = `
         <div class="bar base"><i></i><b></b><em></em></div>
         <div class="bar class"><i></i><b></b><em></em></div>
       </div>
+      <div class="worn" hidden></div>
     </div>
     <div class="clock"><strong></strong><span>de ${MATCH_DURATION / 60} min</span></div>
     <div class="side">
@@ -137,6 +143,7 @@ const CARD_TAGS: Record<Choice['kind'], string> = {
   skill: 'Skill nova',
   upgrade: 'Melhoria',
   class: 'Classe',
+  item: 'Item',
 };
 
 /** How far a bar is, never showing 100% before the level comes. */
@@ -219,6 +226,10 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
   const noticeList = find('.notices');
   let portraitOf = '';
   let slotsShown: string | null = null;
+  const wornBox = find('.worn');
+  let wornShown = '';
+  /** The parcel is explained at most once in each match. */
+  let parcelTold = false;
   type Notice = { element: HTMLElement; key: string; amount: number; until: number };
   let notices: Notice[] = [];
   /** When the light of each bar goes out. */
@@ -354,6 +365,46 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
       </button>`;
   }
 
+  /** One item of a parcel: an improvement says from what to what, and a swap says what leaves. */
+  function itemCard(w: World, { id, level = 1, replaces }: Choice, i: number): string {
+    const itemId = id.split(':')[1] as ItemId;
+    const { place } = ITEMS[itemId];
+    const held = w.player.items[place];
+    const from = held?.id === itemId ? held.level : undefined;
+    const note = replaces
+      ? `<em class="trade"><span class="item-art">${itemArt(replaces.id)}</span><span>Troca: <b>${ITEM_NAMES[replaces.id]} nv. ${replaces.level}</b></span></em>`
+      : from
+        ? `<em class="rise">Melhora: nv. ${from} <span aria-hidden="true">→</span><span class="sr">para</span> ${level}</em>`
+        : '';
+    return `
+      <button type="button" class="card item${replaces ? ' swap' : from ? ' better' : ''}" data-card="${i}">
+        <kbd>${i + 1}</kbd><span class="item-art">${itemArt(itemId)}</span>
+        <small>${PLACE_NAMES[place]} <b>nv. ${level}</b></small>
+        <strong>${ITEM_NAMES[itemId]}</strong><span class="does">${describeItem(itemId, level, from)}</span>${note}
+      </button>`;
+  }
+
+  /** The five places, the empty ones too. */
+  const kit = ({ player: { items } }: World) => `
+    <ul class="kit" aria-label="Itens">${PLACES.map((place) => {
+      const held = items[place];
+      return held
+        ? `<li class="kit-row"><span class="item-art">${itemArt(held.id)}</span><small>${PLACE_NAMES[place]}</small><strong>${ITEM_NAMES[held.id]} <b>nv. ${held.level}</b></strong><span class="does">${describeItem(held.id, held.level)}</span></li>`
+        : `<li class="kit-row empty"><span class="item-art">${placeArt(place)}</span><small>${PLACE_NAMES[place]}</small><strong>Vazio</strong></li>`;
+    }).join('')}</ul>`;
+
+  const wornItems = ({ player: { items } }: World) =>
+    PLACES.flatMap((place) => items[place] ?? []);
+  const itemLabel = ({ id, level }: { id: ItemId; level: number }) => `${ITEM_NAMES[id]}, nível ${level}`;
+
+  function endItems(w: World): string {
+    const worn = wornItems(w);
+    if (!worn.length) return '';
+    return `<ul class="end-items" aria-label="Itens da partida">${worn
+      .map((held) => `<li role="img" aria-label="${itemLabel(held)}" title="${itemLabel(held)}"><span class="item-art">${itemArt(held.id)}</span></li>`)
+      .join('')}</ul>`;
+  }
+
   function cardsPanel(w: World): string {
     const { baseLevel, classId, classLevel } = w.player;
     const kind = w.pendingKinds[0];
@@ -362,11 +413,14 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
       class: ['Escolha o seu caminho', 'Ele vale até o fim da partida'],
       classSkill: [`Agora você é ${CLASS_NAMES[classId]}!`, 'Escolha a primeira skill automática'],
       classLevel: [`Classe ${classLevel}!`, 'Escolha 1 reforço'],
+      item: w.parcelBonus[0]
+        ? ['Você abriu o embrulho do Rei!', 'Escolha 1 item, um nível acima']
+        : ['Você abriu um embrulho!', 'Escolha 1 item'],
     }[kind];
     const more = w.pending.length - 1;
     const waiting = more > 0 ? `<p class="more">Depois desta: mais ${more}</p>` : '';
     const items = w.pending[0].map((choice, i) =>
-      choice.kind === 'class' ? classCard(w, choice, i) : `
+      choice.kind === 'class' ? classCard(w, choice, i) : choice.kind === 'item' ? itemCard(w, choice, i) : `
       <button type="button" class="card ${choice.kind}" data-card="${i}">
         <kbd>${i + 1}</kbd><small>${CARD_TAGS[choice.kind]}</small>
         <strong>${choice.label}</strong><span>${describe(w, choice)}</span>
@@ -387,6 +441,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
   const pausePanel = (w: World) => `
     <h2 id="panel-title">Pausa</h2><p>A lanterna espera por você</p>
     <div class="equipped">${equipSlots(w)}</div>
+    ${kit(w)}
     ${toggles()}
     <button type="button" class="main" data-action="resume">Continuar</button>`;
 
@@ -410,7 +465,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
       <div><dt>Tempo</dt><dd>${formatTime(w.time)}</dd></div>
       <div><dt>Mortes</dt><dd>${formatNumber(w.stats.kills)}</dd></div>
       <div><dt>Maior golpe</dt><dd>${formatNumber(w.stats.maxHit)}</dd></div>
-    </dl>${resultPart()}
+    </dl>${endItems(w)}${resultPart()}
     <button type="button" class="main" data-action="restart">Jogar de novo</button>
     <button type="button" class="second" data-action="village">Voltar para a vila</button>
     <button type="button" class="second" data-action="album">Álbum</button>`;
@@ -653,6 +708,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     overlay.hidden = next === 'none';
     overlay.dataset.screen = next === 'end' ? w.status : next;
     overlay.classList.toggle('big', next === 'cards' && w.pendingKinds[0] === 'class');
+    overlay.classList.toggle('parcel', next === 'cards' && w.pendingKinds[0] === 'item');
     if (next === 'none') {
       (document.activeElement as HTMLElement | null)?.blur();
       panel.replaceChildren();
@@ -688,11 +744,14 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
   /** Waits for the cards to close, so the message is not hidden behind them. */
   function showNews(): void {
     if (!news.length || screen !== 'none' || celebrating) return;
-    toast.textContent = `${news.length > 1 ? 'Novas skills' : 'Nova skill'}: ${news.join(' e ')}`;
+    say(`${news.length > 1 ? 'Novas skills' : 'Nova skill'}: ${news.join(' e ')}`);
     news = [];
-    toast.classList.remove('show');
-    void toast.offsetWidth;
-    toast.classList.add('show');
+  }
+
+  /** A line in the middle of the screen. */
+  function say(message: string): void {
+    toast.textContent = message;
+    replay(toast, 'show');
   }
 
   /** Shows the skill of the class on the button: locked, ready, recharging, or active while its effect lasts on the hero. */
@@ -721,7 +780,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     }
     const left = effect || cooldown;
     button.seconds(left > 0 ? String(Math.ceil(left)) : '');
-    const whole = effect && data && 'duration' in data ? data.duration : (data?.cooldown ?? 1);
+    const whole = effect && data && 'duration' in data ? data.duration : known ? cooldownOf(player, skill) : 1;
     const sweep = Math.round((left / whole) * 120) / 120;
     if (sweep !== button.sweep) {
       element.style.setProperty('--cool', String((button.sweep = sweep)));
@@ -746,6 +805,18 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     }).join('');
   }
 
+  /** The small icons of what the hero wears. */
+  function updateWorn(w: World): void {
+    const worn = wornItems(w);
+    const key = worn.map(({ id, level }) => `${id}${level}`).join();
+    if (key === wornShown) return;
+    wornShown = key;
+    wornBox.hidden = !worn.length;
+    wornBox.innerHTML = worn
+      .map((held) => `<span class="worn-item" role="img" aria-label="${itemLabel(held)}" title="${ITEM_NAMES[held.id]}: ${describeItem(held.id, held.level)}">${itemArt(held.id)}<b>${held.level}</b></span>`)
+      .join('');
+  }
+
   function updateStatus(w: World): void {
     const { classId, cards: equipped } = w.player;
     const level = classId === 'aprendiz' ? 0 : w.player.weapons[classId];
@@ -760,6 +831,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
       avatar.innerHTML = classFace(classId);
       className(CLASS_NAMES[classId]);
     }
+    updateWorn(w);
     const key = `${w.player.slots}:${equipped.join()}`;
     if (key === slotsShown) return;
     slotsShown = key;
@@ -824,6 +896,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
       lastHp = player.hp;
       lastSucata = player.sucata;
       news = [];
+      parcelTold = false;
       toast.classList.remove('show');
       finds.length = 0;
       foundBox.classList.remove('show');
@@ -895,6 +968,9 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
           lit[e.track] = performance.now() + LEVEL_LIGHT;
         } else if (e.type === 'cardFound') {
           notice('carta', e.card, 1, () => `<b>${CARD_NAMES[e.card]}</b>`);
+        } else if (e.type === 'parcelDrop' && !parcelTold) {
+          parcelTold = true;
+          say(PARCEL_HINT);
         } else if (e.type === 'kingWarning') {
           announce.textContent = `O ${KING_NAME} está chegando`;
         } else if (e.type === 'kingArrived') {

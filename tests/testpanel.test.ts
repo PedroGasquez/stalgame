@@ -125,3 +125,17 @@ it('na partida o painel é o de sempre, e na vila só tem a Vila rica', () => {
   root.querySelector<HTMLButtonElement>('.rich')!.click();
   expect(richVillage).toHaveBeenCalledOnce();
 });
+
+it('o botão "Embrulho" pede um embrulho ao lado do herói, e some na vila', () => {
+  const root = document.createElement('div');
+  let village = false;
+  const parcel = vi.fn();
+  const sprites = { heroi: new SpriteSource(() => Promise.resolve()), bulim: new SpriteSource(() => Promise.resolve()) };
+  const panel = createTestPanel(root, { read: () => ({ fps: 60, creatures: 0 }), addCrowd: () => {}, callKing: () => {}, parcel, inVillage: () => village, sprites });
+  const button = [...root.querySelectorAll('button')].find((b) => b.textContent === 'Embrulho')!;
+  button.click();
+  expect(parcel).toHaveBeenCalledOnce();
+  village = true;
+  panel.update(0);
+  expect(button.hidden).toBe(true);
+});

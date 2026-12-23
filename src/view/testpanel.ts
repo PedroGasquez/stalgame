@@ -88,6 +88,8 @@ export function createTestPanel(
     read(): { fps: number; creatures: number };
     addCrowd(): void;
     callKing(): void;
+    /** Drops a parcel beside the hero. */
+    parcel?(): void;
     richVillage?(): void;
     /** In the village the panel is only the rich village; in a match, everything else. */
     inVillage?(): boolean;
@@ -121,6 +123,7 @@ export function createTestPanel(
   });
   // Last, so that the others keep their places.
   addButton(() => on.callKing()).textContent = 'Chamar o Rei';
+  if (on.parcel) addButton(() => on.parcel!()).textContent = 'Embrulho';
   let rich: HTMLButtonElement | undefined;
   if (on.richVillage) {
     const button = addButton(() => {

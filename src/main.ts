@@ -2,6 +2,7 @@ import { LoopClock, STEP } from './clock';
 import { createInput } from './input/input';
 import { SPAWN } from './sim/data';
 import { spawnEnemy } from './sim/enemies';
+import { dropParcel } from './sim/items';
 import { choose } from './sim/progression';
 import type { ClassId, HordeKind, Intent, World } from './sim/types';
 import { createWorld, step } from './sim/world';
@@ -24,6 +25,8 @@ declare global {
     __jogo?: {
       readonly world: World;
       spawn(n: number): void;
+      /** Drops a parcel beside the hero at the next step. Unlike the button, the match still counts. */
+      parcel(): void;
       /** Jumps to just before the Rei. Unlike the button, the match still counts, for the smoke test. */
       callKing(classId: Exclude<ClassId, 'aprendiz'>): void;
       /** 'village' while Vila Retalho is on the screen. */
@@ -45,6 +48,8 @@ declare global {
   }
 }
 
+/** How far to the side of the hero the test parcel falls: seen falling, a few steps to walk. */
+const TEST_PARCEL_AT = 2.5;
 const MAX_NUMBERS = 80;
 /** On a phone more than this would bury the hero. */
 const MAX_NUMBERS_PHONE = 32;
@@ -99,6 +104,9 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
   let lastMatch: Facts['last'] = null;
   let lastClass: ClassId = 'aprendiz';
   let roll: number | null = null;
+  /** A test parcel to drop, and how many were: their ids are below those of the match. */
+  let parcelAsked = false;
+  let testParcels = 0;
 
   const isOver = () => world.status === 'won' || world.status === 'lost';
 
@@ -107,6 +115,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
     saved = 0;
     demo = false;
     measuring = false;
+    parcelAsked = false;
     numbers = new DamageNumbers(numberLimit);
     clock.paused = document.hidden;
     clock.discard();
@@ -272,6 +281,12 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
         world.time = 0;
       }
       step(world, demo ? STILL : intent, STEP);
+      // Among the events of this step, so that it is seen and heard like any other.
+      if (parcelAsked) {
+        parcelAsked = false;
+        const { x, z } = world.player.pos;
+        dropParcel(world, { x: x + TEST_PARCEL_AT, z }, 0, -100 - ++testParcels);
+      }
       // Every step clears the events of the previous one.
       for (const e of world.events) {
         if (e.type === 'damage') numbers.push(e);
@@ -346,6 +361,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       at: (x: number, y: number) => villageView.at(x, y),
       fps: () => (frames.length < 2 ? 0 : ((frames.length - 1) * 1000) / (frames.at(-1)! - frames[0])),
       callKing: (classId: Exclude<ClassId, 'aprendiz'>) => jumpToKing(world, classId),
+      parcel: () => void (parcelAsked = true),
       sprites: scene.sprites,
       dangers: scene.dangers,
       measureSounds,
@@ -360,6 +376,11 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
         // Neither death nor cards may stop the measurement.
         Object.assign(world.player, { hp: 1e5, maxHp: 1e5, baseXp: -1e9, classXp: -1e9 });
         jogo.spawn(Math.min(TEST_CROWD, SPAWN.maxAlive - world.enemies.length));
+      },
+      parcel() {
+        if (place === 'village') return;
+        measuring = true;
+        jogo.parcel();
       },
       /** A new match, keeping the class if there is one, to try the boss at once. */
       richVillage: () => save.makeRich(),

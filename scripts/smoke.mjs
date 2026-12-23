@@ -2,15 +2,15 @@
 // Usage: npm run smoke   (or, with dist/ up to date: node scripts/smoke.mjs)
 // Screenshots go to SMOKE_OUT, or to .smoke/ in the project.
 // SMOKE_ONLY runs some parts only, so that several runs can share the work. The parts are pc,
-// celular, vila-pc, vila-celular, normal, imagens, audio and fps, separated by commas.
+// celular, vila-pc, vila-celular, itens-pc, itens-celular, normal, imagens, audio and fps, separated by commas.
 import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
-import { CARDS, CASTING, CLASSES, FORGE, KING, LEVELING, SCRAP, SLOT_PRICES } from '../src/sim/data.ts';
-import { KING_NAME } from '../src/sim/names.ts';
+import { CARDS, CASTING, CLASSES, FORGE, ITEMS, KING, LEVELING, SCRAP, SLOT_PRICES } from '../src/sim/data.ts';
+import { ITEM_NAMES, KING_NAME } from '../src/sim/names.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const out = path.resolve(process.env.SMOKE_OUT || path.join(root, '.smoke'));
@@ -773,6 +773,136 @@ async function village(browser, url, device) {
   return checks;
 }
 
+/**
+ * A parcel falls, is picked up and one of its three items is put on; then another one, with every place
+ * taken, says what it takes the place of. Short: the rest of the match is checked elsewhere.
+ */
+async function items(browser, url, device) {
+  const checks = [];
+  const check = (what, ok, detail = '') => checks.push({ what, ok: Boolean(ok), detail });
+  const { context, page, errors } = await openPage(browser, `${url}?teste`, device);
+  const touch = device.context.hasTouch === true;
+  const shot = (name) => page.screenshot({ path: path.join(out, `${device.name}-itens-${name}.png`) });
+  const press = async (selector) => {
+    const [x, y] = await page.evaluate((s) => {
+      const element = document.querySelector(s);
+      element.scrollIntoView({ block: 'center' });
+      const box = element.getBoundingClientRect();
+      return [box.x + box.width / 2, box.y + box.height / 2];
+    }, selector);
+    await (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  };
+  const player = () => page.evaluate(() => window.__jogo.world.player);
+  /** Drops a parcel, walks the hero onto it and waits for the choice. */
+  const openParcel = async (name) => {
+    await page.evaluate(() => window.__jogo.parcel());
+    await page.waitForFunction(() => window.__jogo.world.drops.some((d) => d.kind === 'embrulho'));
+    if (name) {
+      await page.waitForFunction(() => document.querySelector('.toast.show')?.textContent.startsWith('Um embrulho!'));
+      await shot(name);
+    }
+    await page.evaluate(() => {
+      const { world } = window.__jogo;
+      world.player.pos = { ...world.drops.find((d) => d.kind === 'embrulho').pos };
+    });
+    await page.waitForSelector('.overlay.parcel:not([hidden])');
+    await sleep(CARD_GUARD);
+  };
+  /** The three cards: whole inside the width of the screen, each with its drawing. */
+  const offered = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.overlay.parcel .card.item')].map((card) => {
+        const box = card.getBoundingClientRect();
+        return {
+          name: card.querySelector('strong').textContent,
+          drawn: card.querySelector('.item-art svg') !== null,
+          inside: box.left >= 0 && box.right <= window.innerWidth,
+          trade: card.querySelector('.trade')?.textContent.trim() ?? '',
+        };
+      }),
+    );
+  /** Picks the first card and says which item it was. */
+  const take = async () => {
+    const { id, level } = await page.evaluate(() => {
+      const [first] = window.__jogo.world.pending[0];
+      return { id: first.id.split(':')[1], level: first.level };
+    });
+    await press('.overlay.parcel .card');
+    await page.waitForSelector('.overlay', { state: 'hidden' });
+    return { id, level };
+  };
+  const icons = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.worn-item')].map((icon) => {
+        const box = icon.getBoundingClientRect();
+        return { label: icon.getAttribute('aria-label'), seen: box.width > 8 && box.height > 8 && box.right <= window.innerWidth, bottom: box.bottom / window.innerHeight };
+      }),
+    );
+
+  try {
+    await page.waitForFunction(() => window.__jogo?.world.time > 0);
+    // No level, so that only the parcels ask for a choice.
+    await page.evaluate(() => Object.assign(window.__jogo.world.player, { hp: 1e5, maxHp: 1e5, baseXp: -1e9, classXp: -1e9 }));
+
+    await openParcel('1-caiu');
+    const first = await offered();
+    check(
+      'o embrulho cai, o herói o pega e abre a escolha de 3 itens desenhados, inteiros na tela',
+      first.length === 3 && first.every((card) => card.drawn && card.inside),
+      first.map((card) => card.name).join(', '),
+    );
+    await shot('2-escolha');
+    const before = await player();
+    const taken = await take();
+    const after = await player();
+    const { place, levels } = ITEMS[taken.id];
+    const gained = levels[taken.level - 1].maxHp ?? 0;
+    check(
+      'o item escolhido fica no seu lugar e vale no mundo',
+      after.items[place]?.id === taken.id && after.items[place].level === taken.level && after.maxHp - before.maxHp === gained,
+      `${taken.id} nv. ${taken.level} em ${place}`,
+    );
+    const [icon, ...others] = await icons();
+    check(
+      'o ícone dele aparece na partida, longe do herói',
+      icon?.seen && icon.bottom < 0.4 && !others.length && icon.label.startsWith(ITEM_NAMES[taken.id]),
+      icon?.label,
+    );
+    await shot('3-icone');
+
+    // Every place taken by an item at its last level: whatever comes takes the place of one.
+    const worn = ['chapeuDeDedal', 'capaDeCortina', 'luvasDeForno', 'botasDeFeltro', 'botaoDaSorte'];
+    await page.evaluate(
+      (entries) => void (window.__jogo.world.player.items = Object.fromEntries(entries)),
+      worn.map((id) => [ITEMS[id].place, { id, level: 3 }]),
+    );
+    await openParcel();
+    const swaps = await offered();
+    check(
+      'um item que toma o lugar de outro diz qual sai',
+      swaps.length === 3 && swaps.every((card) => /^Troca: .+ nv\. 3$/.test(card.trade)),
+      swaps.map((card) => `${card.name} (${card.trade})`).join(', '),
+    );
+    await shot('4-troca');
+    const swapped = await take();
+    check('a troca é feita', (await player()).items[ITEMS[swapped.id].place].id === swapped.id);
+
+    await press('.pause-button');
+    await page.waitForSelector('.overlay[data-screen="pause"]:not([hidden])');
+    await sleep(CARD_GUARD);
+    const rows = await page.locator('.kit-row').allTextContents();
+    check('a pausa mostra os 5 lugares com o que cada item faz', rows.length === 5 && rows.every((row) => !row.includes('Vazio')), rows.length);
+    await page.evaluate(() => document.querySelector('.kit').scrollIntoView({ block: 'center' }));
+    await shot('5-pausa');
+  } catch (error) {
+    check('roteiro completo', false, String(error.stack ?? error.message));
+    await shot('erro').catch(() => {});
+  }
+  check('nenhum erro no console', errors.length === 0, errors.join(' | '));
+  await context.close();
+  return checks;
+}
+
 /** Without ?teste the page must not expose the match nor show the test panel. */
 async function checkNormalPage(browser, url) {
   const { context, page, errors } = await openPage(browser, url, DEVICES[0]);
@@ -891,8 +1021,8 @@ async function main() {
     const only = process.env.SMOKE_ONLY?.split(',').map((part) => part.trim());
     const wanted = (part) => !only || only.includes(part);
     const size = ({ context: { viewport } }) => `${viewport.width}x${viewport.height}`;
-    // The two devices play at the same time, then the village on both, and then the short checks.
-    for (const [prefix, script] of [['', play], ['vila-', village]]) {
+    // The two devices play at the same time, then the village and the items on both, and then the short checks.
+    for (const [prefix, script] of [['', play], ['vila-', village], ['itens-', items]]) {
       const devices = DEVICES.filter(({ name }) => wanted(prefix + name));
       const done = await Promise.all(devices.map((device) => script(browser, url, device)));
       devices.forEach((device, i) => report(`${prefix}${device.name} ${size(device)}`, done[i]));
