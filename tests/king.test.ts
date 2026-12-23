@@ -215,6 +215,14 @@ describe('o Rei em cena', () => {
     warn.mockRestore();
   });
 
+  it('fica por cima das marcas do chão, que são puxadas 1 unidade para a câmera', () => {
+    const scene = new THREE.Scene();
+    createKing(scene, { initTexture: () => {} });
+    const pulls = scene.children.flatMap((child) => (child as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material?.uniforms?.closer?.value ?? []);
+    expect(pulls).toHaveLength(2);
+    for (const pull of pulls) expect(pull).toBeGreaterThan(1.1);
+  });
+
   it('diz onde estão a coroa e as portas', async () => {
     const { king, bring } = stage();
     const check = () => {

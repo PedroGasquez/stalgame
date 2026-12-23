@@ -48,6 +48,8 @@ const RADIAN = Math.PI / 180;
 /** How far below the middle of his feet the lowest part of the picture touches the ground, and how high his top is over that. */
 const FLOOR = -0.8;
 const HEIGHT = 3.4;
+/** Units nearer than he is: the marks on the ground are pulled 1 to reach the knees of the creatures (WADE in marks.ts), but not him. */
+const CLOSER = LIFT + 1;
 /** How far the camera is, more or less (cameraDistance in scene.ts). */
 const DISTANCE = 25;
 /** Seconds without asking again for pictures that did not arrive. */
@@ -272,7 +274,7 @@ function pictureMesh(scene: THREE.Scene, sheet: Sheet, antialiased: boolean, fac
     pullX: { value: new THREE.Vector3() },
     pullY: { value: new THREE.Vector3() },
     late: { value: new THREE.Vector2() },
-    closer: { value: LIFT },
+    closer: { value: CLOSER },
     eyes: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) },
     lids: { value: new THREE.Vector4() },
     look: { value: new THREE.Vector3() },
@@ -651,7 +653,7 @@ export class KingSprite {
     uniforms.pullX.value.set(c, -s * tall, right);
     uniforms.pullY.value.set(s, c * tall, up);
     uniforms.ground.value.copy(ground);
-    uniforms.closer.value = LIFT + 0.6;
+    uniforms.closer.value = CLOSER + 0.6;
     this.paint(uniforms, pose, act);
     mesh.visible = true;
     // Where the top is seen, as a point that stands over him: things drawn there are nearer the camera.
