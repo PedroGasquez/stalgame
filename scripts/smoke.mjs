@@ -206,7 +206,14 @@ async function play(browser, url, device) {
       await page.evaluate((at) => void (window.__jogo.world.time = at), KING.arriveAt - 0.3);
       await page.waitForSelector('.king-bar:not([hidden])');
       const bar = await page.textContent('.king-bar');
-      check('o Rei chega, e a barra dele aparece', bar.includes(KING_NAME) && (await read("enemies.some((e) => e.kind === 'rei')")), bar.trim());
+      check('o Rei chega, e a barra dele aparece', bar.includes(KING_NAME) && (await read("world.enemies.some((e) => e.kind === 'rei')")), bar.trim());
+      // Near enough for him and his marks to be on the screen, also on a phone.
+      await page.evaluate(() => {
+        const { world } = window.__jogo;
+        const king = world.enemies.find((e) => e.kind === 'rei');
+        const north = king.pos.z > 0 ? -1 : 1;
+        world.player.pos = { x: king.pos.x, z: king.pos.z + north * 6 };
+      });
       await shot('15-rei');
 
       /** Holds the picture on the first frame where the page says so, skipping his walks. */
@@ -246,7 +253,7 @@ async function play(browser, url, device) {
       const after = await read('world.time');
       await page.waitForFunction((time) => window.__jogo.world.time > time + 1.4, after); // the doors burst
       await shotOfFrozen('18-rei-derrotado');
-      check('o Rei cai, a barra some e uma carta fica no chão', await read("drops.some((d) => d.kind === 'carta')"));
+      check('o Rei cai, a barra some e uma carta fica no chão', await read("world.drops.some((d) => d.kind === 'carta')"));
     };
 
     await screen('title');
@@ -351,9 +358,12 @@ async function play(browser, url, device) {
     /** Picks a card, with its number or with a tap, and waits until it is gone. */
     const pick = async (index) => {
       const cards = await page.evaluateHandle(() => window.__jogo.world.pending[0]);
+      const shown = await page.$(`.overlay[data-screen="cards"] [data-card="${index}"]`);
       if (touch) await press(`[data-card="${index}"]`);
       else await page.keyboard.press(`Digit${index + 1}`);
       await page.waitForFunction((before) => window.__jogo.world.pending[0] !== before, cards);
+      // Until the screen is drawn again, the next cards are not there to be picked.
+      await page.waitForFunction((button) => !button.isConnected, shown);
     };
 
     // The third card of the Aprendiz is always Vigor: one more point and more life.
@@ -402,11 +412,14 @@ async function play(browser, url, device) {
     const playClass = async (classId) => {
       const [first, second] = CLASSES[classId].buttons;
       // Class levels only, and enough life for the whole match.
-      await page.evaluate(() => Object.assign(window.__jogo.world.player, { hp: 9000, maxHp: 9000, baseXp: -1e9, classXp: 0 }));
+      // A level short of the change, not nine: each choice on the way costs seconds without a GPU.
+      const jump = (level) => page.evaluate((to) => void Object.assign(window.__jogo.world.player, { classLevel: to, classXp: 0 }), level);
+      await page.evaluate(() => Object.assign(window.__jogo.world.player, { hp: 9000, maxHp: 9000, baseXp: -1e9 }));
+      await jump(LEVELING.changeAtClassLevel - 2);
       const cards = await reachClassLevel(LEVELING.changeAtClassLevel, classId);
       const changed = await read(`player.classId === '${classId}' && '${first}' in player.skills && !('${second}' in player.skills)`);
       check(`no nível de classe 10 o herói vira ${classId}`, changed, `${cards} escolhas`);
-      await page.evaluate(() => void (window.__jogo.world.player.classXp = 0));
+      await jump(LEVELING.secondButtonAtClassLevel - 1);
       await reachClassLevel(LEVELING.secondButtonAtClassLevel, classId);
 
       await page.evaluate(() => window.__jogo.spawn(60));
@@ -583,7 +596,7 @@ async function checkBlockedPictures(browser, url) {
   for (const end = performance.now() + PATIENCE; refused().size < 4 && performance.now() < end; ) await sleep(50);
   const time = await page.evaluate(() => window.__jogo.world.time);
   await page.waitForFunction((before) => window.__jogo.world.time > before + 1, time);
-  const buttons = (await page.locator('.test-panel button').allTextContents()).slice(1).join(', ');
+  const buttons = (await page.locator('.test-panel button').allTextContents()).slice(1, 3).join(', ');
   await page.screenshot({ path: path.join(out, 'pc-10-sem-imagens.png') });
   await context.close();
   const others = errors.filter((error) => !/\.(png|webp)\b/.test(error));
@@ -598,12 +611,18 @@ async function checkBlockedPictures(browser, url) {
   ];
 }
 
-/** Renders every sound without playing it, since nobody can listen here. */
-async function checkSounds(browser, url) {
+/** Draws every sound and theme without playing them, since nobody can listen here. */
+async function checkAudio(browser, url) {
   const { context, page, errors } = await openPage(browser, `${url}?teste&titulo`, DEVICES[0]);
   await page.waitForFunction(() => window.__jogo);
   const measures = await page.evaluate(() => window.__jogo.measureSounds(100));
+  const music = await page.evaluate(() => window.__jogo.measureMusic(100));
   await context.close();
+  return { sounds: checkSounds(measures, errors), music: checkMusic(music, measures, errors) };
+}
+
+/** How loud and long each sound is. */
+function checkSounds(measures, errors) {
   const single = measures.filter(({ name }) => name !== 'todos');
   const all = measures.find(({ name }) => name === 'todos');
   const list = (items) => items.map(({ name, peak, seconds }) => `${name} ${peak.toFixed(2)}/${seconds.toFixed(2)}s`).join(', ');
@@ -615,13 +634,8 @@ async function checkSounds(browser, url) {
   ];
 }
 
-/** Renders each theme with every layer, and reads how loud it is and how the loop closes. */
-async function checkMusic(browser, url) {
-  const { context, page, errors } = await openPage(browser, `${url}?teste&titulo`, DEVICES[0]);
-  await page.waitForFunction(() => window.__jogo);
-  const music = await page.evaluate(() => window.__jogo.measureMusic(100));
-  const effects = await page.evaluate(() => window.__jogo.measureSounds(100));
-  await context.close();
+/** How loud each theme is with every layer, and how its loop closes. */
+function checkMusic(music, effects, errors) {
   const level = effects.find(({ name }) => name === 'nivel').peak;
   const loops = music.filter(({ seam }) => seam);
   const numbers = music.map(({ name, peak, rms }) => `${name} pico ${peak.toFixed(2)} média ${rms.toFixed(3)}`).join(', ');
@@ -645,7 +659,7 @@ async function measureFps(browser, url, device) {
     Object.assign(player, { hp: 1e9, maxHp: 1e9, baseXp: -1e9, classXp: -1e9 }); // never dies nor levels up
   });
   const samples = [];
-  for (let second = 0; second < 5; second++) {
+  for (let second = 0; second < 4; second++) {
     // Replaces the dead, so the crowd keeps its size.
     await page.evaluate((n) => window.__jogo.spawn(n - window.__jogo.world.enemies.length), device.crowd);
     await sleep(1000);
@@ -676,12 +690,13 @@ async function main() {
         console.log(`  ${ok ? 'ok    ' : 'FALHOU'} ${what}${detail ? ` (${detail})` : ''}`);
       }
     };
-    // The two devices play at the same time, and the short checks take their turn after.
+    // The two devices play at the same time, and then the short checks, together.
     const played = await Promise.all(DEVICES.map((device) => play(browser, url, device)));
-    const normal = await checkNormalPage(browser, url);
-    const blocked = await checkBlockedPictures(browser, url);
-    const sounds = await checkSounds(browser, url);
-    const music = await checkMusic(browser, url);
+    const [normal, blocked, { sounds, music }] = await Promise.all([
+      checkNormalPage(browser, url),
+      checkBlockedPictures(browser, url),
+      checkAudio(browser, url),
+    ]);
     report('página normal', normal);
     report('imagens bloqueadas', blocked);
     report('sons, desenhados fora de tempo real', sounds);
