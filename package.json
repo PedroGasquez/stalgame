@@ -12,7 +12,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "smoke": "npm run build && node scripts/smoke.mjs",
-    "balance": "node scripts/balance.mjs"
+    "balance": "node scripts/balance.mjs",
+    "sprites": "node scripts/bake-sprites.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"
