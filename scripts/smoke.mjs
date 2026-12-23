@@ -64,6 +64,57 @@ function installPageControls() {
   };
 }
 
+/**
+ * Runs in the page before the game. Notes in __folhasDesenhadas every hero sheet that a draw
+ * call really used, not only those that arrived.
+ */
+function watchHeroSheets() {
+  const names = new WeakMap();
+  const drawn = (window.__folhasDesenhadas = new Set());
+  const gl = WebGL2RenderingContext.prototype;
+  for (const method of ['texImage2D', 'texSubImage2D']) {
+    const original = gl[method];
+    gl[method] = function (...args) {
+      const name = args.at(-1)?.src?.match(/heroi-(\w+)-[^/]*\.png$/)?.[1];
+      if (name) names.set(this.getParameter(this.TEXTURE_BINDING_2D), name);
+      return original.apply(this, args);
+    };
+  }
+  const draw = gl.drawElementsInstanced;
+  gl.drawElementsInstanced = function (...args) {
+    const name = names.get(this.getParameter(this.TEXTURE_BINDING_2D));
+    if (name) drawn.add(name);
+    return draw.apply(this, args);
+  };
+}
+
+/** Pixels of the next frame, read before the browser takes them. Runs in the page. */
+function readNextFrame() {
+  return new Promise((resolve) =>
+    requestAnimationFrame(() => {
+      const canvas = document.querySelector('#game');
+      const gl = canvas.getContext('webgl2');
+      const { width, height } = canvas;
+      const pixels = new Uint8Array(width * height * 4);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      let translucent = 0;
+      for (let i = 3; i < pixels.length; i += 4) if (pixels[i] < 255) translucent++;
+      // How much of the middle, where the hero is, changed since the last call.
+      const side = Math.round(height / 9);
+      const left = Math.round((width - side) / 2);
+      const bottom = Math.round((height - side) / 2);
+      const middle = [];
+      for (let y = bottom; y < bottom + side; y++) {
+        middle.push(...pixels.subarray((y * width + left) * 4, (y * width + left + side) * 4));
+      }
+      const before = window.__meioAntes;
+      window.__meioAntes = middle;
+      const changed = before ? middle.filter((value, i) => Math.abs(value - before[i]) > 40).length / middle.length : 0;
+      resolve({ translucent, changed });
+    }),
+  );
+}
+
 /** Opens a page and collects everything that goes wrong in it. */
 async function openPage(browser, url, device, blocked) {
   const context = await browser.newContext(device.context);
@@ -75,6 +126,7 @@ async function openPage(browser, url, device, blocked) {
   page.on('requestfailed', (request) => errors.push(`${request.url()}: ${request.failure()?.errorText}`));
   if (blocked) await page.route(blocked, (route) => route.abort());
   await page.addInitScript(installPageControls);
+  await page.addInitScript(watchHeroSheets);
   await page.goto(url);
   return { context, page, errors };
 }
@@ -230,6 +282,18 @@ async function play(browser, url, device) {
     const paused = await page.isVisible('.overlay[data-screen="pause"]');
     check('ao voltar, o jogo continua pausado', paused);
     await shot('7-pausa');
+
+    // Paused, nothing else moves: what changes in the middle of the screen is the hero.
+    await page.evaluate(readNextFrame);
+    const still = await page.evaluate(readNextFrame);
+    await page.evaluate(() => void (window.__jogo.sprites.heroi.enabled = false));
+    const asShape = await page.evaluate(readNextFrame);
+    await page.evaluate(() => void (window.__jogo.sprites.heroi.enabled = true));
+    const percent = (value) => `${(value * 100).toFixed(1)}%`;
+    check('o herói na tela muda entre sprite e forma', still.changed === 0 && asShape.changed > 0.02, `${percent(still.changed)} -> ${percent(asShape.changed)}`);
+    const sheets = await page.evaluate(() => [...window.__folhasDesenhadas].sort().join(', '));
+    check('o herói é desenhado com as três folhas', sheets === 'atacar, correr, parado', sheets);
+
     const resumedAt = performance.now();
     await press('[data-action="resume"]');
     await page.waitForFunction((time) => window.__jogo.world.time > time, before);
@@ -245,6 +309,8 @@ async function play(browser, url, device) {
     await shot('8-teste');
     const bulim = '.test-panel button:nth-of-type(3)';
     await page.waitForFunction(() => window.__jogo.sprites.bulim.current);
+    const { translucent } = await page.evaluate(readNextFrame);
+    check('nenhum ponto da tela fica transparente com as sprites', translucent === 0, `${translucent} pontos`);
     const labels = [await page.textContent(bulim)];
     await shotOfFrozen('9-bulim-sprite');
     await press(bulim);
@@ -278,16 +344,17 @@ async function checkBlockedPictures(browser, url) {
   for (const end = performance.now() + PATIENCE; refused().size < 4 && performance.now() < end; ) await sleep(50);
   const time = await page.evaluate(() => window.__jogo.world.time);
   await page.waitForFunction((before) => window.__jogo.world.time > before + 1, time);
-  const { heroi, bulim } = await page.evaluate(() => {
-    const { sprites } = window.__jogo;
-    return { heroi: Boolean(sprites.heroi.current), bulim: Boolean(sprites.bulim.current) };
-  });
+  const buttons = (await page.locator('.test-panel button').allTextContents()).slice(1).join(', ');
   await page.screenshot({ path: path.join(out, 'pc-10-sem-imagens.png') });
   await context.close();
   const others = errors.filter((error) => !/\.png\b/.test(error));
   return [
     { what: 'as 4 imagens foram bloqueadas', ok: refused().size === 4, detail: [...refused()].join(', ') },
-    { what: 'o jogo segue com as formas', ok: !heroi && !bulim },
+    {
+      what: 'o jogo segue com as formas, e o painel diz por quê',
+      ok: buttons === 'Herói: forma (sprite falhou), Bulim: forma (sprite falhou)',
+      detail: buttons,
+    },
     { what: 'o jogo não registra nenhum erro', ok: !others.length, detail: others.join(' | ') },
   ];
 }

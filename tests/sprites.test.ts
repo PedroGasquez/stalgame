@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { directionIndex, frameIndex, HeroMotion, LIFT, SpriteBatch, SpriteSource, TILT } from '../src/view/sprites';
+import { COLORS } from '../src/view/shapes';
+import {
+  creatureMaterial, directionIndex, frameIndex, HERO_ORDER, HeroMotion, HeroSprite, LIFT, SpriteBatch, SpriteSource, TILT,
+} from '../src/view/sprites';
 
 const DEGREE = Math.PI / 180;
 
@@ -94,13 +97,29 @@ describe('SpriteSource', () => {
     expect(source.current).toBe('folha');
     expect(load).toHaveBeenCalledTimes(2);
   });
+
+  it('diz o que está sendo desenhado', async () => {
+    const load = vi.fn<() => Promise<string>>().mockRejectedValueOnce(new Error('sem rede')).mockResolvedValue('folha');
+    const source = new SpriteSource(load);
+    expect(source.state).toBe('shape');
+    source.enabled = true;
+    expect(source.state).toBe('loading');
+    await settle();
+    expect(source.state).toBe('failed');
+    source.enabled = true; // pressed again
+    expect(source.state).toBe('loading');
+    await settle();
+    expect(source.state).toBe('sprite');
+    source.enabled = false;
+    expect(source.state).toBe('shape');
+  });
 });
 
 describe('SpriteBatch', () => {
   const sheet = { frame: 128, directions: 8 as const, frames: 6, unitsPerFrame: 2, anchor: { x: 0.5, y: 0.8 } };
   const build = (max = 4) => {
     const scene = new THREE.Scene();
-    const batch = new SpriteBatch(scene, { sheet, texture: new THREE.Texture() }, max);
+    const batch = new SpriteBatch(scene, sheet, max, creatureMaterial(new THREE.Texture(), true));
     const mesh = scene.children[0] as THREE.Mesh<THREE.InstancedBufferGeometry>;
     return { batch, mesh, geometry: mesh.geometry };
   };
@@ -159,6 +178,96 @@ describe('SpriteBatch', () => {
     batch.begin();
     batch.end();
     expect(mesh.visible).toBe(false);
+  });
+});
+
+describe('creatureMaterial', () => {
+  it('nunca deixa a tela transparente, com ou sem antialiasing', () => {
+    for (const antialiased of [true, false]) {
+      const material = creatureMaterial(new THREE.Texture(), antialiased);
+      expect(material.alphaToCoverage).toBe(antialiased);
+      expect(material.blending).toBe(THREE.CustomBlending);
+      expect([material.blendSrc, material.blendDst]).toEqual([THREE.OneFactor, THREE.ZeroFactor]);
+      expect([material.blendSrcAlpha, material.blendDstAlpha]).toEqual([THREE.ZeroFactor, THREE.OneFactor]);
+    }
+  });
+});
+
+describe('HeroSprite', () => {
+  const sheet = { frame: 128, directions: 8 as const, frames: 6, unitsPerFrame: 2, anchor: { x: 0.5, y: 0.8 } };
+  const pos = { x: 10, z: -20 };
+  const hero = { pos, yaw: 0, speed: 0, flash: 0, classId: 'aprendiz' as const, fallen: false };
+  const build = () => {
+    const scene = new THREE.Scene();
+    const art = () => ({ sheet, texture: new THREE.Texture() });
+    const sprite = new HeroSprite(scene, { parado: art(), correr: art(), atacar: art() }, { clearDepth() {} });
+    const meshes = scene.children as THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>[];
+    const lantern = meshes.find(({ material }) => !(material instanceof THREE.ShaderMaterial))!;
+    const pictures = meshes.filter((mesh) => mesh !== lantern);
+    const drawn = () => {
+      const visible = pictures.filter((mesh) => mesh.visible);
+      expect(visible).toHaveLength(1); // one picture at a time
+      return visible[0];
+    };
+    return { sprite, lantern, pictures, drawn };
+  };
+
+  it('a lanterna fica na mão direita: na frente quando ela está do lado da câmera, atrás quando não', () => {
+    const { sprite, lantern, drawn } = build();
+    const inFront = Array.from({ length: 8 }, (_, direction) => {
+      sprite.draw(0, { ...hero, yaw: direction * 45 * DEGREE });
+      expect(drawn().renderOrder).toBe(HERO_ORDER);
+      expect(Math.hypot(lantern.position.x - pos.x, lantern.position.z - pos.z)).toBeLessThan(0.6);
+      return lantern.renderOrder > HERO_ORDER;
+    });
+    expect(inFront).toEqual([true, true, true, true, false, false, false, false]);
+    sprite.draw(0, hero); // facing the camera, his right is the left of the screen
+    expect(lantern.position.x).toBeLessThan(pos.x);
+    sprite.draw(0, { ...hero, yaw: Math.PI });
+    expect(lantern.position.x).toBeGreaterThan(pos.x);
+  });
+
+  it('caído, deita parado e sem lanterna, e levanta na partida seguinte', () => {
+    const { sprite, lantern, pictures, drawn } = build();
+    sprite.attack(0);
+    sprite.draw(0.1, { ...hero, fallen: true });
+    expect(drawn()).toBe(pictures[0]);
+    expect(Math.abs(drawn().material.uniforms.roll.value)).toBeGreaterThan(1.2);
+    expect(lantern.visible).toBe(false);
+    sprite.draw(0.1, hero);
+    expect(drawn().material.uniforms.roll.value).toBe(0);
+    expect(lantern.visible).toBe(true);
+  });
+
+  it('esquece o golpe quando começa outra partida', () => {
+    const { sprite, pictures, drawn } = build();
+    sprite.attack(0);
+    sprite.draw(0.01, hero);
+    expect(drawn()).toBe(pictures[2]);
+    sprite.reset();
+    sprite.draw(0.01, hero);
+    expect(drawn()).toBe(pictures[0]);
+  });
+
+  it('a Acendedora troca o gorro para vinho e o cachecol para brasa, em todas as folhas', () => {
+    const { sprite, pictures } = build();
+    const dressed = () => pictures.map(({ material }) => material.uniforms.dressed.value);
+    sprite.draw(0, hero);
+    expect(dressed()).toEqual([false, false, false]);
+    sprite.draw(0, { ...hero, classId: 'acendedora' });
+    expect(dressed()).toEqual([true, true, true]);
+    for (const [name, color] of [['cap', COLORS.wine], ['scarf', COLORS.ember]] as const) {
+      const shown = pictures[0].material.uniforms[name].value as THREE.Color;
+      const { r, g, b } = new THREE.Color(color);
+      expect(shown.r / shown.g).toBeCloseTo(r / g);
+      expect(shown.b / shown.g).toBeCloseTo(b / g);
+    }
+  });
+
+  it('mistura as bordas sem deixar a tela transparente', () => {
+    for (const { material } of build().pictures) {
+      expect([material.blending, material.transparent, material.alphaToCoverage]).toEqual([THREE.NormalBlending, true, false]);
+    }
   });
 });
 

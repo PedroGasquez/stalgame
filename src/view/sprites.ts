@@ -51,6 +51,7 @@ export class SpriteSource<T> {
   loaded: T | undefined;
   private wanted = false;
   private loading = false;
+  private failed = false;
 
   constructor(private readonly load: () => Promise<T>) {}
 
@@ -58,19 +59,31 @@ export class SpriteSource<T> {
     return this.wanted;
   }
 
+  /** Switching on after a failure tries again. */
   set enabled(value: boolean) {
     this.wanted = value;
     if (!value || this.loaded || this.loading) return;
     this.loading = true;
+    this.failed = false;
     this.load()
       .then((art) => (this.loaded = art))
-      .catch((error) => console.warn('Sprites fora do ar, seguem as formas:', error))
+      .catch((error) => {
+        this.failed = true;
+        console.warn('Sprites fora do ar, seguem as formas:', error);
+      })
       .finally(() => (this.loading = false));
   }
 
   /** What to draw with now; undefined means the shapes. */
   get current(): T | undefined {
     return this.wanted ? this.loaded : undefined;
+  }
+
+  /** What is drawn now. While it loads and when it failed, that is the shape. */
+  get state(): 'shape' | 'loading' | 'failed' | 'sprite' {
+    if (!this.wanted) return 'shape';
+    if (this.loaded) return 'sprite';
+    return this.failed ? 'failed' : 'loading';
   }
 }
 
@@ -131,11 +144,12 @@ const FRAGMENT = /* glsl */ `
     uniform vec3 scarf;
     uniform bool dressed;
     const vec3 LIGHT = vec3(0.2126, 0.7152, 0.0722);
-    // Skin, coat, boots and gloves share one hue. The cap is the only thing with far more green
-    // and blue than red, and the scarf the only one with almost no green under its red.
+    // Skin, coat, boots and gloves share one hue. The cap is the only thing with more green and
+    // blue than red, even in its shadows, and the scarf the only one with almost no green under
+    // its red.
     vec3 dress(vec3 c) {
       float shade = dot(c, LIGHT);
-      float isCap = smoothstep(0.35, 0.6, (min(c.g, c.b) - c.r) / max(max(c.g, c.b), 0.0001));
+      float isCap = smoothstep(0.24, 0.36, (min(c.g, c.b) - c.r) / max(max(c.g, c.b), 0.0001));
       float isScarf = smoothstep(0.21, 0.13, c.g / max(c.r, 0.0001)) * smoothstep(0.004, 0.02, c.r);
       return mix(mix(c, cap * shade, isCap), scarf * shade, isScarf);
     }
@@ -146,9 +160,13 @@ const FRAGMENT = /* glsl */ `
       if (texel.a < 0.02) discard;
       if (dressed) texel.rgb = dress(texel.rgb);
     #else
-      // The share of the pixel that is covered, for the antialiasing of the screen.
-      texel.a = (texel.a - 0.5) / max(fwidth(texel.a), 0.0001) + 0.5;
-      if (texel.a <= 0.0) discard;
+      #ifdef ALPHA_TO_COVERAGE
+        // The share of the pixel that is covered, for the antialiasing of the screen.
+        texel.a = (texel.a - 0.5) / max(fwidth(texel.a), 0.0001) + 0.5;
+        if (texel.a <= 0.0) discard;
+      #else
+        if (texel.a < 0.5) discard;
+      #endif
     #endif
     gl_FragColor = vec4(mix(texel.rgb * tint, vec3(1.0), vFlash), min(texel.a, 1.0));
     #include <colorspace_fragment>
@@ -156,12 +174,7 @@ const FRAGMENT = /* glsl */ `
   }
 `;
 
-/**
- * Creatures are cut out by alpha and write depth, so they need no sorting: whoever stands in
- * front hides the others, sprite or shape. The coverage given to the antialiasing keeps the
- * edges soft.
- */
-function spriteMaterial(texture: THREE.Texture): THREE.ShaderMaterial {
+function spriteMaterial(texture: THREE.Texture, settings: THREE.ShaderMaterialParameters): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
@@ -172,7 +185,25 @@ function spriteMaterial(texture: THREE.Texture): THREE.ShaderMaterial {
       roll: { value: 0 },
     },
     fog: true,
-    alphaToCoverage: true,
+    ...settings,
+  });
+}
+
+/**
+ * Creatures are cut out by alpha and write depth, so they need no sorting: whoever stands in
+ * front hides the others, sprite or shape. On an antialiased screen, alpha says how much of
+ * each pixel is covered and the edges are soft; otherwise they are cut in the middle.
+ */
+export function creatureMaterial(texture: THREE.Texture, antialiased: boolean): THREE.ShaderMaterial {
+  return spriteMaterial(texture, {
+    alphaToCoverage: antialiased,
+    // The colour replaces what is behind, but the alpha of the screen stays: below 1, the page
+    // would shine through the outline.
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.ZeroFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
   });
 }
 
@@ -217,9 +248,9 @@ export class SpriteBatch {
 
   constructor(
     scene: THREE.Scene,
-    { sheet, texture }: SheetArt,
+    sheet: Sheet,
     private readonly max: number,
-    material = spriteMaterial(texture),
+    material: THREE.ShaderMaterial,
   ) {
     const geometry = spriteGeometry(sheet, max);
     this.frames = sheet.frames;
@@ -341,18 +372,23 @@ export class HeroMotion {
     return shown;
   }
 
+  /** Forgets the previous match. */
+  reset(): void {
+    this.start('parado');
+  }
+
   private start(sheet: HeroSheet): void {
     this.sheet = sheet;
     this.at = 0;
   }
 }
 
-/** Drawn after the rest of the world without looking at depth, with soft edges. */
+/** Blended over the rest of the world without looking at depth, with soft edges. */
 function heroMaterial(texture: THREE.Texture, look: Record<string, THREE.IUniform>): THREE.ShaderMaterial {
-  const material = spriteMaterial(texture);
+  const material = spriteMaterial(texture, {
+    defines: { HERO: '' }, transparent: true, depthTest: false, depthWrite: false,
+  });
   Object.assign(material.uniforms, look); // the same objects in every sheet
-  Object.assign(material, { alphaToCoverage: false, transparent: true, depthTest: false, depthWrite: false });
-  material.defines = { HERO: '' };
   return material;
 }
 
@@ -377,7 +413,7 @@ export class HeroSprite {
     const perSheet = <V>(make: (name: HeroSheet) => V) =>
       Object.fromEntries(HERO_SHEETS.map((name) => [name, make(name)])) as Record<HeroSheet, V>;
     this.batches = perSheet(
-      (name) => new SpriteBatch(scene, art[name], 1, heroMaterial(art[name].texture, this.look)),
+      (name) => new SpriteBatch(scene, art[name].sheet, 1, heroMaterial(art[name].texture, this.look)),
     );
     this.motion = new HeroMotion(perSheet((name) => art[name].sheet.frames));
     this.lantern = new THREE.Mesh(
@@ -395,6 +431,12 @@ export class HeroSprite {
       this.batches[name].end();
     }
     this.lantern.visible = false;
+  }
+
+  /** Forgets the previous match. */
+  reset(): void {
+    this.motion.reset();
+    this.direction = 0;
   }
 
   /** A basic attack went out. Returns whether the hero will be seen giving it. */

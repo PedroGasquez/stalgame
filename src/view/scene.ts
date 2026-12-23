@@ -30,7 +30,8 @@ import {
   WHITE,
 } from './shapes';
 import {
-  directionIndex, frameIndex, HERO_ORDER, HeroSprite, loadBulim, loadHero, SpriteBatch, SpriteSource, TILT,
+  creatureMaterial, directionIndex, frameIndex, HERO_ORDER, HeroSprite, loadBulim, loadHero, SpriteBatch, SpriteSource,
+  TILT,
 } from './sprites';
 
 /** What the view remembers about a creature between frames. direction is the row of its sprite. */
@@ -119,8 +120,13 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   // Sprites arrive while the match runs. Until then, or switched off, the shapes stay.
   const upload = (texture: THREE.Texture) => renderer.initTexture(texture);
   const heroArt = new SpriteSource(async () => new HeroSprite(scene, await loadHero(upload), renderer));
+  // Asked is not given: the browser has the last word on antialiasing.
+  const antialiased = renderer.getContext().getContextAttributes()?.antialias ?? false;
   const creatureArt: Partial<Record<EnemyKind, SpriteSource<SpriteBatch>>> = {
-    bulim: new SpriteSource(async () => new SpriteBatch(scene, await loadBulim(upload), SPAWN.maxAlive + GHOSTS)),
+    bulim: new SpriteSource(async () => {
+      const { sheet, texture } = await loadBulim(upload);
+      return new SpriteBatch(scene, sheet, SPAWN.maxAlive + GHOSTS, creatureMaterial(texture, antialiased));
+    }),
   };
   heroArt.enabled = true;
   creatureArt.bulim!.enabled = true;
@@ -200,9 +206,9 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   };
 
   /** How fast the hero moved in the latest step, in units per second. */
-  function heroSpeed({ player, status }: World): number {
+  function heroSpeed({ player }: World): number {
     const moved = Math.hypot(player.pos.x - heroBefore.x, player.pos.z - heroBefore.z);
-    return status === 'playing' && moved > 0.005 ? moved / STEP : 0;
+    return moved > 0.005 ? moved / STEP : 0;
   }
 
   // -------------------------------------------------------------- effects
@@ -404,7 +410,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
 
   function drawHero(w: World, dt: number): void {
     const { player } = w;
-    const speed = heroSpeed(w);
+    const speed = w.status === 'playing' ? heroSpeed(w) : 0; // no steps, no walking
     const moving = speed > 0;
     if (moving) {
       const turn = Math.atan2(player.pos.x - heroBefore.x, player.pos.z - heroBefore.z) - heroYaw;
@@ -644,6 +650,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     heroBefore.x = heroBefore.z = 0;
     attackTimerBefore = heroYaw = heroFlash = walk = emberDebt = trauma = 0;
     cameraFollows = false;
+    heroArt.loaded?.reset();
   }
 
   resize();
