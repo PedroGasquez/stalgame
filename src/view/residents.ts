@@ -1,6 +1,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { FolkSheet } from '../../scripts/bake/layout.mjs';
+import alfineteSheet from '../assets/morador-alfinete.json';
+import alfineteUrl from '../assets/morador-alfinete.webp';
+import botaoSheet from '../assets/morador-botao.json';
+import botaoUrl from '../assets/morador-botao.webp';
+import bulimSheet from '../assets/morador-bulim.json';
+import bulimUrl from '../assets/morador-bulim.webp';
+import dedalSheet from '../assets/morador-dedal.json';
+import dedalUrl from '../assets/morador-dedal.webp';
+import fitaSheet from '../assets/morador-fita.json';
+import fitaUrl from '../assets/morador-fita.webp';
+import retrosSheet from '../assets/morador-retros.json';
+import retrosUrl from '../assets/morador-retros.webp';
 import type { Fighter, Vec } from '../sim/types';
 import { PLACES, type PlaceId } from '../village/map';
 import { type Act, actOf, type Facing, facingTo, type ResidentId, RESIDENTS } from './residentacts';
@@ -18,17 +30,18 @@ export type { ResidentId } from './residentacts';
 const PLACE = Object.fromEntries(PLACES.map(({ id, pos }) => [id, pos])) as Record<PlaceId, Vec>;
 
 /** Where the hammer of Mestre Dedal lands, from his feet. The same in scripts/bake/dedal.mjs. */
-const BESIDE = { x: -0.95, y: 0.78, z: 0.45 };
+export const BESIDE = { x: -0.95, y: 0.78, z: 0.45 };
 /** The same in the world: the sparks come from there. */
 export const ANVIL = { x: PLACE.dedal.x + BESIDE.x, y: BESIDE.y, z: PLACE.dedal.z + BESIDE.z };
 
-/** The sheets, as they are made. */
-const PICTURES: Partial<Record<ResidentId, Picture>> = {};
-
-const sheetOf = (id: ResidentId) => PICTURES[id]?.[1] as FolkSheet | undefined;
-
-/** How high a label must be to stay over the head of each one. */
-const TOPS: Record<PlaceId, number> = { dedal: 2.3, alfinete: 2.9, retros: 2.5, botao: 1.9, fita: 2.1, bulim: 1.7, mural: 0, portao: 0 };
+const PICTURES: Record<ResidentId, [string, FolkSheet]> = {
+  dedal: [dedalUrl, dedalSheet],
+  alfinete: [alfineteUrl, alfineteSheet],
+  retros: [retrosUrl, retrosSheet],
+  botao: [botaoUrl, botaoSheet],
+  fita: [fitaUrl, fitaSheet],
+  bulim: [bulimUrl, bulimSheet],
+};
 
 // ---------------------------------------------------------------- shapes
 
@@ -224,9 +237,7 @@ export function createResidents(
   let gone = false;
 
   async function dress(person: Resident): Promise<void> {
-    const picture = PICTURES[person.id];
-    if (!picture) return;
-    const { sheet, texture } = await load(picture, (ready) => gone || renderer.initTexture(ready));
+    const { sheet, texture } = await load(PICTURES[person.id], (ready) => gone || renderer.initTexture(ready));
     if (gone) {
       texture.dispose();
       return;
@@ -247,7 +258,7 @@ export function createResidents(
   function show({ shape, art, facing, id, pos }: Resident, { strip, frame, tall, roll, hop }: Act): void {
     const wide = 1 / Math.sqrt(tall);
     if (art) {
-      const { frames, acts } = sheetOf(id)!;
+      const [, { frames, acts }] = PICTURES[id];
       const picture = (acts[strip]?.[0] ?? 0) + frame;
       // Flat to the camera, going up is the same as going away.
       spot.x = pos.x;
@@ -267,7 +278,7 @@ export function createResidents(
   return {
     ready,
     /** How high something must be to stay over the head of each one. */
-    top: Object.fromEntries(Object.entries(TOPS).map(([id, high]) => [id, sheetOf(id as ResidentId)?.top ?? high])) as Record<PlaceId, number>,
+    top: Object.fromEntries(PLACES.map(({ id }) => [id, PICTURES[id as ResidentId]?.[1].top ?? 0])) as Record<PlaceId, number>,
     /** The light of the hour over their pictures, multiplied. */
     tint: (color: THREE.Color) => void tint.copy(color),
     /** Once in each picture of the village. */
@@ -282,7 +293,7 @@ export function createResidents(
         // Every eye is on the anvil while there is a weapon on it.
         if (!state.forge) person.facing = facingTo(pos, hero, person.facing);
         else person.facing = id === 'dedal' ? 0 : ANVIL.x > pos.x ? 1 : 7;
-        show(person, actOf(id, person.facing, time, speaker === id ? time - spokeAt : null, state, sheetOf(id)?.acts ?? {}));
+        show(person, actOf(id, person.facing, time, speaker === id ? time - spokeAt : null, state, PICTURES[id][1].acts));
       }
       forged.draw(state, time);
     },

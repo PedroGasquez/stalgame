@@ -17,7 +17,7 @@ const STEEL = 0x93a6b3;
 const WOOD = 0xb67a42;
 
 /** Where the hammer lands, from his feet. The same in src/view/residents.ts. */
-const ANVIL = [-0.95, 0.78, 0.45];
+export const ANVIL = [-0.95, 0.78, 0.45];
 
 const PROFILE = [[0, 0.27], [0.36, 0.28], [0.53, 0.42], [0.6, 0.68], [0.56, 0.93], [0.42, 1.13], [0.2, 1.22], [0, 1.24]];
 const trunk = around(PROFILE, { deep: 0.88 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cell, directionYaw, DIRECTIONS, fit, outline, shrink, toPetrol } from '../scripts/bake/layout.mjs';
+import { cell, directionYaw, DIRECTIONS, fit, inRows, outline, shrink, toPetrol } from '../scripts/bake/layout.mjs';
 import { ANKLE, runningFoot, STRIDE } from '../scripts/bake/poses.mjs';
 import { chunksOf, continueColour, joinAlpha } from '../scripts/bake/webp.mjs';
 
@@ -22,6 +22,20 @@ describe('a ordem dos quadros na folha', () => {
   it('recomeça depois do último quadro e da última direção', () => {
     expect(cell(3, 10, 10, 160)).toEqual(cell(3, 0, 10, 160));
     expect(cell(-1, 2, 10, 160)).toEqual({ x: 320, y: 1120 });
+  });
+
+  it('uma tira comprida vira várias linhas, na ordem da leitura', () => {
+    const [size, frames, columns] = [3, 7, 3];
+    const strip = new Uint8ClampedArray(size * frames * size * 4);
+    for (let i = 0; i < strip.length; i++) strip[i] = Math.floor((Math.floor(i / 4) % (size * frames)) / size) + 1;
+    const { pixels, rows } = inRows(strip, size, frames, columns);
+    expect(rows).toBe(3);
+    expect(pixels.length).toBe(columns * size * rows * size * 4);
+    const at = (x: number, y: number) => pixels[(y * columns * size + x) * 4];
+    for (let picture = 0; picture < columns * rows; picture++) {
+      const { x, y } = cell(Math.floor(picture / columns), picture % columns, columns, size);
+      for (const [dx, dy] of [[0, 0], [2, 1], [2, 2]]) expect(at(x + dx, y + dy)).toBe(picture < frames ? picture + 1 : 0);
+    }
   });
 
   it('gira para a esquerda visto de cima, a partir da câmera (+z)', () => {

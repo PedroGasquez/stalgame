@@ -45,14 +45,19 @@ export function facingTo(from: Vec, to: Vec, previous: Facing): Facing {
   return angle > 0 ? 1 : 7;
 }
 
-/** How each one breathes, and how often he does what only he does: seconds between two times, pictures per second. */
-const HABITS: Record<ResidentId, { breath: number; depth: number; sway: number; every: number; fps: number }> = {
-  dedal: { breath: 2.9, depth: 0.016, sway: 0, every: 6.5, fps: 12 },
-  alfinete: { breath: 3.4, depth: 0.009, sway: 0.008, every: 8, fps: 9 },
-  retros: { breath: 2.6, depth: 0.012, sway: 0.014, every: 7, fps: 10 },
-  botao: { breath: 1.7, depth: 0.016, sway: 0.02, every: 5.5, fps: 10 },
-  fita: { breath: 4, depth: 0.007, sway: 0, every: 9, fps: 8 },
-  bulim: { breath: 2.2, depth: 0.02, sway: 0.02, every: 5, fps: 12 },
+/**
+ * How each one breathes and sways: seconds of one breath and of one sway, how much taller he gets
+ * and how far he leans. And how often he does what only he does: seconds between two times, and
+ * pictures per second.
+ */
+const HABITS: Record<ResidentId, { breath: number; depth: number; swing: number; sway: number; every: number; fps: number }> = {
+  dedal: { breath: 2.9, depth: 0.016, swing: 6, sway: 0, every: 6.5, fps: 12 },
+  alfinete: { breath: 3.4, depth: 0.009, swing: 6.8, sway: 0.008, every: 8, fps: 9 },
+  retros: { breath: 2.6, depth: 0.012, swing: 5.2, sway: 0.014, every: 7, fps: 10 },
+  botao: { breath: 1.7, depth: 0.016, swing: 3.4, sway: 0.02, every: 5.5, fps: 10 },
+  // She is the one in a rocking chair.
+  fita: { breath: 4, depth: 0.007, swing: 3.2, sway: 0.04, every: 9, fps: 8 },
+  bulim: { breath: 2.2, depth: 0.02, swing: 4.4, sway: 0.02, every: 5, fps: 12 },
 };
 export const RESIDENTS = Object.keys(HABITS) as ResidentId[];
 
@@ -117,7 +122,7 @@ const count = (strips: Strips, strip: Strip) => strips[strip]?.[1] ?? 1;
  */
 export function actOf(id: ResidentId, facing: Facing, time: number, spoke: number | null, { forge }: Pick<VillageState, 'forge'>, strips: Strips): Act {
   const place = RESIDENTS.indexOf(id);
-  const { breath, depth, sway, every, fps } = HABITS[id];
+  const { breath, depth, swing, sway, every, fps } = HABITS[id];
   if (forge && id === 'dedal') {
     const act = { martela: hammering, sucesso: cheering, falha: despairing }[forge.act](forge.progress, time);
     return { ...act, frame: Math.min(act.frame, count(strips, act.strip) - 1) };
@@ -125,10 +130,12 @@ export function actOf(id: ResidentId, facing: Facing, time: number, spoke: numbe
   const own = time + place * 1.37;
   const calm = {
     tall: 1 + depth * Math.sin((own / breath) * TAU),
-    roll: sway * Math.sin((own / breath / 2) * TAU),
+    roll: sway * Math.sin((own / swing) * TAU),
     hop: 0,
   };
-  const side = <T extends 'parado' | 'fala'>(name: T) => (facing ? `${name}${facing}` : name) as Strip;
+  // Not everybody has pictures looking to the side.
+  const turned = facing !== 0 && strips[`parado${facing}`] !== undefined;
+  const side = (name: 'parado' | 'fala') => (turned ? `${name}${facing}` : name) as Strip;
   // Closed for a moment, now and then twice.
   const blink = own % 3.3 < 0.13 || (own % 9.9 > 0.26 && own % 9.9 < 0.38);
   const still: Act = { ...calm, strip: side('parado'), frame: blink ? count(strips, side('parado')) - 1 : 0 };
@@ -149,6 +156,6 @@ export function actOf(id: ResidentId, facing: Facing, time: number, spoke: numbe
   }
   const pictures = count(strips, 'gesto');
   const into = own % every;
-  if (!facing && strips.gesto && into < pictures / fps) return { ...calm, strip: 'gesto', frame: Math.floor(into * fps) };
+  if (!turned && strips.gesto && into < pictures / fps) return { ...calm, strip: 'gesto', frame: Math.floor(into * fps) };
   return still;
 }

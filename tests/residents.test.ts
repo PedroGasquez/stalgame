@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { ANVIL as MODELLED } from '../scripts/bake/dedal.mjs';
+import type { FolkSheet } from '../scripts/bake/layout.mjs';
 import type { Vec } from '../src/sim/types';
+import { portrait } from '../src/view/portraits';
 import { type Act, actOf, type Facing, facingTo, type ResidentId, RESIDENTS } from '../src/view/residentacts';
-import { ANVIL, createResidents } from '../src/view/residents';
+import { ANVIL, BESIDE, createResidents } from '../src/view/residents';
 import type { SheetArt } from '../src/view/sprites';
 import { BLOWS, FORGE_TIME, type ForgeAct, type VillageState } from '../src/view/villagestate';
 import { OBSTACLES, PLACES } from '../src/village/map';
+
+const { readdirSync, readFileSync, statSync } = await import('node:fs' as string);
 
 const CALM: VillageState = { classId: 'espadachim', talking: null, forge: null };
 const FAR: Vec = { x: 0, z: 60 };
@@ -69,6 +74,14 @@ describe('o que os moradores fazem', () => {
     }
   });
 
+  it('quem não tem imagens de lado continua piscando, falando e fazendo o seu gesto', () => {
+    const { parado, fala, gesto } = strips;
+    const seen = Array.from({ length: 900 }, (_, i) => actOf('bulim', 7, i / 30, null, CALM, { parado, fala, gesto }));
+    expect(new Set(seen.map(({ strip }) => strip))).toEqual(new Set(['parado', 'gesto']));
+    expect(seen.some(({ strip, frame }) => strip === 'parado' && frame === 1)).toBe(true);
+    expect(actOf('bulim', 1, 9, 0.1, CALM, { parado, fala, gesto }).strip).toBe('fala');
+  });
+
   it('nunca pedem um quadro que a folha não tem', () => {
     const states = [CALM, ...(['martela', 'sucesso', 'falha'] as const).flatMap((act) => moments.map((t) => at(act, t)))];
     for (const id of RESIDENTS) {
@@ -111,6 +124,56 @@ describe('o que os moradores fazem', () => {
     for (const id of RESIDENTS) {
       expect(Math.max(...moments.map((t) => actOf(id, 0, t, null, at('sucesso', t), strips).hop))).toBeGreaterThan(0.1);
     }
+  });
+});
+
+describe('as imagens dos moradores', () => {
+  const ASSETS = new URL('../src/assets/', import.meta.url);
+  const sheetOf = (id: ResidentId) => JSON.parse(readFileSync(new URL(`morador-${id}.json`, ASSETS), 'utf8')) as FolkSheet;
+
+  it('a folha de cada um tem todos os quadros que ele pode pedir', () => {
+    /** A minute of peace, half of it talking, and the three acts of the forge. */
+    const life: [VillageState, number, number | null][] = [
+      ...Array.from({ length: 1800 }, (_, i): [VillageState, number, number | null] => [CALM, i / 30, i < 900 ? null : (i - 900) / 30]),
+      ...(['martela', 'sucesso', 'falha'] as const).flatMap((act) => moments.map((t): [VillageState, number, null] => [at(act, t), t * 2, null])),
+    ];
+    for (const id of RESIDENTS) {
+      const { acts, frames, directions, frame: side } = sheetOf(id);
+      const last = Math.max(...Object.values(acts).map(([first, many]) => first + many));
+      expect(last).toBeLessThanOrEqual(frames * directions);
+      expect(Math.max(frames, directions) * side, `${id} cabe em qualquer placa de vídeo`).toBeLessThanOrEqual(2048);
+      const asked = new Map<string, number>();
+      for (const facing of [0, 1, 7] as const) {
+        for (const [state, time, spoke] of life) {
+          const { strip, frame } = actOf(id, facing, time, spoke, state, acts);
+          asked.set(strip, Math.max(asked.get(strip) ?? 0, frame + 1));
+        }
+      }
+      for (const [strip, many] of asked) expect(acts[strip]?.[1], `${id} ${strip}`).toBeGreaterThanOrEqual(many);
+      // And nothing was drawn for nobody to see.
+      for (const [strip, [, many]] of Object.entries(acts)) expect(asked.get(strip), `${id} ${strip}`).toBe(many);
+    }
+  });
+
+  it('o martelo da imagem bate no mesmo lugar que o do jogo', () => {
+    expect([BESIDE.x, BESIDE.y, BESIDE.z]).toEqual(MODELLED);
+  });
+
+  it('cada um tem um retrato para cada humor, e o mural e o portão nenhum', () => {
+    const src = (html: string) => /src="([^"]+)"/.exec(html)?.[1] ?? '';
+    for (const id of RESIDENTS) {
+      expect(src(portrait(id))).toContain(`retrato-${id}-fala`);
+      expect(src(portrait(id, 'alegre'))).toContain(`retrato-${id}-alegre`);
+      expect(src(portrait(id, 'triste'))).toMatch(new RegExp(`retrato-${id}-(triste|fala)`));
+    }
+    expect(portrait('mural') + portrait('portao', 'alegre')).toBe('');
+  });
+
+  it('tudo junto pesa no máximo 550 KB', () => {
+    const files = (readdirSync(ASSETS) as string[]).filter((name) => /^(morador|retrato)-.*webp$/.test(name));
+    expect(files.length).toBeGreaterThan(RESIDENTS.length * 3);
+    const total = files.reduce((sum, name) => sum + statSync(new URL(name, ASSETS)).size, 0);
+    expect(total / 1024).toBeLessThan(550);
   });
 });
 
