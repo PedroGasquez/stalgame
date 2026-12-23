@@ -380,6 +380,12 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
         case 'cardFound':
           cards.take(e.card, w.player.pos);
           break;
+        case 'parcelDrop':
+          cards.parcelDrop(e.pos);
+          break;
+        case 'parcelOpened':
+          cards.parcelOpen(e.pos);
+          break;
         case 'angered':
           anger(e.pos);
           break;
@@ -496,6 +502,10 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     const age = clock - born;
     if (d.kind === 'carta') {
       cards.draw(d.card!, d.pos.x, d.pos.z, age, d.id % 7);
+      return;
+    }
+    if (d.kind === 'embrulho') {
+      cards.drawParcel(d.pos.x, d.pos.z, age, Math.abs(d.id) % 7, d.value > 0);
       return;
     }
     const jump = Math.min(1, age / DROP_TIME);
@@ -723,7 +733,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       creatureArt[kind].loaded?.end();
     }
     for (const kind of DROP_KINDS) drops[kind].flush();
-    cards.flush();
+    cards.flush(dt);
     for (const batch of [shadows, marks, danger, behind, over, ribbons, particles]) batch.flush();
     placeCamera(dt);
     daylight.copy(WHITE).lerp(DUSK, kingFx.dusk());
@@ -771,7 +781,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     cameraFollows = false;
     heroArt.loaded?.reset();
     held.reset();
-    for (const part of [fx, castFx, ceremony, kingFx, kingSigns, totals]) part.clear();
+    for (const part of [fx, castFx, ceremony, kingFx, kingSigns, totals, cards]) part.clear();
   }
 
   resize();

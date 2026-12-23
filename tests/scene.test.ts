@@ -297,3 +297,49 @@ describe('tremor da tela', () => {
     vi.mocked(Math.random).mockRestore();
   });
 });
+
+describe('embrulho no chão', () => {
+  const marked = vi.spyOn(MarkBatch.prototype, 'add');
+  const HERE = { x: 3, z: 1 };
+  /** Looks drawn this long after a parcel fell. value: 1 is the one of the Rei. */
+  const looks = (seconds: number, value = 0) => {
+    scene.reset();
+    world.enemies = [];
+    world.drops = [{ id: -1, kind: 'embrulho', value, pos: { ...HERE }, pulled: false }];
+    scene.afterStep({ ...world, events: [{ type: 'parcelDrop', pos: { ...HERE } }] });
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      marked.mockClear();
+      scene.render(world, []);
+    }
+    return marked.mock.calls.map(([, look]) => look);
+  };
+
+  it('cai com um clarão e fica com uma luz de duas cores, que nenhuma carta tem', () => {
+    const first = looks(0.1);
+    expect(first).toContain(LOOK.flash);
+    const later = looks(4);
+    expect(later).not.toContain(LOOK.flash);
+    expect(later).not.toContain(LOOK.beam);
+    const fans = marked.mock.calls.filter(([, look]) => look === LOOK.fan);
+    expect(fans).toHaveLength(2);
+    expect(fans[0][3]).not.toEqual(fans[1][3]);
+    for (const [matrix] of fans) expect(matrix.elements[12]).toBeCloseTo(HERE.x);
+  });
+
+  it('aberto, estoura uma vez e some', () => {
+    looks(3);
+    world.drops = [];
+    scene.afterStep({ ...world, events: [{ type: 'parcelOpened', pos: { ...HERE } }] });
+    const seen = (seconds: number) => {
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        marked.mockClear();
+        scene.render(world, []);
+      }
+      return marked.mock.calls.map(([, look]) => look);
+    };
+    expect(seen(0.1)).toContain(LOOK.flash);
+    const after = seen(1);
+    expect(after).not.toContain(LOOK.flash);
+    expect(after).not.toContain(LOOK.fan);
+  });
+});

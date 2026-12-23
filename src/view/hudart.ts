@@ -3,21 +3,21 @@ import type { ClassId } from '../sim/types';
 // Drawings of the interface, as SVG text: the hero of each class, dressed as on the field, and what
 // the short notices are about. In a head, 0 is the middle of the face, which is about 64 wide.
 
-const INK = '#45220f';
+export const INK = '#45220f';
 const HAIR = '#6b3d28';
 
-const shape = (d: string, fill: string, more = '') => `<path d="${d}" fill="${fill}" ${more}/>`;
-const line = (d: string, color: string, width: number, more = '') =>
+export const shape = (d: string, fill: string, more = '') => `<path d="${d}" fill="${fill}" ${more}/>`;
+export const line = (d: string, color: string, width: number, more = '') =>
   `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${more}/>`;
-const dot = (x: number, y: number, rx: number, ry: number, fill: string, more = '') =>
+export const dot = (x: number, y: number, rx: number, ry: number, fill: string, more = '') =>
   `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${fill}" ${more}/>`;
 /** Everything inside has the outline of the drawing. */
-const inked = (inside: string, width = 3) =>
+export const inked = (inside: string, width = 3) =>
   `<g stroke="${INK}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round">${inside}</g>`;
-const at = (x: number, y: number, inside: string, turn = 0, size = 1) =>
+export const at = (x: number, y: number, inside: string, turn = 0, size = 1) =>
   `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${size})">${inside}</g>`;
 /** Light above, shadow below. */
-const down = (id: string, stops: string[]) =>
+export const down = (id: string, stops: string[]) =>
   `<linearGradient id="${id}" x1=".3" y1="0" x2=".6" y2="1">${stops
     .map((color, i) => `<stop offset="${i / (stops.length - 1)}" stop-color="${color}"/>`).join('')}</linearGradient>`;
 
@@ -217,7 +217,7 @@ export function kingFace(shown: KingMood = 'calm'): string {
 
 // ---------------------------------------------------------------- notices
 
-type Notice = 'sucata' | 'pocao' | 'ima' | 'carta';
+type Notice = 'sucata' | 'pocao' | 'ima' | 'carta' | 'embrulho';
 
 /** The same things that lie on the ground. */
 const THINGS: Record<Notice, string> = {
@@ -225,6 +225,7 @@ const THINGS: Record<Notice, string> = {
   pocao: inked(shape('M14 3h8v5h-8z', '#8a5632') + shape('M14.5 8h7v5c6 2 9 6 9 11 0 6-5 10-12.5 10S5.5 30 5.5 24c0-5 3-9 9-11z', '#ea4c6a'), 2.6) + dot(12, 21, 2.4, 3.6, '#fff', 'opacity=".85"') + dot(22, 27, 1.8, 1.8, '#ffc2cc'),
   ima: inked(shape('M5 30V17C5 0 31 0 31 17V30H22V17C22 11 14 11 14 17V30z', '#d8432f') + shape('M5 23h9v7H5zM22 23h9v7h-9z', '#f1f5f6'), 2.6) + line('M9 15c0-4 2-6 4-7', '#fff', 2.2, 'opacity=".7"'),
   carta: inked('<rect x="7" y="3.5" width="22" height="29" rx="4" fill="#fff4da"/><rect x="11" y="8" width="14" height="14" rx="2.5" fill="#2f9aa2" stroke-width="2"/>', 2.6) + line('M11.5 27h13', '#d8432f', 2.6, 'stroke-dasharray="3.5 3.5"') + shape('M18 10l1.5 3.5 3.5 1.5-3.5 1.5L18 20l-1.5-3.5L13 15l3.5-1.5z', '#ffd75e'),
+  embrulho: inked(shape('M5.5 14.5C3 21 3.5 28 6 32H30C32.5 28 33 21 30.5 14.5z', '#ff9632') + shape('M15 14.5H21V32H15zM18 13C14 3 4 1.5 4.5 7.5C5 12.5 12 14 18 13C22 3 32 1.5 31.5 7.5C31 12.5 24 14 18 13z', '#25b9c4'), 2.6) + dot(10, 21, 2, 2, '#fff4d6') + dot(26, 26, 2, 2, '#fff4d6'),
 };
 
 /** What a short notice is about. */

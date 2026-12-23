@@ -51,6 +51,11 @@ export const LOOK = {
   scorch: 21,
   /** Rays of light behind something. at: how far they reach. extra: turn. */
   rays: 22,
+  /**
+   * Light that comes out of something open: thin at its foot and wide at the top, on a square that stands up.
+   * Every other stripe is empty, for a second one of another colour. at: how much of it is open. extra: slides the stripes.
+   */
+  fan: 23,
 } as const;
 
 /** What a batch can show: painters written in GLSL, and the number of the look that each of them paints. */
@@ -488,6 +493,16 @@ const COMMON = /* glsl */ `
 
   void shade() {
     lay(tone, smoothstep(t * 0.6, t * 2.6, r));
+  }
+
+  void fan() {
+    float up = vAt.y * 0.5 + 0.5;
+    float across = vAt.x / (0.2 + 0.8 * t * up);
+    float body = (1.0 - smoothstep(0.62, 1.0, abs(across))) * smoothstep(0.0, 0.05, up) * (1.0 - smoothstep(0.2, 0.95, up / max(t, 0.001)));
+    float stripe = abs(fract(across * 1.5 + extra) - 0.5) * 2.0;
+    float ray = smoothstep(0.42, 0.58, stripe);
+    lay(tone, 0.8 * body * ray);
+    lay(PALE, 0.9 * body * ray * smoothstep(0.7, 0.95, stripe) * (1.0 - smoothstep(0.0, 0.6, up)));
   }
 `;
 

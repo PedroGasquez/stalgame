@@ -53,6 +53,7 @@ export const DROP_COLOR: Record<Drop['kind'], THREE.Color> = {
   sucata: new THREE.Color(COLORS.brass),
   pocao: ROSE,
   carta: CREAM,
+  embrulho: new THREE.Color(0xff9632),
 };
 
 type Triple = [number, number, number];
@@ -206,8 +207,8 @@ function gem(): THREE.BufferGeometry {
   return g;
 }
 
-/** Everything the crowd leaves on the ground, with an outline, because the field is bright. */
-export const DROP_SHAPES: Record<Exclude<Drop['kind'], 'carta'>, () => THREE.BufferGeometry[]> = {
+/** The small things that the crowd leaves on the ground, with an outline, because the field is bright. The others are in carddrops.ts. */
+export const DROP_SHAPES: Record<Exclude<Drop['kind'], 'carta' | 'embrulho'>, () => THREE.BufferGeometry[]> = {
   // A bead of memory.
   xp: () => [gem(), outline(new THREE.OctahedronGeometry(0.235), 0x07333f, [0, 0, 0], [1, 1.36, 1])],
   // A brass nut.
