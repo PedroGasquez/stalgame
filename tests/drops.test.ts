@@ -87,7 +87,7 @@ describe('itens soltos', () => {
       const angle = w.rng() * Math.PI * 2;
       const rolls = [i / 200, 0, 0.5, 0]; // direction, then both extra items
       const seeded = w.rng;
-      w.rng = () => rolls.shift()!;
+      w.rng = () => rolls.shift() ?? 0.99;
       const items = deathAt(w, 60 * Math.cos(angle), 60 * Math.sin(angle));
       w.rng = seeded;
       expect(items).toHaveLength(3);
