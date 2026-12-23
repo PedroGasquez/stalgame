@@ -324,11 +324,11 @@ const PAINTERS = /* glsl */ `
   }
 `;
 
-const { fall, drop, lane, dizzy, yarn, puff, glory } = KING_LOOK;
+const { fall, drop, lane, dizzy, shirt, sock, trousers, button, yarn, puff, glory } = KING_LOOK;
 export const KING_PICTURES: Pictures = {
   painters: PAINTERS,
   looks: KING_LOOK,
-  // The danger, and what he spits, which would come out of his doors cut in half.
-  wading: [fall, drop, lane, dizzy, yarn, puff],
-  standing: [glory],
+  wading: [fall, drop, lane, dizzy],
+  // Whole in front of a creature or whole behind it, never cut in half.
+  standing: [shirt, sock, trousers, button, yarn, puff, glory],
 };

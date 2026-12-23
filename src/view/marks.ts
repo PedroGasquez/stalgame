@@ -57,14 +57,17 @@ export const LOOK = {
 export type Pictures = {
   painters: string;
   looks: Record<string, number>;
-  /** Looks that cover whoever stands right on them, or right behind them, up to the knees. */
+  /** Looks that cover whoever stands on them up to the knees, so that a crowd does not hide them. */
   wading?: number[];
   /** Looks that stand on the ground at the middle of their square, facing the camera, like the creatures. */
   standing?: number[];
 };
 
-/** How much nearer, in units, the depth of the ones that wade is. On the screen they stay where they are. */
-const WADE = 1;
+/**
+ * How much nearer, in units, the depth of those looks is. On the screen they stay where they are.
+ * With more than this the smallest creatures would sink past their faces.
+ */
+const WADE = 0.75;
 
 const isOneOf = (looks: number[] = []) => looks.map((look) => `mark.x == ${look.toFixed(1)}`).join(' || ') || 'false';
 
