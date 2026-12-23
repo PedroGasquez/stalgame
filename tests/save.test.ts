@@ -186,7 +186,7 @@ const UNLUCKY = () => 0.999999;
 
 describe('a forja', () => {
   it('até +4 nunca falha e custa só sucata', () => {
-    const save = stored({ sucata: 560 });
+    const save = stored({ sucata: FORGE.sucata.slice(0, FORGE.safeLevel).reduce((sum, price) => sum + price) });
     for (let level = 1; level <= FORGE.safeLevel; level++) {
       expect(save.forge('mago', UNLUCKY)).toEqual({ ok: true, level });
     }

@@ -255,8 +255,9 @@ export const FORGE = {
   /** A failure takes one level, never below this one. */
   safeLevel: 4,
   chance: [1, 1, 1, 1, 0.8, 0.7, 0.6, 0.5, 0.45, 0.4],
-  sucata: [60, 100, 160, 240, 320, 420, 540, 680, 840, 1000],
-  retalhos: [0, 0, 0, 0, 1, 2, 3, 4, 5, 6],
+  // Set by what the auto-player earns, about 850 sucata and 4 retalhos a match: see the README.
+  sucata: [200, 400, 600, 800, 800, 800, 850, 850, 900, 900],
+  retalhos: [0, 0, 0, 0, 1, 1, 2, 2, 3, 4],
 };
 
 /** Retalhos given for a spare card. */

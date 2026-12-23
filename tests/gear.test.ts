@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { playMatch } from '../scripts/autoplayer';
 import { damageRoll } from '../src/sim/combat';
 import { findCard } from '../src/sim/cards';
-import { FORGE } from '../src/sim/data';
+import { FORGE, SLOT_PRICES } from '../src/sim/data';
 import type { CardId, ClassId, Gear } from '../src/sim/types';
 import { createWorld } from '../src/sim/world';
 
@@ -68,4 +68,41 @@ describe('sem nada comprado a partida é a mesma de antes da vila', () => {
   ])('semente %i, %s', (seed, classId, cards, before) => {
     expect(playMatch(seed, classId, cards)).toMatchObject(before);
   }, 60_000);
+});
+
+describe('o preço de tudo', () => {
+  /** Expected price of going from +0 to `top`, failures counted. */
+  function expected(price: number[], top: number): number {
+    let total = 0;
+    let last = 0;
+    for (let level = 0; level < top; level++) {
+      // A failure above the safe level has the level below to climb again.
+      const fall = level > FORGE.safeLevel ? (1 - FORGE.chance[level]) * last : 0;
+      last = (price[level] + fall) / FORGE.chance[level];
+      total += last;
+    }
+    return total;
+  }
+  // What a match gives at least: measured with the auto-player.
+  const MATCH = 850;
+
+  it('a primeira melhoria cabe na primeira partida, e +4 leva de 3 a 5', () => {
+    expect(FORGE.sucata[0]).toBeLessThanOrEqual(MATCH / 2);
+    const matches = Math.ceil(expected(FORGE.sucata, FORGE.safeLevel) / MATCH);
+    expect(matches).toBeGreaterThanOrEqual(3);
+    expect(matches).toBeLessThanOrEqual(5);
+  });
+
+  it('uma classe no máximo, com os 4 espaços, leva de 25 a 45 partidas', () => {
+    const slots = SLOT_PRICES.reduce((sum, p) => sum + p.sucata, 0);
+    const matches = (expected(FORGE.sucata, FORGE.maxLevel) + slots) / MATCH;
+    expect(matches).toBeGreaterThan(25);
+    expect(matches).toBeLessThan(45);
+  });
+
+  it('os retalhos não seguram: cabem nas cartas repetidas de 25 partidas', () => {
+    const slots = SLOT_PRICES.reduce((sum, p) => sum + p.retalhos, 0);
+    // About 4 retalhos a match, less the first copy of each card, which is kept.
+    expect(expected(FORGE.retalhos, FORGE.maxLevel) + slots).toBeLessThan(25 * 4);
+  });
 });
