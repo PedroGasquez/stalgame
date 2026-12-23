@@ -1,0 +1,265 @@
+import * as THREE from 'three';
+import { createRng } from '../sim/rng';
+import type { Rng } from '../sim/types';
+
+// Painting by code. The pictures of the field are made when the page opens, so nothing has to be
+// downloaded. The camera never turns, so grass is painted as it is seen: blades point up.
+
+export type Rgb = [number, number, number];
+
+const TAU = Math.PI * 2;
+export const hex = (color: number): Rgb => [color >> 16, (color >> 8) & 255, color & 255];
+export const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+export const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
+export const between = (rng: Rng, a: number, b: number) => a + (b - a) * rng();
+/** Around 0, mostly near it, from -1 to 1. */
+export const around = (rng: Rng) => rng() + rng() - 1;
+
+/** A colour of a list that goes from dark to light, for a light from 0 to 1. */
+export function shadeOf(ramp: Rgb[], light: number): Rgb {
+  const at = clamp01(light) * (ramp.length - 1);
+  const i = Math.min(ramp.length - 2, Math.floor(at));
+  return mix(ramp[i], ramp[i + 1], at - i);
+}
+
+/** Paint on a sheet, in the numbers the screen shows (sRGB, 0 to 255). */
+export class Sheet {
+  readonly data: Uint8ClampedArray<ArrayBuffer>;
+
+  /** On a sheet that wraps, what leaves by one side comes in by the other. */
+  constructor(readonly width: number, readonly height: number, private readonly wraps = false) {
+    this.data = new Uint8ClampedArray(width * height * 4);
+  }
+
+  /** The first coat. Where alpha is 0 the colour still counts: it is what the edges fade into. */
+  fill([r, g, b]: Rgb, alpha: number, x = 0, y = 0, width = this.width, height = this.height): void {
+    for (let row = y; row < y + height; row++) {
+      for (let at = (row * this.width + x) * 4, end = at + width * 4; at < end; at += 4) {
+        this.data[at] = r;
+        this.data[at + 1] = g;
+        this.data[at + 2] = b;
+        this.data[at + 3] = alpha * 255;
+      }
+    }
+  }
+
+  private touch(x: number, y: number, r: number, g: number, b: number, cover: number): void {
+    const { data, width, height } = this;
+    if (this.wraps) {
+      if (x < 0) x += width;
+      else if (x >= width) x -= width;
+      if (y < 0) y += height;
+      else if (y >= height) y -= height;
+    }
+    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    const at = (y * width + x) * 4;
+    const old = (data[at + 3] / 255) * (1 - cover);
+    const total = cover + old;
+    data[at] = (r * cover + data[at] * old) / total;
+    data[at + 1] = (g * cover + data[at + 1] * old) / total;
+    data[at + 2] = (b * cover + data[at + 2] * old) / total;
+    data[at + 3] = total * 255;
+  }
+
+  /** An oval of paint. soft goes from 0, a clean edge, to 1, a mist. */
+  dab(x: number, y: number, rx: number, ry: number, turn: number, [r, g, b]: Rgb, strength = 1, soft = 0): void {
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    const reachX = Math.sqrt((rx * cos) ** 2 + (ry * sin) ** 2) + 1;
+    const reachY = Math.sqrt((rx * sin) ** 2 + (ry * cos) ** 2) + 1;
+    const edge = soft > 0 ? soft : 1.4 / Math.min(rx, ry);
+    const start = soft > 0 ? 0 : 0.5;
+    for (let row = Math.ceil(y - reachY); row <= y + reachY; row++) {
+      const dy = row - y;
+      for (let col = Math.ceil(x - reachX); col <= x + reachX; col++) {
+        const dx = col - x;
+        const u = (dx * cos + dy * sin) / rx;
+        const v = (dy * cos - dx * sin) / ry;
+        const cover = clamp01((1 - Math.sqrt(u * u + v * v)) / edge + start) * strength;
+        if (cover > 0.01) this.touch(col, row, r, g, b, cover);
+      }
+    }
+  }
+
+  /**
+   * One stroke that grows thinner, from its root to its tip. turn 0 is up and bend leans the tip.
+   * It is laid line by line, so it must not lie flat.
+   */
+  blade(x: number, y: number, turn: number, length: number, width: number, bend: number, root: Rgb, tip: Rgb): void {
+    const steps = Math.ceil(length * Math.max(0.3, Math.cos(turn + bend * 0.5)));
+    for (let step = 0; step <= steps; step++) {
+      const t = step / steps;
+      const angle = turn + bend * t;
+      const middle = x + Math.sin(angle) * length * t;
+      const row = Math.round(y - Math.cos(angle) * length * t);
+      const half = ((width / 2) * (1 - t * t * 0.85)) / Math.max(0.5, Math.cos(angle));
+      const r = root[0] + (tip[0] - root[0]) * t;
+      const g = root[1] + (tip[1] - root[1]) * t;
+      const b = root[2] + (tip[2] - root[2]) * t;
+      for (let col = Math.ceil(middle - half - 0.5); col < middle + half + 0.5; col++) {
+        const away = col - middle;
+        const cover = half + 0.5 - (away < 0 ? -away : away);
+        if (cover > 0) this.touch(col, row, r, g, b, cover < 1 ? cover : 1);
+      }
+    }
+  }
+
+  /** Average colour, for opaque sheets. */
+  average(): THREE.Color {
+    const sum = [0, 0, 0];
+    const color = new THREE.Color();
+    const jump = 4 * 31;
+    let count = 0;
+    for (let at = 0; at < this.data.length; at += jump, count++) {
+      color.setRGB(this.data[at] / 255, this.data[at + 1] / 255, this.data[at + 2] / 255, THREE.SRGBColorSpace);
+      sum[0] += color.r;
+      sum[1] += color.g;
+      sum[2] += color.b;
+    }
+    return color.setRGB(sum[0] / count, sum[1] / count, sum[2] / count);
+  }
+
+  texture(): THREE.DataTexture {
+    return texture(this.data, this.width, this.height, this.wraps, THREE.SRGBColorSpace);
+  }
+}
+
+/** space is NoColorSpace for numbers that are not a picture. */
+export function texture(
+  texels: Uint8Array<ArrayBuffer> | Uint8ClampedArray<ArrayBuffer>, width: number, height: number, wraps: boolean, space: THREE.ColorSpace,
+): THREE.DataTexture {
+  const made = new THREE.DataTexture(texels, width, height);
+  made.wrapS = made.wrapT = wraps ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+  made.magFilter = THREE.LinearFilter;
+  made.minFilter = THREE.LinearMipmapLinearFilter;
+  made.generateMipmaps = true;
+  made.colorSpace = space;
+  made.needsUpdate = true;
+  return made;
+}
+
+// ---------------------------------------------------------------- noise
+
+const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+
+/** Hills and hollows from 0 to 1 that repeat, at several sizes at once. */
+export function noiseField(size: number, cells: number, octaves: number, seed: number): Float32Array {
+  const rng = createRng(seed);
+  const field = new Float32Array(size * size);
+  let weight = 1;
+  for (let octave = 0; octave < octaves; octave++, cells *= 2, weight *= 0.5) {
+    const slopeX = new Float32Array(cells * cells);
+    const slopeY = new Float32Array(cells * cells);
+    for (let i = 0; i < slopeX.length; i++) {
+      const angle = rng() * TAU;
+      slopeX[i] = Math.cos(angle) * weight;
+      slopeY[i] = Math.sin(angle) * weight;
+    }
+    for (let y = 0; y < size; y++) {
+      const v = (y / size) * cells;
+      const cy = Math.floor(v);
+      const fy = v - cy;
+      const sy = fade(fy);
+      const high = cy * cells;
+      const low = ((cy + 1) % cells) * cells;
+      for (let x = 0; x < size; x++) {
+        const u = (x / size) * cells;
+        const cx = Math.floor(u);
+        const next = (cx + 1) % cells;
+        const fx = u - cx;
+        const sx = fade(fx);
+        const a = slopeX[high + cx] * fx + slopeY[high + cx] * fy;
+        const b = slopeX[high + next] * (fx - 1) + slopeY[high + next] * fy;
+        const c = slopeX[low + cx] * fx + slopeY[low + cx] * (fy - 1);
+        const d = slopeX[low + next] * (fx - 1) + slopeY[low + next] * (fy - 1);
+        field[y * size + x] += (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
+      }
+    }
+  }
+  let min = Infinity;
+  let max = -Infinity;
+  for (const value of field) {
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  for (let i = 0; i < field.length; i++) field[i] = (field[i] - min) / (max - min);
+  return field;
+}
+
+/** Four noises that repeat, one in each channel: hue, clouds, places and small things. */
+export function noiseTexture(): THREE.DataTexture {
+  const size = 256;
+  const texels = new Uint8Array(size * size * 4);
+  const layers = [noiseField(size, 4, 4, 3), noiseField(size, 4, 3, 17), noiseField(size, 5, 2, 29), noiseField(size, 16, 3, 41)];
+  layers.forEach((layer, channel) => {
+    for (let i = 0; i < layer.length; i++) texels[i * 4 + channel] = layer[i] * 255;
+  });
+  return texture(texels, size, size, true, THREE.NoColorSpace);
+}
+
+// ---------------------------------------------------------------- the ground
+
+export const LAWN = { root: hex(0x5b9648), low: hex(0x76a94e), body: hex(0x86b452), tip: hex(0x9dca60), sun: hex(0xc3dc7b) };
+
+/** Grass seen from above: strokes over a soft wash. units is the side of the sheet. */
+export function paintGrass(size: number, units: number) {
+  const sheet = new Sheet(size, size, true);
+  const rng = createRng(5);
+  const px = size / units;
+  const drifts = noiseField(64, 4, 2, 71);
+  const driftAt = (x: number, y: number) => drifts[Math.floor((y / size) * 64) * 64 + Math.floor((x / size) * 64)];
+  sheet.fill(LAWN.body, 1);
+  for (let i = 0; i < 70; i++) {
+    const color = rng() < 0.5 ? LAWN.low : LAWN.tip;
+    sheet.dab(rng() * size, rng() * size, between(rng, 0.7, 2) * px, between(rng, 0.4, 1) * px, around(rng) * 0.6, color, 0.35, 1);
+  }
+  // From the far side to the near one, so that each tuft covers the feet of those behind it.
+  // Tufts come in drifts, with calm lawn in between.
+  const rows = Math.round(units * 4.4);
+  const columns = Math.round(units * 3);
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const x = ((column + rng()) / columns) * size;
+      const y = ((row + rng()) / rows) * size;
+      const drift = driftAt(x, y);
+      if (drift < 0.62 && rng() > 0.22 + drift * 0.6) {
+        // Short lawn: a stroke or two, almost the colour of the ground.
+        const color = mix(LAWN.body, rng() < 0.5 ? LAWN.low : LAWN.tip, 0.6);
+        for (let i = 0; i < 2; i++) sheet.blade(x + around(rng) * 0.12 * px, y, around(rng) * 0.5, between(rng, 0.09, 0.17) * px, 0.045 * px, 0.1, LAWN.body, color);
+        continue;
+      }
+      const light = clamp01(0.5 + around(rng) * 0.7);
+      const tall = between(rng, 0.2, 0.3 + drift * 0.16) * px;
+      const root = mix(LAWN.root, LAWN.low, 0.25 + light * 0.6);
+      const tip = mix(LAWN.body, light > 0.72 ? LAWN.sun : LAWN.tip, 0.35 + light * 0.6);
+      const blades = 5 + Math.floor(rng() * 5);
+      for (let i = 0; i < blades; i++) {
+        const side = (i / (blades - 1)) * 2 - 1;
+        sheet.blade(
+          x + side * 0.1 * px, y + around(rng) * 0.05 * px, side * 0.6 + around(rng) * 0.25 + 0.08,
+          tall * between(rng, 0.6, 1.1) * (1 - 0.25 * Math.abs(side)), 0.058 * px, side * 0.35, root, tip,
+        );
+      }
+    }
+  }
+  return { texture: sheet.texture(), average: sheet.average() };
+}
+
+/** Trodden earth with pebbles, for the paths, the banks and the bed of the stream. */
+export function paintEarth(size: number, units: number) {
+  const sheet = new Sheet(size, size, true);
+  const rng = createRng(8);
+  const px = size / units;
+  sheet.fill(hex(0xd3ae78), 1);
+  for (let i = 0; i < 130; i++) {
+    const color = rng() < 0.55 ? hex(0xe3c593) : hex(0xbd9460);
+    sheet.dab(rng() * size, rng() * size, between(rng, 0.25, 0.9) * px, between(rng, 0.12, 0.4) * px, around(rng) * 0.4, color, 0.4, 0.8);
+  }
+  for (let i = 0; i < units * units * 2.4; i++) {
+    const [x, y, r] = [rng() * size, rng() * size, between(rng, 0.025, 0.085) * px];
+    const stone = mix(hex(0xe9d9b8), hex(0xb49a78), rng());
+    sheet.dab(x + r * 0.35, y + r * 0.45, r * 1.1, r * 0.85, 0, hex(0xa07a4d), 0.75);
+    sheet.dab(x, y, r, r * 0.75, around(rng), stone);
+    sheet.dab(x - r * 0.25, y - r * 0.25, r * 0.5, r * 0.32, 0, mix(stone, [255, 250, 232], 0.6), 0.8);
+  }
+  return { texture: sheet.texture(), average: sheet.average() };
+}
