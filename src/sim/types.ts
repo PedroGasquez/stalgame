@@ -6,6 +6,9 @@ export type Stat = 'forca' | 'agilidade' | 'vigor' | 'mente' | 'sorte';
 
 export type ClassId = 'aprendiz' | 'espadachim' | 'mago' | 'arqueiro';
 
+/** The classes with a weapon of their own. */
+export type Fighter = Exclude<ClassId, 'aprendiz'>;
+
 export type SkillId =
   | 'lampejo'
   | 'redemoinho' | 'corteDeVento' | 'pancada' | 'muralha'
@@ -86,6 +89,14 @@ export type CastSum = { castId: number; total: number };
 export type Casting = { skill: ButtonSkillId; pos: Vec; left: number; total: number };
 
 export type Choice = { id: string; kind: 'skill' | 'upgrade' | 'stat' | 'class'; label: string };
+
+/** What was bought in the village and goes into every match. */
+export type Gear = {
+  /** Places for cards, from CARD_SLOTS to MAX_CARD_SLOTS. */
+  slots: number;
+  /** Level of the weapon of each class, 0 to FORGE.maxLevel. */
+  weapons: Record<Fighter, number>;
+};
 
 export type Player = {
   pos: Vec;

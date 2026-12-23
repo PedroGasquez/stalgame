@@ -242,6 +242,25 @@ export const DROPS = {
 export const DENSITY_RADIUS = 3;
 
 export const CARD_SLOTS = 2;
+/** With every place sewn in the village. */
+export const MAX_CARD_SLOTS = 4;
+/** What the third and the fourth place cost. */
+export const SLOT_PRICES = [{ sucata: 600, retalhos: 5 }, { sucata: 1800, retalhos: 20 }];
+
+/** The forge of the village. The lists go by the level the weapon has before the blow. */
+export const FORGE = {
+  maxLevel: 10,
+  /** Damage added by each level: 0.05 is 5%. */
+  damagePerLevel: 0.05,
+  /** A failure takes one level, never below this one. */
+  safeLevel: 4,
+  chance: [1, 1, 1, 1, 0.8, 0.7, 0.6, 0.5, 0.45, 0.4],
+  sucata: [60, 100, 160, 240, 320, 420, 540, 680, 840, 1000],
+  retalhos: [0, 0, 0, 0, 1, 2, 3, 4, 5, 6],
+};
+
+/** Retalhos given for a spare card. */
+export const SCRAP = { common: 1, golden: 5, rei: 10 };
 
 export const CARDS: Record<CardId, { from: EnemyKind; golden: boolean; effect: CardEffect }> = {
   bulim: { from: 'bulim', golden: false, effect: { maxHp: 30 } },

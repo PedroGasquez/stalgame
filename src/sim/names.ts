@@ -1,4 +1,4 @@
-import type { CardId, ClassId, SkillId, Stat } from './types';
+import type { CardId, ClassId, Fighter, SkillId, Stat } from './types';
 
 // Names the player reads, the same everywhere.
 
@@ -44,3 +44,10 @@ export const CARD_NAMES: Record<CardId, string> = {
 };
 
 export const KING_NAME = 'Rei Guarda-Roupa';
+
+/** The weapon of each class, the one the forge improves. */
+export const WEAPON_NAMES: Record<Fighter, string> = {
+  espadachim: 'Espada de Alfaiate',
+  mago: 'Cajado da Lanterna',
+  arqueiro: 'Arco de Varal',
+};
