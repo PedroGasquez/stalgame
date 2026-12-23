@@ -36,7 +36,7 @@ const easeOut = (t: number) => 1 - (1 - t) * (1 - t);
 
 const newSpot = () => ({ age: 0, life: 0, x: 0, z: 0, radius: 1, turn: 0 });
 
-export function createItemFx({ pose, marks, over, burst, ring, shine, shake }: Kit) {
+export function createItemFx({ pose, marks, over, burst, ring, shine }: Kit) {
   const lenses = new Pool(2, newSpot);
   const needles = new Pool(4, newSpot);
   const pockets = { age: POCKETS_LIFE };
@@ -58,7 +58,6 @@ export function createItemFx({ pose, marks, over, burst, ring, shine, shake }: K
       sinceNeedle = 0;
       put(needles, NEEDLE_LIFE, e.pos, e.radius);
       burst(e.pos, 0.4, 6, SPARKS, 6, 0.13);
-      shake(0.1);
     } else if (e.type === 'bolsos') {
       pockets.age = 0;
     } else if (e.type === 'itemEquipped') {

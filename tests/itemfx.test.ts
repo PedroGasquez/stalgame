@@ -11,6 +11,7 @@ import { RibbonBatch } from '../src/view/ribbons';
 const HERE = { x: 0, z: 0 };
 const marked = vi.spyOn(MarkBatch.prototype, 'add');
 
+const shake = vi.fn();
 let world: World;
 let glow: number;
 let fx: ReturnType<typeof createItemFx>;
@@ -27,7 +28,7 @@ beforeEach(() => {
       new THREE.Matrix4().compose(
         position.set(x, y, z), turn.setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')), size.set(sx, sy, sz),
       ),
-    burst: vi.fn(), ring: vi.fn(), shake: vi.fn(), shine: () => glow,
+    burst: vi.fn(), ring: vi.fn(), shake, shine: () => glow,
   });
 });
 
@@ -56,7 +57,7 @@ describe('efeitos dos itens', () => {
     expect(after(0.7)).toHaveLength(0);
   });
 
-  it('dezenas de golpes ao mesmo tempo não enchem a tela', () => {
+  it('dezenas de golpes ao mesmo tempo não enchem a tela nem a fazem tremer', () => {
     let most = 0;
     for (let t = 0; t < 2; t += STEP) {
       const pos = { x: Math.sin(t * 40) * 4, z: 2 };
@@ -66,6 +67,8 @@ describe('efeitos dos itens', () => {
     }
     expect(most).toBeGreaterThan(2);
     expect(most).toBeLessThanOrEqual(2 + 4 * 2);
+    // They never stop, so none of them moves the camera.
+    expect(shake).not.toHaveBeenCalled();
   });
 
   it('o rastro liga cada marca à seguinte, some com o tempo e não liga dois lugares distantes', () => {
