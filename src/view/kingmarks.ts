@@ -36,6 +36,8 @@ export const KING_LOOK = {
   hanger: 11,
   /** A puff of dust. extra: any number, to vary. */
   puff: 12,
+  /** The ground where he fell: broken, with the grass flat around it. at: life. extra: any number, to vary. */
+  crater: 13,
 } as const;
 
 const PAINTERS = /* glsl */ `
@@ -69,10 +71,9 @@ const PAINTERS = /* glsl */ `
   void danger(vec2 p, float d, float along, float over) {
     float inside = fill(d);
     float stripe = smoothstep(0.42, 0.5, abs(fract((p.x - p.y) * 0.62) - 0.5) * 2.0);
-    lay(ink, 0.3 * inside);
-    lay(tone, (0.22 + 0.2 * stripe) * inside);
+    lay(mix(tone, vec3(0.84, 0.76, 1.0), 0.36 + 0.14 * stripe), 0.68 * inside);
     float full = inside * fill(over);
-    lay(mix(ink, tone, 0.62 + 0.2 * stripe), 0.7 * full);
+    lay(mix(ink, tone, 0.62 + 0.2 * stripe), 0.72 * full);
     lay(tone * 1.25, 0.8 * inside * near(over, -0.09, 0.2) * fill(over));
     float tooth = 1.0 - abs(fract(along) - 0.5) * 2.0;
     float hem = 0.15 + 0.17 * tooth;
@@ -83,9 +84,9 @@ const PAINTERS = /* glsl */ `
   }
 
   /** What is written on a danger: cream, with a dark edge. */
-  void symbol(float d) {
-    lay(ink, 0.9 * fill(d - 0.075));
-    lay(PALE, 0.96 * fill(d));
+  void symbol(float d, float shown) {
+    lay(ink, 0.9 * shown * fill(d - 0.075));
+    lay(PALE, 0.96 * shown * fill(d));
   }
 
   void fall() {
@@ -98,7 +99,7 @@ const PAINTERS = /* glsl */ `
     float s = abs(q.x);
     float crown = max(boxAt(q - vec2(0.0, 0.0), vec2(0.74, 0.42)), q.y - 0.02 - 0.4 * abs(fract(q.x / 0.74 + 0.5) - 0.5) * 2.0 * step(s, 0.75));
     float pin = min(length(vec2(s, q.y) - vec2(0.74, 0.5)), length(q - vec2(0.0, 0.5))) - 0.12;
-    symbol(min(crown, pin) * 1.05);
+    symbol(min(crown, pin) * 1.05, 1.0);
     lay(ink, 0.9 * fill((abs(q.y + 0.22) - 0.035) * 1.05) * fill((s - 0.7) * 1.05));
   }
 
@@ -109,7 +110,7 @@ const PAINTERS = /* glsl */ `
     danger(p, d, a / TURN * floor(TURN * extra / 0.42), length(p) - extra * t);
     float size = 0.5 * extra;
     vec2 q = vec2(p.x, -p.y * 0.77) / size + vec2(0.0, 0.25);
-    symbol(min(hangerAt(q), hookAt(q)) * size);
+    symbol(min(hangerAt(q), hookAt(q)) * size, 1.0);
   }
 
   void lane() {
@@ -131,9 +132,8 @@ const PAINTERS = /* glsl */ `
     float run = p.y - t * t * 5.0;
     float arrow = abs(fract((run + abs(p.x) * 0.75) / gap) - 0.5) * gap - 0.24;
     arrow = max(arrow, abs(p.x) - 0.78);
-    arrow = max(arrow, max(-(p.y + ends + HALF - 0.7), p.y - ends - HALF + 0.75));
-    if (t > 1.0) arrow = max(arrow, 0.5 - left);
-    symbol(arrow * 0.8);
+    float shown = smoothstep(0.3, 1.3, t > 1.0 ? left : p.y + ends + HALF) * smoothstep(0.5, 1.5, ends + HALF - p.y);
+    symbol(arrow * 0.8, shown);
   }
 
   void dizzy() {
@@ -268,22 +268,40 @@ const PAINTERS = /* glsl */ `
   }
 
   void puff() {
-    float grown = 0.55 + 0.45 * easeOut(min(1.0, t * 2.2));
-    float eaten = max(0.0, t - 0.35) / 0.65;
-    float d = length(vAt) - 0.42 * grown;
-    float hole = 1.0;
+    // A cloud that opens and then breaks into balls that go out one by one.
+    float grown = 0.5 + 0.5 * easeOut(min(1.0, t * 2.4));
+    float apart = smoothstep(0.25, 1.0, t);
+    float d = length(vAt) - 0.44 * grown * (1.0 - 1.4 * apart);
+    float shade = length(vAt - vec2(-0.05, 0.09)) - 0.4 * grown * (1.0 - 1.4 * apart);
     for (int i = 0; i < 6; i++) {
       float n = float(i);
       float where = (n + hash(n + extra) * 0.6) * TURN / 6.0;
-      vec2 at = vec2(sin(where), cos(where)) * 0.5 * grown;
-      float size = (0.24 + 0.14 * hash(n * 3.0 + extra)) * grown;
+      vec2 at = vec2(sin(where), cos(where)) * (0.46 * grown + 0.2 * apart);
+      float size = (0.25 + 0.13 * hash(n * 3.0 + extra)) * grown * (1.0 - smoothstep(0.35 + 0.3 * hash(n + 7.0 + extra), 1.0, t));
       d = min(d, length(vAt - at) - size);
-      hole = min(hole, length(vAt - at * 0.75) - 0.46 * eaten);
+      shade = min(shade, length(vAt - at - vec2(-0.05, 0.09)) - size * 0.9);
     }
-    d = max(d, step(0.001, eaten) * (0.0 - hole));
-    lay(ink, 0.62 * fill(d - 0.055));
-    lay(tone, 0.96 * fill(d));
-    lay(PALE, 0.75 * fill(max(d + 0.09, length(vAt - vec2(-0.12, 0.2)) - 0.55 * grown)));
+    lay(ink, 0.5 * fill(d - 0.05 * (1.0 - apart)));
+    lay(tone * 0.86, 0.96 * fill(d));
+    lay(mix(tone, PALE, 0.62), fill(max(d + 0.03, shade)));
+  }
+
+  void crater() {
+    float gone = 1.0 - smoothstep(0.7, 1.0, t);
+    float wide = 0.62 + 0.03 * sin(a * 7.0 + extra) + 0.02 * sin(a * 13.0);
+    lay(vec3(0.24, 0.34, 0.13), 0.42 * gone * (1.0 - smoothstep(wide, wide + 0.12, r)));
+    // Grass pushed out all around.
+    float blade = fract(a * 40.0 / TURN);
+    float reach = 0.7 + 0.22 * hash(floor(a * 40.0 / TURN) + extra);
+    lay(vec3(0.17, 0.26, 0.09), 0.5 * gone * step(0.4, r) * step(r, reach) * step(abs(blade - 0.5), 0.34 * (reach - r) / (reach - 0.4)));
+    // Cracks from the middle, each with its own turns.
+    float id;
+    vec2 q = slice(a + extra, 9.0, id);
+    float long_ = 0.55 + 0.4 * hash(id + extra);
+    float bent = q.x + 0.045 * sin(q.y * 17.0 + id * 2.3) + 0.02 * sin(q.y * 41.0 + id);
+    float crack = abs(bent) - 0.05 * (1.0 - q.y / long_);
+    lay(vec3(0.16, 0.10, 0.07), 0.85 * gone * fill(crack) * step(0.12, q.y) * step(q.y, long_));
+    lay(vec3(0.33, 0.24, 0.13), 0.7 * gone * (1.0 - smoothstep(0.2, 0.42, r + 0.04 * sin(a * 9.0))));
   }
 `;
 

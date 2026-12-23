@@ -12,8 +12,9 @@ import { createField } from './ground';
 import { createKing } from './king';
 import { createKingFx } from './kingfx';
 import { KING_PICTURES } from './kingmarks';
+import { createKingSigns, underTheBar } from './kingsigns';
 import { Pace } from './pace';
-import { addLight, HAZE } from './light';
+import { addLight, DUSK, HAZE } from './light';
 import { LOOK, MarkBatch } from './marks';
 import { CastTotals, createNumberPainter, type NumberItem, type TotalItem } from './numbers';
 import { createOverlay, TOTAL_LIFE } from './overlay';
@@ -78,6 +79,10 @@ const HERO_MIDDLE = 0.9;
 const DRESSING_ROOM = 2;
 /** Pixels that the bars at the top of the screen may take. */
 const TOP_BARS = 64;
+/** Of the Rei, above the ground, and how many pixels inside the screen it has to be for him to be in sight. */
+const KING_MIDDLE = 2;
+const KING_HALF = 2.1;
+const IN_SIGHT = { sides: 14, top: 44 };
 /** How much nearer the camera comes in the class change. */
 const ZOOM = 0.24;
 
@@ -90,9 +95,9 @@ const popIn = (t: number) => (t >= 1 ? 1 : 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1
 export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(HAZE);
   const fog = new THREE.Fog(HAZE, 30, 60);
   scene.fog = fog;
+  scene.background = fog.color;
   const camera = new THREE.PerspectiveCamera(40, 1, 1, 160);
   addLight(scene);
 
@@ -102,6 +107,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const overlayCtx = overlay.getContext('2d')!;
   const paintNumbers = createNumberPainter(overlayCtx);
   const written = createOverlay(overlayCtx);
+  const kingSigns = createKingSigns(overlayCtx, written);
   const totals = new CastTotals(TOTAL_LIFE);
 
   // Materials and shapes live as long as the page: a new match reuses them all.
@@ -211,9 +217,12 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const heroAt = { x: 0, y: 0 };
   const headAt = { x: 0, y: 0 };
   const totalAt = { x: 0, y: 0 };
+  const kingAt = { x: 0, y: 0 };
   const heroBox = { x: 0, head: 0, feet: 0, half: 0 };
   const screen = { width: 1, height: 1 };
+  const kingView = { screen, hero: heroBox, crown: { x: 0, y: 0 }, half: 0, towards: { x: 0, y: 0 }, inSight: false, still: false };
   const spot: Vec = { x: 0, z: 0 };
+  const daylight = new THREE.Color();
 
   const pose = (
     x: number, y: number, z: number,
@@ -642,6 +651,24 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     return totalAt;
   };
 
+  /** What is written about the Rei, and the arrow that points to him. */
+  function writeKing(w: World, alpha: number, dt: number): void {
+    const signs = kingFx.signs(w, alpha);
+    if (signs.whereabouts) {
+      const { x, z } = signs.whereabouts;
+      toScreen(x, KING_MIDDLE, z, kingAt);
+      const { sides, top } = IN_SIGHT;
+      // Behind the camera a point ends up beyond 1.
+      kingView.inSight = position.z < 1 && kingAt.x > sides && kingAt.x < width - sides && kingAt.y > top && kingAt.y < height - sides;
+      kingView.towards.x = x - heroNow.x;
+      kingView.towards.y = (z - heroNow.z) * Math.sin(TILT);
+    }
+    const { crown } = kingFx;
+    kingView.half = toScreen(crown.x + KING_HALF, crown.y, crown.z, kingAt).x - toScreen(crown.x, crown.y, crown.z, kingView.crown).x;
+    kingView.still = !options.shake;
+    kingSigns.draw(signs, kingView, dt);
+  }
+
   /** Numbers, names and bars, over the world. */
   function write(w: World, numbers: NumberItem[], alpha: number, dt: number): void {
     const { player } = w;
@@ -652,6 +679,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     heroBox.head = headAt.y;
     heroBox.feet = heroAt.y + (heroAt.y - headAt.y) * 0.9;
     heroBox.half = (heroBox.feet - heroBox.head) * 0.42;
+    if (!ceremony.celebrating()) writeKing(w, alpha, dt);
 
     preparing = player.casting ? preparing + dt : 0;
     if (player.casting && player.classId !== 'aprendiz' && w.status === 'playing') {
@@ -659,7 +687,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       written.castBar(headAt, SKILL_NAMES[skill], castProgress(w, alpha), THREAD[player.classId], preparing / 0.08);
       heroBox.head -= 44;
     }
-    written.totals(totals.update(dt), placeTotal, heroBox, screen, TOP_BARS);
+    written.totals(totals.update(dt), placeTotal, heroBox, screen, w.king ? underTheBar(screen) : TOP_BARS);
     if (ceremony.celebrating()) {
       const age = ceremony.changeAge();
       const { classId } = player;
@@ -695,7 +723,9 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     cards.flush();
     for (const batch of [shadows, marks, danger, behind, over, ribbons, particles]) batch.flush();
     placeCamera(dt);
-    field.update(dt, heroNow);
+    daylight.copy(WHITE).lerp(DUSK, kingFx.dusk());
+    fog.color.set(HAZE).multiply(daylight);
+    field.update(dt, heroNow, daylight);
     if (pace.frame(performance.now())) resize();
     renderer.render(scene, camera);
     write(w, numbers, alpha, dt);
@@ -733,7 +763,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     cameraFollows = false;
     heroArt.loaded?.reset();
     held.reset();
-    for (const part of [fx, castFx, ceremony, kingFx, totals]) part.clear();
+    for (const part of [fx, castFx, ceremony, kingFx, kingSigns, totals]) part.clear();
   }
 
   resize();

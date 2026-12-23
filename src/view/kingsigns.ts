@@ -1,0 +1,260 @@
+import { type KingMood, kingFace } from './hudart';
+import type { KingSigns } from './kingfx';
+import { drawGlyph, type Felt, layOut } from './lettering';
+import { clamp, type createOverlay, goldenFelt, type HeroBox, lettersFor, placeTotal, type Point, popIn, RIBBON, type Ribbon, type Size } from './overlay';
+
+// What is said about the Rei over the world, on the canvas of the numbers: ribbons when he comes and
+// when he is beaten, a shout while he is dizzy, and an arrow with his face when he is out of sight.
+
+type Box = { left: number; top: number; right: number; bottom: number };
+/** The words of a ribbon and how tall they are next to the tallest ones of the message. */
+export type Line = readonly [words: string, share: number];
+
+const INK = '#3a1d12';
+const VIOLET: Felt = { outline: '#2c0f3d', cloth: '#9a3fcb', shine: 'rgba(222, 170, 246, 0.5)', thread: '#ffe9c4' };
+const CREAM: Felt = { outline: '#2c0f3d', cloth: '#fff0cc', shine: 'rgba(255, 255, 255, 0.8)', thread: '#c99a5a' };
+const VELVET: Ribbon = { cloth: '#7a2ba6', seam: '#d9a6f2' };
+const WINE: Ribbon = { cloth: '#a32038', seam: '#f5b7a0' };
+
+/** Each message, and the ways of breaking it into ribbons. */
+export const NEWS: Record<'chegada' | 'derrota', readonly (readonly Line[])[]> = {
+  chegada: [[['O REI GUARDA-ROUPA', 1], ['ESTÁ CHEGANDO', 0.72]], [['O REI', 0.72], ['GUARDA-ROUPA', 1], ['ESTÁ CHEGANDO', 0.82]]],
+  derrota: [[['REI DERROTADO!', 1]], [['REI', 0.8], ['DERROTADO!', 1]]],
+};
+/** Tallest letters of the news, and of the shout. */
+const NEWS_SIZE = { chegada: 56, derrota: 72 };
+const SHOUT = { most: 54, width: 0.42, height: 0.08 };
+/** Seconds between two ribbons of the same message. */
+const NEXT_LINE = 0.28;
+
+/**
+ * What the bars of hud.css leave free for a message above the hero, how low the bar of the Rei goes, and
+ * the corner of the skill buttons, measured from the lower right one.
+ */
+const SCREENS = {
+  wide: { message: { top: 126, side: 210 }, bar: 146, buttons: { width: 230, height: 122 } },
+  tall: { message: { top: 154, side: 12 }, bar: 182, buttons: { width: 242, height: 132 } },
+  low: { message: { top: 76, side: 282 }, bar: 128, buttons: { width: 242, height: 132 } },
+};
+const kindOf = ({ width, height }: Size) => SCREENS[height <= 480 ? 'low' : width <= 700 && height > width ? 'tall' : 'wide'];
+
+/** Where the bars at the top end while the one of the Rei is there. */
+export const underTheBar = (screen: Size): number => kindOf(screen).bar;
+
+/** How much taller the letters have to be for a message to take one more line. */
+const WORTH_A_LINE = 1.25;
+
+/** The way of breaking a message that suits that room, and the height of its tallest letters. */
+export function fitLines(ways: readonly (readonly Line[])[], room: Size, most: number): { lines: readonly Line[]; size: number } {
+  const fits = ways.map((lines) => {
+    const tall = lines.reduce((sum, [, share]) => sum + share, 0) * (RIBBON.tall / 100);
+    return { lines, size: Math.min(most, room.height / tall, ...lines.map(([words, share]) => lettersFor(words, room.width) / share)) };
+  });
+  return fits.reduce((best, next) => (next.size > best.size * WORTH_A_LINE ? next : best));
+}
+
+/** Half of the label with his face, with its tip. */
+export const LABEL = 38;
+
+/**
+ * Where the label that points to him goes: from the hero towards him, up to where the bars, the skill buttons
+ * and the edges of the screen begin.
+ */
+export function placeLabel(hero: HeroBox, towards: Point, screen: Size): Point {
+  const { bar, buttons } = kindOf(screen);
+  const room: Box = { left: LABEL + 4, top: bar + LABEL, right: screen.width - LABEL - 4, bottom: screen.height - LABEL - 4 };
+  const from = { x: hero.x, y: (hero.head + hero.feet) / 2 };
+  const reach = Math.min(
+    towards.x ? ((towards.x > 0 ? room.right : room.left) - from.x) / towards.x : Infinity,
+    towards.y ? Math.max(0, ((towards.y > 0 ? room.bottom : room.top) - from.y) / towards.y) : Infinity,
+  );
+  const at = { x: clamp(from.x + towards.x * reach, room.left, room.right), y: clamp(from.y + towards.y * reach, room.top, room.bottom) };
+  // On a phone held sideways the bar is so near the hero that the label would cover him.
+  const clear = LABEL + hero.half + 6;
+  if (at.y + LABEL > hero.head && at.y - LABEL < hero.feet && Math.abs(at.x - hero.x) < clear) {
+    at.x = hero.x + (towards.x < 0 ? -clear : clear);
+  }
+  // Out of the corner of the buttons by the nearest side.
+  const free = { x: screen.width - buttons.width - LABEL, y: screen.height - buttons.height - LABEL };
+  if (at.x > free.x && at.y > free.y) {
+    if (at.x - free.x < at.y - free.y) at.x = free.x;
+    else at.y = free.y;
+  }
+  return at;
+}
+
+/**
+ * Where the middle of the shout goes, and to where its arrow points: over his crown, or at the side of his
+ * head that is farther from the hero, if the bars are in the way. size is the one of the letters.
+ */
+export function placeShout(crown: Point, half: number, size: Size, hero: HeroBox, screen: Size): Point & { arrow: 'down' | 'left' | 'right' } {
+  const top = underTheBar(screen);
+  const above = { x: crown.x, y: crown.y - size.height * 1.05 };
+  if (above.y - size.height / 2 >= top) return { ...placeTotal(above, size, hero, screen, top), arrow: 'down' };
+  const beside = half + size.width / 2 + size.height * 0.8;
+  const fits = (side: number) => Math.abs(crown.x + side * beside - screen.width / 2) + size.width / 2 + 6 <= screen.width / 2;
+  const away = crown.x < hero.x ? -1 : 1;
+  const side = fits(away) || !fits(-away) ? away : -away;
+  const at = placeTotal({ x: crown.x + side * beside, y: crown.y + half * 0.7 }, size, hero, screen, top);
+  return { ...at, arrow: side > 0 ? 'left' : 'right' };
+}
+
+const MOODS: KingMood[] = ['calm', 'mad', 'dizzy'];
+/** Of the picture of a face, twice the size it has on the label. */
+const FACE = { width: 70, height: 86 };
+
+/** His three faces side by side, painted when they arrive. */
+function faceSheet(): HTMLCanvasElement {
+  const sheet = document.createElement('canvas');
+  sheet.width = FACE.width * MOODS.length;
+  sheet.height = FACE.height;
+  const paper = sheet.getContext('2d')!;
+  MOODS.forEach((mood, i) => {
+    const picture = new Image();
+    picture.onload = () => paper.drawImage(picture, i * FACE.width, 0, FACE.width, FACE.height);
+    const face = kingFace(mood).replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${FACE.width * 2}" height="${FACE.height * 2}" `);
+    picture.src = `data:image/svg+xml,${encodeURIComponent(face)}`;
+  });
+  return sheet;
+}
+
+export type View = {
+  screen: Size;
+  hero: HeroBox;
+  /** Where the top of his crown is on the screen, and how far he goes to each side of it. */
+  crown: Point;
+  half: number;
+  /** Where he is on the screen, unless he is out of it. */
+  inSight: boolean;
+  /** From the hero to him, as seen on the screen. */
+  towards: Point;
+  /** Nothing jumps: "Sem tremor" is on. */
+  still: boolean;
+};
+
+export function createKingSigns(ctx: CanvasRenderingContext2D, { ribbon }: Pick<ReturnType<typeof createOverlay>, 'ribbon'>) {
+  let faces: HTMLCanvasElement | undefined;
+  let golden: Felt | undefined;
+  /** The label: how much of it is out, from 0 to 1, where it is and since when. */
+  const label = { out: 0, x: 0, y: 0, angle: 0, age: 0, mood: 'calm' as KingMood };
+
+  /**
+   * The news on ribbons, one below the other, between the bars and the head of the hero. Those of his defeat
+   * go below the feet of the hero instead, when he falls to pieces above.
+   */
+  function news({ of, age, left }: NonNullable<KingSigns['news']>, { screen, hero, crown }: View): void {
+    const { message, buttons } = kindOf(screen);
+    const below = of === 'derrota' && crown.y < hero.head;
+    const [top, bottom] = below ? [hero.feet + 12, screen.height - buttons.height] : [message.top, hero.head - 6];
+    const room = { width: screen.width - message.side * 2, height: Math.max(60, bottom - top) };
+    const { lines, size } = fitLines(NEWS[of], room, NEWS_SIZE[of]);
+    const tall = (share: number) => (size * share * RIBBON.tall) / 100;
+    let y = top + (room.height - lines.reduce((sum, [, share]) => sum + tall(share), 0)) / 2;
+    lines.forEach(([words, share], i) => {
+      const [felt, look] = of === 'derrota' ? [(golden ??= goldenFelt(ctx)), WINE] : share === 1 ? [VIOLET, undefined] : [CREAM, VELVET];
+      ribbon(words, felt, { x: screen.width / 2, y: y + tall(share) / 2 }, size * share, age - i * NEXT_LINE, left, look);
+      y += tall(share);
+    });
+  }
+
+  /** "AGORA!" while he is dizzy, with an arrow to him. */
+  function shout({ age, left }: NonNullable<KingSigns['chance']>, { screen, hero, crown, half, still }: View): void {
+    golden ??= goldenFelt(ctx);
+    const words = 'AGORA!';
+    const { glyphs, width } = layOut(words);
+    const size = Math.min(SHOUT.most, screen.height * SHOUT.height, (screen.width * SHOUT.width * 100) / width);
+    const { x, y, arrow } = placeShout(crown, half, { width: (width * size) / 100, height: size * 1.25 }, hero, screen);
+    const beat = still ? 0 : age * 7;
+    ctx.save();
+    ctx.globalAlpha = clamp(left / 0.15, 0, 1);
+    ctx.translate(x, y);
+    ctx.scale(size / 100, size / 100);
+    const letter = (char: string, x: number, y: number, wide: number, pop: number, turn = 0) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(turn);
+      ctx.scale(pop, pop);
+      ctx.translate(-wide / 2, -50);
+      drawGlyph(ctx, char, golden!);
+      ctx.restore();
+    };
+    const away = 10 * Math.abs(Math.sin(beat));
+    const beside = width / 2 + 52 + away;
+    const [arrowX, arrowY, turn] = arrow === 'down' ? [0, 118 + away, 0] : arrow === 'left' ? [-beside, 0, Math.PI / 2] : [beside, 0, -Math.PI / 2];
+    letter('↓', arrowX, arrowY, 60, 0.8 * popIn((age - 0.2) / 0.2), turn);
+    glyphs.forEach(({ char, x, width: wide }, i) => {
+      const jump = still ? 0 : -16 * Math.max(0, Math.sin(beat - i * 0.55));
+      letter(char, x - width / 2 + wide / 2, jump, wide, popIn((age - i * 0.035) / 0.2), Math.sin(i * 2.4) * 0.09);
+    });
+    ctx.restore();
+  }
+
+  /** The round label at the edge of the screen: his face, and a tip towards him. */
+  function pointer(whereabouts: KingSigns['whereabouts'], { screen, hero, inSight, towards, still }: View, dt: number): void {
+    const wanted = !!whereabouts && !inSight;
+    if (wanted) {
+      const to = placeLabel(hero, towards, screen);
+      const follow = label.out ? 1 - Math.exp(-dt * 16) : 1;
+      label.x += (to.x - label.x) * follow;
+      label.y += (to.y - label.y) * follow;
+      label.angle = Math.atan2(towards.y, towards.x);
+      label.mood = whereabouts.mood;
+    }
+    label.age = wanted ? label.age + dt : 0;
+    label.out = clamp(label.out + (wanted ? dt : -dt) / 0.16, 0, 1);
+    if (!label.out) return;
+    faces ??= faceSheet();
+    const { x, y, angle, mood } = label;
+    const now = mood === 'dizzy';
+    const beat = still ? 0 : Math.sin(label.age * (now ? 14 : 5));
+    const [cloth, light] = now ? ['#ffb92e', '#fff0ad'] : mood === 'mad' ? ['#d9364a', '#ff9c8d'] : ['#9a3fcb', '#d9a6f2'];
+    ctx.save();
+    ctx.translate(x, y);
+    const grown = popIn(label.out) * (1 + 0.05 * beat);
+    ctx.scale(grown, grown);
+    ctx.lineJoin = 'round';
+    const drop = (grow: number, style: string) => {
+      ctx.fillStyle = style;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26 + grow, angle + 0.62, angle - 0.62);
+      ctx.lineTo(Math.cos(angle) * (39 + grow * 1.5), Math.sin(angle) * (39 + grow * 1.5));
+      ctx.closePath();
+      ctx.fill();
+    };
+    ctx.translate(0, 2.5);
+    drop(3, 'rgba(58, 29, 18, 0.45)');
+    ctx.translate(0, -2.5);
+    drop(3, INK);
+    drop(0, cloth);
+    const disc = (radius: number, style: string) => {
+      ctx.fillStyle = style;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    disc(21.8, INK);
+    disc(20, '#fff3d6');
+    ctx.strokeStyle = light;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([3.5, 3]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 24.2, angle + 0.6, angle - 0.6);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // His crown comes out of the label.
+    ctx.drawImage(faces, MOODS.indexOf(mood) * FACE.width, 0, FACE.width, FACE.height, -18, -28, 36, 44.2);
+    ctx.restore();
+  }
+
+  return {
+    draw(signs: KingSigns, view: View, dt: number): void {
+      if (signs.news) faces ??= faceSheet(); // they take a moment to arrive
+      pointer(signs.whereabouts, view, dt);
+      if (signs.chance && view.inSight) shout(signs.chance, view);
+      if (signs.news) news(signs.news, view);
+    },
+    clear(): void {
+      label.out = label.age = 0;
+    },
+  };
+}

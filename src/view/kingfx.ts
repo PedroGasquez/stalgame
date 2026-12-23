@@ -3,6 +3,7 @@ import { STEP } from '../clock';
 import { ENEMIES, KING } from '../sim/data';
 import type { Enemy, GameEvent, King, KingMove, Vec, World } from '../sim/types';
 import { Pool } from './batches';
+import type { KingMood } from './hudart';
 import { type createKing, KING_BEAT, KING_END, KING_LANDS, KING_STEP, type KingPose } from './king';
 import { KING_LOOK, RIM } from './kingmarks';
 import { KING_BURST, knocks } from './knocks';
@@ -20,12 +21,14 @@ export type KingSigns = {
   news: { of: 'chegada' | 'derrota'; age: number; left: number } | null;
   /** Dizzy: seconds since it started and until it ends. */
   chance: { age: number; left: number } | null;
-  whereabouts: { x: number; z: number; mood: 'calm' | 'mad' | 'dizzy' } | null;
+  whereabouts: { x: number; z: number; mood: KingMood } | null;
 };
 
 const color = (hex: number) => new THREE.Color(hex);
 /** Only what the Rei is about to hit has this colour. */
-const DANGER = color(0xa23ad2);
+export const DANGER = color(0xa23ad2);
+/** His rage, which hurts nobody by itself. */
+const RAGE = color(0xe8503f);
 const GOLD = color(0xffc22e);
 const DUST = color(0xdfc596);
 const SOOT = color(0x6b4a7c);
@@ -52,8 +55,9 @@ const TIP = { away: 1.058, turn: 1.078 };
 export const FLIGHT = 0.42;
 /** Seconds that the ribbons of the arrival and of the defeat stay. */
 const NEWS = { chegada: 3.6, derrota: 3 };
-/** Seconds that the flattened grass takes to stand up again. */
+/** Seconds that the flattened grass takes to stand up again, and the ground to close where he fell. */
 const TRACK = 4;
+const CRATER = { life: 7, size: 3.3 };
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const clamp01 = (t: number) => clamp(t, 0, 1);
@@ -66,7 +70,8 @@ const newThing = () => ({
 });
 const newHanger = () => ({ age: 0, life: 0, x: 0, z: 0, side: 1 });
 const newTrack = () => ({ age: 0, life: 0, x: 0, z: 0, yaw: 0, length: 0, run: 0 });
-const newRoar = () => ({ age: 0, life: 0, x: 0, z: 0, reach: 0 });
+const newRoar = () => ({ age: 0, life: 0, x: 0, z: 0, reach: 0, color: DUST });
+const newCrater = () => ({ age: 0, life: 0, x: 0, z: 0, seed: 0 });
 
 export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeof createKing>) {
   const { pose, marks, behind, over, burst, ring, shake, shine } = kit;
@@ -77,6 +82,7 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
   const thrown = new Pool(14, newThing);
   const tracks = new Pool(4, newTrack);
   const roars = new Pool(6, newRoar);
+  const craters = new Pool(1, newCrater);
   /** The Novelos that he spat and are still in the air. */
   const flying = new Map<Enemy, number>();
 
@@ -150,7 +156,9 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
     }
   }
 
+  /** What he leaves on the grass, under all the rest. */
   function drawTracks(dt: number): void {
+    craters.each(dt, (c) => danger.add(pose(c.x, 0.04, c.z, CRATER.size), KING_LOOK.crater, c.age / c.life, DUST, 1, c.seed));
     tracks.each(dt, (t) => {
       const wide = KING.charge.width / 2;
       const half = t.length / 2 + wide * 0.8;
@@ -163,7 +171,7 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
   }
 
   function drawPools(dt: number): void {
-    roars.each(dt, (r) => danger.add(pose(r.x, 0.09, r.z, r.reach), KING_LOOK.roar, r.age / r.life, DANGER, strong(), r.reach));
+    roars.each(dt, (r) => danger.add(pose(r.x, 0.09, r.z, r.reach), KING_LOOK.roar, r.age / r.life, r.color, strong(), r.reach));
     stuck.each(dt, (h) => {
       const tremble = 0.4 * Math.exp(-7 * h.age) * Math.sin(h.age * 52);
       plantHanger(h.x, 0, h.z, h.side, 0.3 + tremble, 0.2, Math.min(1, (h.life - h.age) / 0.2));
@@ -338,7 +346,12 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
       // The knocks are times of the match: a pause holds them, like the sound of them.
       const passed = KING.arriveAt - KING.warnAt - w.kingFall.left;
       const due = knocks(KING.arriveAt - KING.warnAt).filter((at) => at <= passed + 1e-6).length;
-      if (due > knocked) shake(0.42);
+      if (due > knocked) {
+        // Something wants to come out, right where he is going to fall.
+        shake(0.42);
+        ring(w.kingFall.pos, 0.5, 2.6, 0.4, DUST);
+        cloud(w.kingFall.pos, 5, 0.6, 2.4, 0.5, 0.5);
+      }
       knocked = Math.max(knocked, due);
     }
     const body = bodyOf(w);
@@ -360,9 +373,9 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
     Object.assign(before, at);
     yaw = 0;
     hp = bodyOf(w)?.hp ?? 0;
-    const crack = { x: at.x, z: at.z };
-    ring(crack, 1.5, 8, 0.6, DUST);
-    Object.assign(roars.take(), { life: 0.55, x: at.x, z: at.z, reach: 7 });
+    ring(at, 1.5, 8, 0.6, DUST);
+    Object.assign(roars.take(), { life: 0.55, x: at.x, z: at.z, reach: 7, color: DUST });
+    Object.assign(craters.take(), { life: CRATER.life, x: at.x, z: at.z, seed: Math.random() * 40 });
     cloud(at, 14, 1.7, 9, 1.15, 0.95);
     cloud(at, 8, 1, 4, 0.8, 1.1);
     burst(at, 0.5, 26, SPLINTERS, 10, 0.2);
@@ -381,7 +394,7 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
       fling(at.x, mouth.y, at.z, 4, 4, 5, yaw);
       shake(0.3);
     } else if (move === 'furia') {
-      for (let i = 0; i < 3; i++) Object.assign(roars.take(), { life: 0.75, age: -0.14 * i, x: now.x, z: now.z, reach: 9.5 });
+      for (let i = 0; i < 3; i++) Object.assign(roars.take(), { life: 0.75, age: -0.14 * i, x: now.x, z: now.z, reach: 9.5, color: RAGE });
       fling(at.x, mouth.y, at.z, 24, 8, 10);
       cloud(now, 10, 2, 7, 0.9);
       burst(now, 2.4, 18, SPLINTERS, 9, 0.17);
@@ -499,7 +512,8 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
   }
 
   /** Draws him and everything around him. flashLimit is how white a hit may make him. */
-  function draw(w: World, alpha: number, dt: number, flashLimit = 1): void {
+  function draw(w: World, alpha: number, time: number, flashLimit = 1): void {
+    const dt = w.status === 'choosing' ? 0 : time; // he waits for the choice of a level, like the creatures
     // Its first use, which prepares the shader, goes with those of the others and not into the fight.
     if (!warm) danger.add(pose(0, 0, 0, 0), KING_LOOK.puff, 0, DUST, 0);
     warm = true;
@@ -540,6 +554,8 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
     beforeStep,
     afterStep,
     draw,
+    /** The top of his crown, where he was last drawn. */
+    crown: king.crown,
     /** A Novelo that he spat and is still in the air: it is not on the ground yet. */
     isFlying: (e: Enemy) => flying.has(e),
     /** How dark the field is, from 0 to 1. */
@@ -549,6 +565,7 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
     signs(w: World, alpha: number): KingSigns {
       const said = (of: 'chegada' | 'derrota', age: number) => (age > 0 && age < NEWS[of] ? { of, age, left: NEWS[of] - age } : null);
       const signs: KingSigns = { news: said('derrota', beaten - KING_BURST) ?? said('chegada', warned), chance: null, whereabouts: null };
+      if (w.status === 'won' || w.status === 'lost') return signs;
       if (w.king && bodyOf(w)) {
         const isDizzy = w.king.move === 'tonto';
         if (isDizzy) signs.chance = { age: dizzy, left: until(w.king.left, alpha) };
@@ -559,7 +576,7 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
       return signs;
     },
     clear(): void {
-      for (const pool of [puffs, things, stuck, thrown, tracks, roars]) pool.clear();
+      for (const pool of [puffs, things, stuck, thrown, tracks, roars, craters]) pool.clear();
       flying.clear();
       warned = landed = beaten = Infinity;
       hp = flash = yaw = walk = dizzy = dusk = knocked = 0;

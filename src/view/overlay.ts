@@ -2,19 +2,21 @@ import { drawGlyph, type Felt, layOut } from './lettering';
 import type { TotalItem } from './numbers';
 
 // What is written over the world, on the same 2D canvas as the damage numbers: the skill being
-// prepared, the total of a cast and the name of a new class. Sizes are in CSS pixels.
+// prepared, the total of a cast and the name of a new class. The news of the Rei are in kingsigns.ts,
+// with the ribbon of this file. Sizes are in CSS pixels.
 
-type Point = { x: number; y: number };
+export type Point = { x: number; y: number };
+export type Size = { width: number; height: number };
 /** The hero on the screen: his middle, where his head ends and how far from it he goes. */
 export type HeroBox = { x: number; head: number; feet: number; half: number };
 
 const INK = '#3a1d12';
 const LINEN = '#fff3d6';
 
-const clamp = (value: number, from: number, to: number) => Math.min(Math.max(from, to), Math.max(from, value));
+export const clamp = (value: number, from: number, to: number) => Math.min(Math.max(from, to), Math.max(from, value));
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 /** Overshoots a little before settling at 1. */
-const popIn = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2);
+export const popIn = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2);
 
 // ---------------------------------------------------------------- golden total
 
@@ -36,19 +38,24 @@ const TOTAL_GROWTH = 32;
 export const totalSize = ({ hits, text }: { hits: number; text: string }) =>
   TOTAL_SIZE + TOTAL_DIGIT * text.length + TOTAL_GROWTH * (1 - Math.exp(-(hits - 1) / 5));
 
+export function goldenFelt(ctx: CanvasRenderingContext2D): Felt {
+  const cloth = ctx.createLinearGradient(0, 0, 0, 100);
+  cloth.addColorStop(0, '#ffe87f');
+  cloth.addColorStop(0.5, '#ffc02e');
+  cloth.addColorStop(1, '#ee7d12');
+  return { outline: '#4a1c0a', cloth, shine: 'rgba(255, 250, 214, 0.7)', thread: 'transparent' };
+}
+
 function goldenSheet(): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = CELL * DIGITS.length;
   canvas.height = SHEET + PAD * 2;
   const ctx = canvas.getContext('2d')!;
-  const cloth = ctx.createLinearGradient(0, 0, 0, 100);
-  cloth.addColorStop(0, '#ffe87f');
-  cloth.addColorStop(0.5, '#ffc02e');
-  cloth.addColorStop(1, '#ee7d12');
+  const felt = goldenFelt(ctx);
   [...DIGITS].forEach((digit, i) => {
     ctx.save();
     ctx.translate(i * CELL + PAD, PAD);
-    drawGlyph(ctx, digit, { outline: '#4a1c0a', cloth, shine: 'rgba(255, 250, 214, 0.7)', thread: 'transparent' });
+    drawGlyph(ctx, digit, felt);
     ctx.restore();
   });
   return canvas;
@@ -59,7 +66,7 @@ function goldenSheet(): HTMLCanvasElement {
  * the head of the hero when it would cover him.
  */
 export function placeTotal(
-  at: Point, size: { width: number; height: number }, hero: HeroBox, screen: { width: number; height: number }, top: number,
+  at: Point, size: Size, hero: HeroBox, screen: Size, top: number,
 ): Point {
   const halfWidth = size.width / 2;
   const halfHeight = size.height / 2;
@@ -70,7 +77,7 @@ export function placeTotal(
   return { x, y: clamp(y, top + halfHeight, screen.height - halfHeight - 8) };
 }
 
-// ---------------------------------------------------------------- name of a class
+// ---------------------------------------------------------------- ribbons with words
 
 const FELT: Record<string, Felt> = {
   espadachim: { outline: '#3a0f1c', cloth: '#c23150', shine: 'rgba(244, 142, 160, 0.45)', thread: '#ffe9c4' },
@@ -78,9 +85,15 @@ const FELT: Record<string, Felt> = {
   arqueiro: { outline: '#1f2c10', cloth: '#6f9a2c', shine: 'rgba(200, 228, 128, 0.42)', thread: '#fff1cf' },
 };
 
-/** Seconds for the banner to unroll, and between one letter and the next. */
+/** Seconds for the ribbon to unroll, and between one letter and the next. */
 const UNROLL = 0.2;
 const LETTER = 0.03;
+/** Of a ribbon whose letters are 100 tall: its height, and what it has beyond its words on both sides together. */
+export const RIBBON = { tall: 148, ends: 136 };
+/** Height of the letters that make a ribbon this wide. */
+export const lettersFor = (words: string, width: number) => (width * 100) / (layOut(words).width + RIBBON.ends);
+const LINEN_RIBBON = { cloth: LINEN, seam: '#d9a95c' };
+export type Ribbon = typeof LINEN_RIBBON;
 const NAME_SIZE = 84;
 /** The most that a name takes of the screen. */
 const NAME_WIDTH = { share: 0.84, pixels: 700 };
@@ -129,7 +142,7 @@ export function createOverlay(ctx: CanvasRenderingContext2D) {
 
   /** One golden number for each cast, the newest on top of the others. */
   function totals(
-    items: readonly TotalItem[], place: (n: TotalItem) => Point, hero: HeroBox, screen: { width: number; height: number }, top: number,
+    items: readonly TotalItem[], place: (n: TotalItem) => Point, hero: HeroBox, screen: Size, top: number,
   ): void {
     let above = Infinity; // totals over the hero pile up
     for (const n of items) {
@@ -157,19 +170,25 @@ export function createOverlay(ctx: CanvasRenderingContext2D) {
     }
   }
 
-  /** A banner of linen that unrolls with the name of the class. at is the middle of its lower side. */
+  /** The name of the class on a ribbon. at is the middle of its lower side. */
   function className(classId: string, name: string, at: Point, age: number, left: number, screen: { width: number }): void {
     const felt = FELT[classId];
-    if (!felt || age <= 0) return;
-    const { glyphs, width } = layOut(name);
+    if (!felt) return;
     const most = Math.min(screen.width * NAME_WIDTH.share, NAME_WIDTH.pixels);
-    const scale = Math.min(NAME_SIZE / 100, most / (width + 136));
+    const size = Math.min(NAME_SIZE, lettersFor(name, most));
+    ribbon(name, felt, { x: at.x, y: at.y - (RIBBON.tall / 200) * size }, size, age, left);
+  }
+
+  /** A ribbon that unrolls with a few words. at is its middle, size the height of the letters and left the time until it is gone. */
+  function ribbon(words: string, felt: Felt, at: Point, size: number, age: number, left: number, look: Ribbon = LINEN_RIBBON): void {
+    if (age <= 0) return;
+    const { glyphs, width } = layOut(words);
+    const scale = size / 100;
     const open = easeOut(Math.min(1, age / UNROLL));
     ctx.save();
-    ctx.translate(at.x, at.y - 74 * scale);
+    ctx.translate(at.x, at.y);
     ctx.scale(scale, scale * easeOut(clamp(left / 0.14, 0, 1))); // it closes like an eye
-    const half = (width / 2 + 34) * open;
-    banner(half, age);
+    banner((width / 2 + 34) * open, age, look);
     for (let i = 0; i < glyphs.length; i++) {
       const { char, x, width: wide } = glyphs[i];
       const since = age - UNROLL * 0.5 - i * LETTER;
@@ -190,8 +209,8 @@ export function createOverlay(ctx: CanvasRenderingContext2D) {
   /** How much the banner is up or down at x. */
   const wave = (x: number, age: number) => Math.sin(x * 0.008 + age * 4) * 5;
 
-  function banner(half: number, age: number): void {
-    const tall = 74;
+  function banner(half: number, age: number, { cloth, seam }: Ribbon): void {
+    const tall = RIBBON.tall / 2;
     const side = (grow: number) => {
       ctx.beginPath();
       const steps = 16;
@@ -221,10 +240,10 @@ export function createOverlay(ctx: CanvasRenderingContext2D) {
     ctx.fillStyle = INK;
     side(5);
     ctx.fill();
-    ctx.fillStyle = LINEN;
+    ctx.fillStyle = cloth;
     side(0);
     ctx.fill();
-    ctx.strokeStyle = '#d9a95c';
+    ctx.strokeStyle = seam;
     ctx.lineWidth = 4;
     ctx.setLineDash([14, 10]);
     side(-11);
@@ -232,5 +251,5 @@ export function createOverlay(ctx: CanvasRenderingContext2D) {
     ctx.setLineDash([]);
   }
 
-  return { castBar, totals, className };
+  return { castBar, totals, className, ribbon };
 }

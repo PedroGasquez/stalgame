@@ -206,6 +206,7 @@ export function createField(scene: THREE.Scene, isPhone: boolean) {
     land: { value: land },
     mean: { value: grass.average },
     hero: { value: new THREE.Vector2() },
+    daylight: { value: new THREE.Color(1, 1, 1) },
   };
   /** What the camera sees of the ground, with some room to spare: what follows it repeats in tiles of this size. */
   const view = { middle: { value: new THREE.Vector2() }, tile: { value: new THREE.Vector2(1, 1) } };
@@ -248,10 +249,11 @@ export function createField(scene: THREE.Scene, isPhone: boolean) {
   );
 
   return {
-    /** Moves what moves on its own. hero is where he is in this frame. */
-    update(dt: number, hero: { x: number; z: number }): void {
+    /** Moves what moves on its own. hero is where he is in this frame, and daylight multiplies the colours. */
+    update(dt: number, hero: { x: number; z: number }, daylight?: THREE.Color): void {
       shared.time.value += dt;
       shared.hero.value.set(hero.x, hero.z);
+      if (daylight) shared.daylight.value.copy(daylight);
     },
   };
 }

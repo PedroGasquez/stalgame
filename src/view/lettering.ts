@@ -1,10 +1,12 @@
-// Letters and digits cut out of felt, for the few words that deserve it: the name of the game,
-// the name of a class and the damage of a skill. Each one is a few thick strokes, so it needs no
-// font and looks the same everywhere.
+// Letters and digits cut out of felt, for the few words that deserve it: the name of the game, the
+// name of a class, the damage of a skill and the news of the Rei. Each one is a few thick strokes,
+// so it needs no font and looks the same everywhere.
 
 /** Width and strokes of each glyph, which is 100 tall. y goes down and strokes are THICK wide. */
 const GLYPHS: Record<string, [width: number, strokes: string]> = {
   A: [80, 'M8 96 L40 6 L72 96 M22 66 H58'],
+  Á: [80, 'M8 96 L40 14 L72 96 M22 70 H58 M36 -18 L54 -32'],
+  B: [76, 'M12 50 V8 H40 C70 8 70 50 40 50 H12 V92 H44 C80 92 78 50 40 50'],
   C: [80, 'M74 26 C60 0 28 0 15 26 C3 52 10 96 44 96 C60 96 70 88 76 76'],
   D: [82, 'M12 6 V94 C52 100 78 78 78 50 C78 22 52 0 12 6 Z'],
   E: [66, 'M62 8 H12 V92 H64 M12 50 H52'],
@@ -13,6 +15,7 @@ const GLYPHS: Record<string, [width: number, strokes: string]> = {
   I: [24, 'M12 6 V94'],
   L: [64, 'M12 6 V92 H62'],
   M: [94, 'M10 94 L19 8 L47 64 L75 8 L84 94'],
+  N: [82, 'M12 94 V6 L70 94 V6'],
   O: [84, 'M42 4 C-4 4 -4 96 42 96 C88 96 88 4 42 4 Z'],
   P: [72, 'M12 94 V8 H38 C76 8 76 58 38 58 H12'],
   Q: [86, 'M42 4 C-4 4 -4 96 42 96 C88 96 88 4 42 4 Z M50 68 L78 98'],
@@ -31,6 +34,10 @@ const GLYPHS: Record<string, [width: number, strokes: string]> = {
   8: [76, 'M38 48 C4 44 6 4 38 4 C70 4 72 44 38 48 C-4 52 -2 96 38 96 C78 96 80 52 38 48 Z'],
   9: [76, 'M18 94 C48 86 68 58 68 34 C68 -6 8 -6 8 34 C8 68 58 66 66 40'],
   '.': [26, 'M13 92 V92.1'],
+  '!': [26, 'M13 6 V62 M13 92 V92.1'],
+  '-': [48, 'M8 54 H40'],
+  ' ': [30, ''],
+  '↓': [60, 'M30 4 V66 M6 44 L30 68 L54 44'],
 };
 
 /** Of a stroke, in the units of the glyphs. */

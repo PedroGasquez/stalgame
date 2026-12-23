@@ -19,6 +19,8 @@ export type FieldUniforms = {
   mean: THREE.IUniform<THREE.Color>;
   /** Where the hero is, on the ground. */
   hero: THREE.IUniform<THREE.Vector2>;
+  /** What is left of the daylight when something is coming. */
+  daylight: THREE.IUniform<THREE.Color>;
 };
 
 const LAND = /* glsl */ `
@@ -27,6 +29,7 @@ const LAND = /* glsl */ `
   uniform sampler2D land;  // path, stream, light left by the shadows, wildness
   uniform vec3 mean;
   uniform vec2 hero;
+  uniform vec3 daylight;
 
   vec4 landAt(vec2 p) { return texture2D(land, p / ${glsl(LAND_SIZE)} + 0.5); }
   /** Units inside a path or the stream. */
@@ -45,7 +48,7 @@ const LAND = /* glsl */ `
   /** What is left of the sun under the clouds, that go by slowly. */
   vec3 cloudsAt(vec2 p) {
     float cloud = smoothstep(0.52, 0.7, texture2D(noise, (p - time * vec2(1.15, -0.4)) / 126.0).g);
-    return mix(vec3(1.0), vec3(0.66, 0.77, 0.80), cloud);
+    return daylight * mix(vec3(1.0), vec3(0.66, 0.77, 0.80), cloud);
   }
   vec3 shadeOf(float light) { return mix(vec3(0.42, 0.60, 0.60), vec3(1.0), light); }
 `;
