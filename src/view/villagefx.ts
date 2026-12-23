@@ -15,6 +15,8 @@ const LOOKS = { shadow: 0, stitches: 1, spark: 2, flash: 3, rays: 4, star: 5, pu
 
 const PICTURES: Pictures = {
   looks: LOOKS,
+  // What flies here has the depth of something upright, like the people: a flat square would cut them in half.
+  standing: [LOOKS.spark, LOOKS.flash, LOOKS.rays, LOOKS.star, LOOKS.puff, LOOKS.scrap, LOOKS.glow],
   painters: /* glsl */ `
     void shadow() {
       // Dark at the feet, and going away from the sun.
