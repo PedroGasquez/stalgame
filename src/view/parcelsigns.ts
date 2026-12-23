@@ -66,7 +66,8 @@ function pictureOf(art: string, width: number, height: number): HTMLCanvasElemen
 }
 
 export function createParcelSigns(ctx: CanvasRenderingContext2D) {
-  let parcels: HTMLCanvasElement[] | undefined;
+  // Before the first one falls: the tag would come out empty for a moment.
+  const parcels = [false, true].map((royal) => pictureOf(parcelArt(royal), 42, 59));
   /** The tag: how much of it is out, from 0 to 1, where it is and since when. */
   const tag = { out: 0, x: 0, y: 0, angle: 0, age: 0, royal: false };
   let worn: { picture: HTMLCanvasElement; age: number } | null = null;
@@ -83,7 +84,6 @@ export function createParcelSigns(ctx: CanvasRenderingContext2D) {
     tag.age = towards ? tag.age + dt : 0;
     tag.out = clamp(tag.out + (towards ? dt : -dt) / 0.16, 0, 1);
     if (!tag.out) return;
-    parcels ??= [false, true].map((one) => pictureOf(parcelArt(one), 42, 59));
     const { angle } = tag;
     // It tugs towards the parcel twice, and then waits a moment.
     const tug = still ? 0 : 5 * Math.max(0, Math.sin(tag.age * 9)) * (tag.age % 2.1 < 0.7 ? 1 : 0);
