@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { ENEMIES } from '../src/sim/data';
 import type { ClassId } from '../src/sim/types';
 import { CLASS_COLORS } from '../src/view/shapes';
 import {
-  creatureMaterial, directionIndex, frameIndex, HERO_ORDER, HeroMotion, HeroSprite, LIFT, SpriteBatch, SpriteSource, TILT,
+  creatureFrame, creatureMaterial, directionIndex, HERO_ORDER, HeroMotion, type HeroArt, HeroSprite, LIFT, SpriteBatch,
+  SpriteSource, TILT,
 } from '../src/view/sprites';
 
 const DEGREE = Math.PI / 180;
@@ -43,24 +45,55 @@ describe('directionIndex', () => {
   });
 });
 
-describe('frameIndex', () => {
-  it('mostra 10 quadros por segundo, em volta', () => {
-    expect([0, 0.05, 0.11, 0.59, 0.61, 1.25].map((age) => frameIndex(age, 6))).toEqual([0, 0, 1, 5, 0, 0]);
+describe('creatureFrame', () => {
+  const BULIM = { kind: 'bulim', id: 3, calm: false } as const;
+  const NOVELO = { kind: 'novelo', id: 3, calm: false } as const;
+  const RELOJIM = { kind: 'relojim', id: 3, calm: false } as const;
+  /** Everything a creature shows during its first seconds. */
+  const life = (creature: Parameters<typeof creatureFrame>[0], seconds = 20) =>
+    Array.from({ length: seconds * 60 }, (_, i) => creatureFrame(creature, i / 60));
+
+  it('o Bulim calmo passeia com outros quadros, e pisca de vez em quando', () => {
+    const angry = life(BULIM);
+    const calm = life({ ...BULIM, calm: true });
+    expect([Math.min(...angry), Math.max(...angry)]).toEqual([0, 7]);
+    expect([Math.min(...calm), Math.max(...calm)]).toEqual([8, 18]);
+    const closed = calm.filter((frame) => frame >= 16).length / calm.length;
+    expect(closed).toBeGreaterThan(0.01);
+    expect(closed).toBeLessThan(0.2);
+  });
+
+  it('o Relojim dá corda enquanto descansa e corre quando arranca', () => {
+    const { rest, dash } = ENEMIES.relojim;
+    for (let turn = 0; turn < 3; turn++) {
+      const start = turn * (rest + dash);
+      const at = (t: number) => creatureFrame(RELOJIM, start + t);
+      expect(at(0.01)).toBe(0);
+      expect(at(rest * 0.6)).toBeGreaterThan(at(rest * 0.2)); // the key turns to the end, once
+      expect(at(rest - 0.01)).toBeLessThan(8);
+      expect(at(rest + 0.01)).toBeGreaterThanOrEqual(8);
+      expect(at(rest + dash - 0.01)).toBeGreaterThanOrEqual(8);
+    }
+  });
+
+  it('criaturas iguais não andam no mesmo passo', () => {
+    for (const creature of [BULIM, NOVELO]) {
+      expect(new Set([1, 2, 3, 4].map((id) => creatureFrame({ ...creature, id }, 5))).size).toBeGreaterThan(2);
+    }
   });
 
   it('é sempre um quadro que existe', () => {
-    for (const frames of [1, 4, 6]) {
+    const columns = { bulim: 19, novelo: 11, relojim: 14 };
+    for (const creature of [BULIM, { ...BULIM, calm: true }, NOVELO, RELOJIM]) {
       for (const age of [-0.01, -7.3, 0, 1e-9, 0.6, 1e6, 1e15, NaN, Infinity]) {
-        const frame = frameIndex(age, frames);
-        expect(Number.isInteger(frame) && frame >= 0 && frame < frames, `${age} em ${frames}`).toBe(true);
+        const frame = creatureFrame(creature, age);
+        expect(Number.isInteger(frame) && frame >= 0 && frame < columns[creature.kind], `${creature.kind} com ${age}`).toBe(true);
       }
     }
   });
 });
 
 describe('SpriteSource', () => {
-  const settle = () => new Promise((resolve) => setTimeout(resolve));
-
   it('vale a forma até a folha chegar, e a sprite depois', async () => {
     let arrive = (_: string) => {};
     const source = new SpriteSource(() => new Promise<string>((resolve) => (arrive = resolve)));
@@ -194,130 +227,204 @@ describe('creatureMaterial', () => {
   });
 });
 
+/** Lets promises that are ready be answered. */
+const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+/** Sheets of a hero whose hand is a little further up in each column. */
+function heroArt(columns = { parado: 8, correr: 12, atacar: 6 }): HeroArt {
+  const page = (frames: number) => ({
+    sheet: {
+      frame: 128, directions: 8 as const, frames, unitsPerFrame: 2, anchor: { x: 0.5, y: 0.8 }, top: 2,
+      hands: Array.from({ length: frames }, (_, i): [number, number, number] => [-0.3, 0.7 + i / 100, 0.4]),
+    },
+    texture: new THREE.Texture(),
+  });
+  return { parado: page(columns.parado), correr: page(columns.correr), atacar: page(columns.atacar) };
+}
+
 describe('HeroSprite', () => {
-  const sheet = { frame: 128, directions: 8 as const, frames: 6, unitsPerFrame: 2, anchor: { x: 0.5, y: 0.8 } };
   const pos = { x: 10, z: -20 };
-  const hero = { pos, yaw: 0, speed: 0, flash: 0, classId: 'aprendiz' as const, fallen: false };
+  const hero = { pos, yaw: 0, speed: 0, flash: 0, classId: 'aprendiz' as ClassId, fallen: false };
+  type Picture = THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   const build = () => {
     const scene = new THREE.Scene();
-    const art = () => ({ sheet, texture: new THREE.Texture() });
-    const sprite = new HeroSprite(scene, { parado: art(), correr: art(), atacar: art() }, { clearDepth() {} });
-    const pictures = scene.children as THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>[];
+    const uploaded: THREE.Texture[] = [];
+    let cleared = 0;
+    const renderer = { clearDepth: () => cleared++, initTexture: (texture: THREE.Texture) => uploaded.push(texture) };
+    const arts: Partial<Record<ClassId, HeroArt>> = { aprendiz: heroArt() };
+    const load = vi.fn(async (classId: ClassId) => (arts[classId] = heroArt()));
+    const sprite = new HeroSprite(scene, arts.aprendiz!, renderer, load);
+    /** The only picture in sight: whose it is, which one and its column. */
     const drawn = () => {
-      const visible = pictures.filter((mesh) => mesh.visible);
-      expect(visible).toHaveLength(1); // one picture at a time
-      return visible[0];
+      const visible = (scene.children as Picture[]).filter((mesh) => mesh.visible);
+      expect(visible).toHaveLength(1);
+      const [{ material, geometry }] = visible;
+      for (const [classId, art] of Object.entries(arts)) {
+        for (const [sheet, { sheet: { frames }, texture }] of Object.entries(art)) {
+          if (texture !== material.uniforms.map.value) continue;
+          return { classId, sheet, frame: Math.round(geometry.getAttribute('look').getX(0) * frames), look: material.uniforms };
+        }
+      }
+      throw new Error('Desenhou uma folha desconhecida.');
     };
-    return { sprite, pictures, drawn };
+    return { scene, sprite, drawn, load, arts, uploaded, cleared: () => cleared };
   };
 
-  it('diz onde está a mão direita em cada direção', () => {
-    const { sprite, drawn } = build();
-    const nearer = Array.from({ length: 8 }, (_, direction) => {
-      sprite.draw(0, { ...hero, yaw: direction * 45 * DEGREE });
-      expect(drawn().renderOrder).toBe(HERO_ORDER);
-      expect(sprite.yaw).toBeCloseTo(direction * 45 * DEGREE);
-      expect(Math.hypot(sprite.hand.x - pos.x, sprite.hand.z - pos.z)).toBeLessThan(0.6);
-      return sprite.hand.z > pos.z;
-    });
-    expect(nearer).toEqual([true, true, true, true, false, false, false, false]);
-    sprite.draw(0, hero); // facing the camera, his right is the left of the screen
-    expect(sprite.hand.x).toBeLessThan(pos.x);
-    sprite.draw(0, { ...hero, yaw: Math.PI });
-    expect(sprite.hand.x).toBeGreaterThan(pos.x);
+  it('diz onde está a mão em cada direção, e ela acompanha o movimento', () => {
+    const { sprite } = build();
+    for (let direction = 0; direction < 8; direction++) {
+      const yaw = direction * 45 * DEGREE;
+      sprite.draw(0, { ...hero, yaw });
+      expect(sprite.yaw).toBeCloseTo(yaw);
+      // His right side, a little ahead.
+      const [right, ahead] = [-0.3, 0.4];
+      expect(sprite.hand.x).toBeCloseTo(pos.x + right * Math.cos(yaw) + ahead * Math.sin(yaw));
+      expect(sprite.hand.z).toBeCloseTo(pos.z - right * Math.sin(yaw) + ahead * Math.cos(yaw));
+    }
+    const still = sprite.hand.y;
+    sprite.draw(0.1, { ...hero, speed: 5 });
+    sprite.draw(0.1, { ...hero, speed: 5 });
+    expect(sprite.hand.y).not.toBeCloseTo(still);
   });
 
   it('deixa a sua profundidade na tela, sobre a do mundo já esquecida, para a arma passar em volta', () => {
-    let cleared = 0;
-    const scene = new THREE.Scene();
-    const art = () => ({ sheet, texture: new THREE.Texture() });
-    new HeroSprite(scene, { parado: art(), correr: art(), atacar: art() }, { clearDepth: () => cleared++ });
-    for (const mesh of scene.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) {
+    const { scene, cleared } = build();
+    for (const mesh of scene.children as Picture[]) {
+      expect(mesh.renderOrder).toBe(HERO_ORDER);
       expect([mesh.material.depthTest, mesh.material.depthWrite]).toEqual([true, true]);
       (mesh.onBeforeRender as () => void)();
     }
-    expect(cleared).toBe(3);
+    expect(cleared()).toBe(3);
   });
 
-  it('caído, deita parado, e levanta na partida seguinte', () => {
-    const { sprite, pictures, drawn } = build();
+  it('caído, deita de olhos fechados, e levanta na partida seguinte', () => {
+    const { sprite, drawn } = build();
     sprite.attack(0, 'aprendiz');
     sprite.draw(0.1, { ...hero, fallen: true });
-    expect(drawn()).toBe(pictures[0]);
-    expect(Math.abs(drawn().material.uniforms.roll.value)).toBeGreaterThan(1.2);
+    expect(drawn()).toMatchObject({ sheet: 'parado', frame: 6 });
+    expect(Math.abs(drawn().look.roll.value)).toBeGreaterThan(1.2);
     sprite.draw(0.1, hero);
-    expect(drawn().material.uniforms.roll.value).toBe(0);
+    expect(drawn().look.roll.value).toBe(0);
   });
 
   it('esquece o golpe quando começa outra partida', () => {
-    const { sprite, pictures, drawn } = build();
+    const { sprite, drawn } = build();
     sprite.attack(0, 'aprendiz');
     sprite.draw(0.01, hero);
-    expect(drawn()).toBe(pictures[2]);
+    expect(drawn().sheet).toBe('atacar');
     sprite.reset();
     sprite.draw(0.01, hero);
-    expect(drawn()).toBe(pictures[0]);
+    expect(drawn().sheet).toBe('parado');
   });
 
-  it('cada classe veste as suas cores, em todas as folhas, e o Aprendiz fica com as da folha', () => {
-    const { sprite, pictures } = build();
-    const dressed = () => pictures.map(({ material }) => material.uniforms.dressed.value);
-    const seen = new Set<string>();
+  it('cada classe tem as suas roupas; enquanto não chegam, usa as do Aprendiz tingidas', async () => {
+    const { sprite, drawn } = build();
     for (const classId of ['espadachim', 'mago', 'arqueiro'] as const) {
       sprite.draw(0, { ...hero, classId });
-      expect(dressed()).toEqual([true, true, true]);
-      for (const name of ['cap', 'scarf'] as const) {
-        const { r, g, b } = new THREE.Color(CLASS_COLORS[classId][name]);
-        for (const { material } of pictures) {
-          const shown = material.uniforms[name].value as THREE.Color;
-          expect(shown.r / shown.g).toBeCloseTo(r / g);
-          expect(shown.b / shown.g).toBeCloseTo(b / g);
-        }
-        seen.add(`${name} ${CLASS_COLORS[classId][name]}`);
-      }
+      expect(drawn().classId).toBe('aprendiz');
+      expect(drawn().look.dressed.value).toBe(true);
+      const { r, g } = new THREE.Color(CLASS_COLORS[classId].cap);
+      expect(drawn().look.cap.value.r / drawn().look.cap.value.g).toBeCloseTo(r / g);
+      await settle();
+      sprite.draw(0, { ...hero, classId });
+      expect(drawn().classId).toBe(classId);
+      expect(drawn().look.dressed.value).toBe(false);
     }
-    expect(seen.size).toBe(6); // no two classes share a colour
     sprite.draw(0, hero);
-    expect(dressed()).toEqual([false, false, false]);
+    expect(drawn()).toMatchObject({ classId: 'aprendiz' });
+    expect(drawn().look.dressed.value).toBe(false);
+  });
+
+  it('prepara as roupas antes da troca, e manda uma folha por quadro para a placa de vídeo', async () => {
+    const { sprite, load, arts, uploaded, drawn } = build();
+    sprite.prepare();
+    sprite.prepare();
+    expect(load.mock.calls.flat().sort()).toEqual(['arqueiro', 'espadachim', 'mago']); // each one once
+    await settle();
+    sprite.draw(0, hero);
+    expect(uploaded).toEqual([]); // nobody was chosen yet
+    sprite.prepare('mago');
+    for (let sent = 1; sent <= 4; sent++) {
+      sprite.draw(0, hero);
+      expect(uploaded).toHaveLength(Math.min(sent, 3));
+    }
+    expect(new Set(uploaded)).toEqual(new Set(Object.values(arts.mago!).map(({ texture }) => texture)));
+    sprite.draw(0, { ...hero, classId: 'mago' });
+    expect(drawn().classId).toBe('mago');
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it('devolve a memória das roupas que ninguém está usando', async () => {
+    const { sprite, arts } = build();
+    const freed: THREE.Texture[] = [];
+    for (const { texture } of Object.values(arts.aprendiz!)) texture.addEventListener('dispose', () => freed.push(texture));
+    sprite.prepare('arqueiro');
+    await settle();
+    sprite.draw(0, hero);
+    expect(freed).toHaveLength(0);
+    sprite.draw(0, { ...hero, classId: 'arqueiro' });
+    expect(freed).toHaveLength(3);
+  });
+
+  it('sem rede, a classe nova segue com as roupas tingidas e tenta de novo', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { sprite, load, drawn } = build();
+    load.mockRejectedValueOnce(new Error('sem rede'));
+    sprite.draw(0, { ...hero, classId: 'mago' });
+    await settle();
+    sprite.draw(0, { ...hero, classId: 'mago' });
+    expect(drawn().classId).toBe('aprendiz');
+    await settle();
+    sprite.draw(0, { ...hero, classId: 'mago' });
+    expect(drawn().classId).toBe('mago');
+    warn.mockRestore();
   });
 
   it('mistura as bordas sem deixar a tela transparente', () => {
-    for (const { material } of build().pictures) {
+    for (const { material } of build().scene.children as Picture[]) {
       expect([material.blending, material.transparent, material.alphaToCoverage]).toEqual([THREE.NormalBlending, true, false]);
     }
   });
 });
 
 describe('HeroMotion', () => {
-  const frames = { parado: 6, correr: 12, atacar: 6 };
+  const RUN = 12;
   /** Plays for a while at 60 fps and tells what was shown, without repeats. */
   const watch = (motion: HeroMotion, seconds: number, speed: number) => {
     const shown: string[] = [];
     for (let t = 0; t < seconds; t += 1 / 60) {
-      const { sheet, frame } = motion.update(1 / 60, speed);
+      const { sheet, frame } = motion.update(1 / 60, speed, RUN);
       if (shown.at(-1) !== `${sheet} ${frame}`) shown.push(`${sheet} ${frame}`);
     }
     return shown;
   };
 
   it('corre andando, e fica parado respirando devagar sem andar', () => {
-    const motion = new HeroMotion(frames);
+    const motion = new HeroMotion();
     expect(watch(motion, 1, 5).every((shown) => shown.startsWith('correr'))).toBe(true);
     const still = watch(motion, 1, 0);
     expect(still.every((shown) => shown.startsWith('parado'))).toBe(true);
     expect(still.length).toBeLessThan(7);
   });
 
+  it('parado, pisca de vez em quando, e nunca enquanto corre', () => {
+    const closed = (speed: number) =>
+      watch(new HeroMotion(), 30, speed).filter((shown) => /^parado [67]$/.test(shown)).length;
+    expect(closed(0)).toBeGreaterThan(6);
+    expect(closed(0)).toBeLessThan(20);
+    expect(closed(5)).toBe(0);
+  });
+
   it('as pernas acompanham a velocidade', () => {
-    const strides = (speed: number) => watch(new HeroMotion(frames), 2, speed).length / frames.correr / 2; // per second
+    const strides = (speed: number) => watch(new HeroMotion(), 2, speed).length / RUN / 2; // per second
     expect(strides(5)).toBeGreaterThan(2);
     expect(strides(5)).toBeLessThan(2.6);
     expect(strides(7.5) / strides(5)).toBeCloseTo(1.5, 1);
   });
 
   it('parado, o golpe passa uma vez inteiro e rápido', () => {
-    const motion = new HeroMotion(frames);
-    expect(motion.attack(0, 'aprendiz')).toBe(true);
+    const motion = new HeroMotion();
+    expect(motion.attack(0, 'aprendiz', 1)).toBe(true);
     expect(motion.attacking).toBe(true);
     const shown = watch(motion, 0.4, 0);
     expect(shown.slice(0, 6)).toEqual([0, 1, 2, 3, 4, 5].map((frame) => `atacar ${frame}`));
@@ -325,21 +432,27 @@ describe('HeroMotion', () => {
     expect(motion.attacking).toBe(false);
   });
 
-  it('só quem bate de perto se curva até o chão', () => {
-    const lowest = (classId: ClassId) => {
-      const motion = new HeroMotion(frames);
-      motion.attack(0, classId);
-      const shown = watch(motion, 0.6, 0);
-      expect(shown.at(-1)).toMatch(/^parado/); // every blow ends
-      return shown.includes('atacar 5');
+  it('a volta da espada é o mesmo golpe ao contrário', () => {
+    const blow = (classId: ClassId, side: number) => {
+      const motion = new HeroMotion();
+      motion.attack(0, classId, side);
+      return watch(motion, 0.26, 0).map((shown) => shown.at(-1)).join('');
     };
-    expect([lowest('aprendiz'), lowest('espadachim'), lowest('mago'), lowest('arqueiro')]).toEqual([true, true, false, false]);
+    expect([blow('espadachim', 1), blow('espadachim', -1)]).toEqual(['012345', '543210']);
+    expect(blow('mago', -1)).toBe('012345'); // only a sword comes back
+  });
+
+  it('o Arqueiro fica com a corda puxada à espera da próxima flecha, mas não para sempre', () => {
+    const motion = new HeroMotion();
+    motion.attack(0, 'arqueiro', 1);
+    expect(watch(motion, 0.9, 0).at(-1)).toBe('atacar 5');
+    expect(watch(motion, 0.5, 0).at(-1)).toMatch(/^parado/);
   });
 
   it('andando, o golpe não aparece, nem depois de parar', () => {
-    const motion = new HeroMotion(frames);
+    const motion = new HeroMotion();
     watch(motion, 0.1, 5);
-    expect(motion.attack(5, 'aprendiz')).toBe(false);
+    expect(motion.attack(5, 'aprendiz', 1)).toBe(false);
     expect(watch(motion, 0.1, 5).every((shown) => shown.startsWith('correr'))).toBe(true);
     expect(watch(motion, 0.1, 0).every((shown) => shown.startsWith('parado'))).toBe(true);
   });

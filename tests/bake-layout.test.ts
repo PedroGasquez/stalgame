@@ -1,48 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import {
-  cell,
-  clipTimes,
-  codedPose,
-  directionYaw,
-  DIRECTIONS,
-  fit,
-  FRAME,
-  FRAMES,
-  shrink,
-  toPetrol,
-} from '../scripts/bake/layout.mjs';
+import { cell, directionYaw, DIRECTIONS, fit, outline, shrink, toPetrol } from '../scripts/bake/layout.mjs';
+import { ANKLE, runningFoot, STRIDE } from '../scripts/bake/poses.mjs';
+import { chunksOf, joinAlpha } from '../scripts/bake/webp.mjs';
 
+const FRAME = 128;
 const PETROL = [0x1f, 0x6f, 0x7c];
 
-describe('sheet layout', () => {
-  it('gives every direction and frame its own cell inside the 768x1024 sheet', () => {
+describe('a ordem dos quadros na folha', () => {
+  it('cada direção e quadro tem o seu lugar, com uma direção em cada linha', () => {
     const seen = new Set<string>();
     for (let direction = 0; direction < DIRECTIONS; direction++) {
-      for (let frame = 0; frame < FRAMES; frame++) {
-        const { x, y } = cell(direction, frame);
+      for (let frame = 0; frame < 6; frame++) {
+        const { x, y } = cell(direction, frame, 6, FRAME);
         seen.add(`${x},${y}`);
-        expect(x).toBeGreaterThanOrEqual(0);
-        expect(y).toBeGreaterThanOrEqual(0);
-        expect(x + FRAME).toBeLessThanOrEqual(768);
-        expect(y + FRAME).toBeLessThanOrEqual(1024);
-        expect([x % FRAME, y % FRAME]).toEqual([0, 0]);
+        expect([x, y]).toEqual([frame * FRAME, direction * FRAME]);
       }
     }
     expect(seen.size).toBe(48);
   });
 
-  it('puts directions in rows and frames in columns', () => {
-    expect(cell(0, 0)).toEqual({ x: 0, y: 0 });
-    expect(cell(2, 5)).toEqual({ x: 640, y: 256 });
+  it('recomeça depois do último quadro e da última direção', () => {
+    expect(cell(3, 10, 10, 160)).toEqual(cell(3, 0, 10, 160));
+    expect(cell(-1, 2, 10, 160)).toEqual({ x: 320, y: 1120 });
   });
 
-  it('starts over after the last frame, whatever the number of frames', () => {
-    expect(cell(3, 6)).toEqual(cell(3, 0));
-    expect(cell(3, 6, 10)).toEqual({ x: 768, y: 384 });
-    expect(cell(3, 10, 10)).toEqual(cell(3, 0, 10));
-  });
-
-  it('turns counter-clockwise seen from above, starting towards the camera (+z)', () => {
+  it('gira para a esquerda visto de cima, a partir da câmera (+z)', () => {
     const facing = (d: number) => [Math.sin(directionYaw(d)), Math.cos(directionYaw(d))].map((v) => Math.round(v) + 0);
     expect(facing(0)).toEqual([0, 1]);
     expect(facing(2)).toEqual([1, 0]); // right of the screen
@@ -51,50 +33,37 @@ describe('sheet layout', () => {
   });
 });
 
-describe('poses made in code', () => {
-  it.each(['walk', 'idle'] as const)('%s closes its cycle without a jerk', (motion) => {
-    const poses = Array.from({ length: FRAMES + 1 }, (_, i) => Object.values(codedPose(motion, i, FRAMES)));
-    poses[FRAMES].forEach((value, i) => expect(value).toBeCloseTo(poses[0][i], 9));
-    const steps = poses.slice(1).map((pose, i) => Math.max(...pose.map((v, k) => Math.abs(v - poses[i][k]))));
-    expect(steps[FRAMES - 1]).toBeLessThanOrEqual(Math.max(...steps.slice(0, -1)) + 1e-9);
-    expect(Math.min(...steps)).toBeGreaterThan(0.001); // and never stands still
+describe('a corrida', () => {
+  /** Where the ball of the foot is, ahead of the hips and up, at a moment of its own turn. */
+  const ball = (phase: number) => {
+    const [ahead, up, pitch] = runningFoot(phase);
+    const a = (pitch * Math.PI) / 180;
+    return [ahead + ANKLE.back * Math.cos(a) - ANKLE.up * Math.sin(a), up - ANKLE.up * Math.cos(a) - ANKLE.back * Math.sin(a)];
+  };
+  const steps = Array.from({ length: 200 }, (_, i) => i / 200);
+
+  it('o pé não escorrega: no chão, volta exatamente na velocidade do chão', () => {
+    const grounded = steps.filter((phase) => Math.abs(ball(phase)[1]) < 1e-6);
+    expect(grounded.length).toBeGreaterThan(200 * 0.25);
+    expect(grounded.length).toBeLessThan(200 * 0.4); // a run: at times no foot is on the ground
+    for (const phase of grounded) expect(ball(phase)[0] - ball(0)[0]).toBeCloseTo(-phase * STRIDE);
   });
 
-  it('never sinks the walk into the ground, and sways to both sides', () => {
-    const poses = Array.from({ length: FRAMES }, (_, i) => codedPose('walk', i, FRAMES));
-    expect(Math.min(...poses.map((p) => p.hop))).toBeGreaterThanOrEqual(0);
-    expect(Math.min(...poses.map((p) => p.roll))).toBeLessThan(-0.1);
-    expect(Math.max(...poses.map((p) => p.roll))).toBeGreaterThan(0.1);
-  });
-});
-
-describe('clip times', () => {
-  it('spreads a loop evenly and leaves out the repeated last pose', () => {
-    expect(clipTimes(3, 6)).toEqual([0, 0.5, 1, 1.5, 2, 2.5]);
-  });
-
-  it('samples both ends of a range', () => {
-    const times = clipTimes(6.6, 5, 1.5, 2.3);
-    [1.5, 1.7, 1.9, 2.1, 2.3].forEach((t, i) => expect(times[i]).toBeCloseTo(t));
-    expect(times[4]).toBe(2.3);
-  });
-
-  it('completes a range with only one end', () => {
-    expect(clipTimes(2, 3, 1)).toEqual([1, 1.5, 2]);
-    expect(clipTimes(2, 3, undefined, 1)).toEqual([0, 0.5, 1]);
-    expect(clipTimes(2, 1, 1)).toEqual([1]);
-  });
-
-  it.each([[-1, 1], [0, 2.1], [1, 1], [1.5, 1], [3, undefined]])('rejects the range %s to %s in a 2 s clip', (from, to) => {
-    expect(() => clipTimes(2, 6, from, to)).toThrow(/2\.00 s/);
+  it('o pé nunca afunda, e a volta se fecha sem tranco', () => {
+    for (const phase of steps) expect(ball(phase)[1], `${phase}`).toBeGreaterThan(-0.01);
+    const jumps = steps.map((phase, i) => {
+      const [now, next] = [ball(phase), ball(steps[(i + 1) % 200])];
+      return Math.hypot(next[0] - now[0], next[1] - now[1]);
+    });
+    expect(Math.max(...jumps)).toBeLessThan(0.05);
   });
 });
 
-describe('framing', () => {
+describe('o enquadramento', () => {
   const bounds = { left: -0.4, right: 0.8, bottom: -0.3, top: 1.1 };
 
-  it('fits the bounds with at least 2 px to spare on every side', () => {
-    const { unitsPerFrame, anchor } = fit(bounds);
+  it('cabe tudo, com pelo menos 2 px de folga de cada lado', () => {
+    const { unitsPerFrame, anchor } = fit(bounds, FRAME);
     const px = FRAME / unitsPerFrame;
     expect(anchor.x * FRAME + bounds.left * px).toBeGreaterThan(2);
     expect(anchor.x * FRAME + bounds.right * px).toBeLessThan(FRAME - 2);
@@ -102,23 +71,16 @@ describe('framing', () => {
     expect(anchor.y * FRAME - bounds.bottom * px).toBeLessThan(FRAME - 2);
     expect(unitsPerFrame).toBeLessThan(1.4 * 1.1); // and does not waste the frame
   });
-
-  it('keeps a fixed scale, or says which one would be enough', () => {
-    expect(fit(bounds, 3).unitsPerFrame).toBe(3);
-    const enough = fit(bounds).unitsPerFrame;
-    expect(fit(bounds, enough).unitsPerFrame).toBe(enough);
-    expect(() => fit(bounds, enough - 0.02)).toThrow(`--units-per-frame ${enough}`);
-  });
 });
 
-describe('petrol blue', () => {
+describe('o azul petróleo', () => {
   const change = (...pixel: number[]) => {
     const data = new Uint8ClampedArray([...pixel, 255]);
     toPetrol(data, PETROL);
     return [...data].slice(0, 3);
   };
 
-  it('moves blue to petrol and keeps its shading', () => {
+  it('troca o azul pelo petróleo e mantém as sombras', () => {
     expect(change(60, 120, 190)).toEqual(PETROL);
     const two = new Uint8ClampedArray([40, 90, 150, 255, 80, 150, 220, 255]);
     toPetrol(two, PETROL);
@@ -127,16 +89,16 @@ describe('petrol blue', () => {
   });
 
   it.each([
-    ['brown', 0x4a, 0x2c, 0x22],
-    ['cream', 0xf4, 0xe2, 0xbd],
-    ['wine', 0x9c, 0x2f, 0x45],
-    ['grey', 0x80, 0x80, 0x84],
-  ])('leaves %s alone', (_, r, g, b) => {
+    ['marrom', 0x4a, 0x2c, 0x22],
+    ['creme', 0xf4, 0xe2, 0xbd],
+    ['vinho', 0x9c, 0x2f, 0x45],
+    ['cinza', 0x80, 0x80, 0x84],
+  ])('não mexe no %s', (_, r, g, b) => {
     expect(change(r, g, b)).toEqual([r, g, b]);
   });
 });
 
-describe('shrinking a frame', () => {
+describe('a redução de um quadro', () => {
   /** A picture twice the frame: light on the left half and nothing on the right. */
   const picture = (edge: number, light: number) => {
     const size = FRAME * 2;
@@ -149,17 +111,60 @@ describe('shrinking a frame', () => {
   };
   const pixel = (image: Uint8ClampedArray, x: number, y = 64) => [...image.slice((y * FRAME + x) * 4, (y * FRAME + x) * 4 + 4)];
 
-  it('keeps the full colour where the edge is half transparent', () => {
-    const image = shrink(picture(129, 1), 2);
+  it('mantém a cor inteira onde a borda é meio transparente', () => {
+    const image = shrink(picture(129, 1), 2, FRAME);
     expect(pixel(image, 63)).toEqual([255, 255, 255, 255]);
     expect(pixel(image, 64)).toEqual([255, 255, 255, 128]);
   });
 
-  it('spreads colour under the transparent neighbours, without making them visible', () => {
-    const image = shrink(picture(128, 0.5), 2);
+  it('espalha a cor sob os vizinhos transparentes, sem mostrá-los', () => {
+    const image = shrink(picture(128, 0.5), 2, FRAME);
     expect(pixel(image, 63)).toEqual([188, 188, 188, 255]); // linear 0.5 in sRGB
     expect(pixel(image, 64)).toEqual([188, 188, 188, 0]);
     expect(pixel(image, 66)).toEqual([188, 188, 188, 0]);
     expect(pixel(image, 127)).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe('a linha em volta do personagem', () => {
+  const side = 32;
+  /** A square of one colour in the middle of nothing. */
+  const square = (r: number, g: number, b: number) => {
+    const render = new Float32Array(side * side * 4);
+    for (let y = 10; y < 22; y++) for (let x = 10; x < 22; x++) render.set([r, g, b, 1], (y * side + x) * 4);
+    outline(render, side, 2);
+    return (x: number, y: number) => [...render.slice((y * side + x) * 4, (y * side + x) * 4 + 4)];
+  };
+
+  it('é escura, tem dois pixels e não mexe no que está dentro', () => {
+    const at = square(0.8, 0.2, 0.2);
+    expect(at(10, 15)).toEqual([0.8, 0.2, 0.2, 1].map(Math.fround));
+    for (const x of [9, 8]) {
+      const [r, g, b, a] = at(x, 15);
+      expect(a).toBeGreaterThan(0.4);
+      expect(Math.max(r, g, b) / a).toBeLessThan(0.2);
+    }
+    expect(at(6, 15)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('guarda um pouco da cor que contorna', () => {
+    const [red] = square(0.9, 0.1, 0.1)(9, 15);
+    const [, , blue] = square(0.1, 0.1, 0.9)(9, 15);
+    expect(red).toBeGreaterThan(square(0.1, 0.1, 0.9)(9, 15)[0]);
+    expect(blue).toBeGreaterThan(square(0.9, 0.1, 0.1)(9, 15)[2]);
+  });
+});
+
+describe('WebP com a cor e a transparência separadas', () => {
+  it('tem um cabeçalho com o tamanho, a transparência sem o cabeçalho dela e a cor', () => {
+    const colour = Uint8Array.from([1, 2, 3]);
+    const alpha = Uint8Array.from([0x2f, 9, 9, 9, 9, 50, 51, 52]);
+    const file = joinAlpha(colour, alpha, 1728, 1152);
+    expect(file.length % 2).toBe(0);
+    expect(new DataView(file.buffer).getUint32(4, true)).toBe(file.length - 8);
+    const { VP8X, ALPH, 'VP8 ': picture } = chunksOf(file);
+    expect([...VP8X]).toEqual([0x10, 0, 0, 0, 1727 & 255, 1727 >> 8, 0, 1151 & 255, 1151 >> 8, 0]);
+    expect([...ALPH]).toEqual([1, 50, 51, 52]); // 1 says that it is lossless
+    expect([...picture]).toEqual([1, 2, 3]);
   });
 });

@@ -1,15 +1,37 @@
 import * as THREE from 'three';
 import type { Sheet } from '../../scripts/bake/layout.mjs';
+import apprenticeAttack from '../assets/aprendiz-atacar.json';
+import apprenticeAttackPicture from '../assets/aprendiz-atacar.webp';
+import apprenticeRun from '../assets/aprendiz-correr.json';
+import apprenticeRunPicture from '../assets/aprendiz-correr.webp';
+import apprenticeIdle from '../assets/aprendiz-parado.json';
+import apprenticeIdlePicture from '../assets/aprendiz-parado.webp';
+import archerAttack from '../assets/arqueiro-atacar.json';
+import archerAttackPicture from '../assets/arqueiro-atacar.webp';
+import archerRun from '../assets/arqueiro-correr.json';
+import archerRunPicture from '../assets/arqueiro-correr.webp';
+import archerIdle from '../assets/arqueiro-parado.json';
+import archerIdlePicture from '../assets/arqueiro-parado.webp';
 import bulimSheet from '../assets/bulim.json';
-import bulimPicture from '../assets/bulim.png';
-import attackSheet from '../assets/heroi-atacar.json';
-import attackPicture from '../assets/heroi-atacar.png';
-import runSheet from '../assets/heroi-correr.json';
-import runPicture from '../assets/heroi-correr.png';
-import idleSheet from '../assets/heroi-parado.json';
-import idlePicture from '../assets/heroi-parado.png';
-import { HERO } from '../sim/data';
-import type { ClassId, Vec } from '../sim/types';
+import bulimPicture from '../assets/bulim.webp';
+import swordsmanAttack from '../assets/espadachim-atacar.json';
+import swordsmanAttackPicture from '../assets/espadachim-atacar.webp';
+import swordsmanRun from '../assets/espadachim-correr.json';
+import swordsmanRunPicture from '../assets/espadachim-correr.webp';
+import swordsmanIdle from '../assets/espadachim-parado.json';
+import swordsmanIdlePicture from '../assets/espadachim-parado.webp';
+import mageAttack from '../assets/mago-atacar.json';
+import mageAttackPicture from '../assets/mago-atacar.webp';
+import mageRun from '../assets/mago-correr.json';
+import mageRunPicture from '../assets/mago-correr.webp';
+import mageIdle from '../assets/mago-parado.json';
+import mageIdlePicture from '../assets/mago-parado.webp';
+import noveloSheet from '../assets/novelo.json';
+import noveloPicture from '../assets/novelo.webp';
+import relojimSheet from '../assets/relojim.json';
+import relojimPicture from '../assets/relojim.webp';
+import { ENEMIES, HERO } from '../sim/data';
+import type { ClassId, Enemy, EnemyKind, Vec } from '../sim/types';
 import { CLASS_COLORS, TAU } from './shapes';
 
 // Drawing from sprite sheets. What a sheet is and how it was photographed is described at the
@@ -21,7 +43,6 @@ export const TILT = (50 * Math.PI) / 180;
 const DIRECTIONS = 8;
 /** How far past the border between two directions a heading must go to change the picture. */
 const HOLD = (6 * Math.PI) / 180;
-const FPS = 10;
 /** Pixels left out on each side of a frame, always empty, so that neighbours never show. */
 const INSET = 2;
 /** Sprites come this much closer to the camera, so that feet stay over shadows and glows. */
@@ -38,9 +59,9 @@ export function directionIndex(heading: number, previous: number): number {
   return ((Math.round(turns) % DIRECTIONS) + DIRECTIONS) % DIRECTIONS;
 }
 
-/** Column of the sheet for a movement that repeats and has been going on for age seconds. */
+/** Column of a movement that repeats, 10 per second, and has been going on for age seconds. */
 export function frameIndex(age: number, frames: number): number {
-  const frame = Math.floor(age * FPS) % frames;
+  const frame = Math.floor(age * 10) % frames;
   return frame >= 0 ? frame : frame + frames || 0; // || 0 is for ages that are not numbers
 }
 
@@ -88,26 +109,20 @@ export class SpriteSource<T> {
 
 export type SheetArt = { sheet: Sheet; texture: THREE.Texture };
 
-/** prepare sends the picture to the graphics card, so that its first use does not stutter. */
-async function loadSheet(url: string, sheet: unknown, prepare: (t: THREE.Texture) => void): Promise<SheetArt> {
+type Upload = (texture: THREE.Texture) => void;
+
+/** upload sends the picture to the graphics card, so that its first use does not stutter. */
+async function loadSheet([url, sheet]: Picture, upload?: Upload): Promise<SheetArt> {
   const texture = await new THREE.TextureLoader().loadAsync(url);
   await (texture.image as HTMLImageElement).decode();
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.flipY = false; // the first row of the picture is direction 0
-  prepare(texture);
+  upload?.(texture);
   return { sheet: sheet as Sheet, texture };
 }
 
-export const loadBulim = (prepare: (t: THREE.Texture) => void) => loadSheet(bulimPicture, bulimSheet, prepare);
-
-export async function loadHero(prepare: (t: THREE.Texture) => void): Promise<Record<HeroSheet, SheetArt>> {
-  const [parado, correr, atacar] = await Promise.all([
-    loadSheet(idlePicture, idleSheet, prepare),
-    loadSheet(runPicture, runSheet, prepare),
-    loadSheet(attackPicture, attackSheet, prepare),
-  ]);
-  return { parado, correr, atacar };
-}
+/** Address of a picture and what the bake wrote about it. */
+type Picture = [url: string, sheet: unknown];
 
 const VERTEX = /* glsl */ `
   uniform float roll;
@@ -246,7 +261,6 @@ export class SpriteBatch {
   private readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private readonly place: THREE.BufferAttribute;
   private readonly look: THREE.BufferAttribute;
-  /** Frames of each direction. */
   readonly frames: number;
   private count = 0;
 
@@ -291,85 +305,138 @@ export class SpriteBatch {
   }
 }
 
+// ---------------------------------------------------------------- creatures
+
+const CREATURES: Record<EnemyKind, Picture> = {
+  bulim: [bulimPicture, bulimSheet],
+  novelo: [noveloPicture, noveloSheet],
+  relojim: [relojimPicture, relojimSheet],
+};
+
+export const loadBulim = (upload: Upload) => loadCreature('bulim', upload);
+export const loadCreature = (kind: EnemyKind, upload?: Upload): Promise<SheetArt> => loadSheet(CREATURES[kind], upload);
+
+/**
+ * A walk in a sheet: its columns, from the first one, and how many it shows per second. The
+ * columns in blink exist again, with closed eyes, from the column closed on.
+ */
+type Walk = { from: number; frames: number; fps: number; blink?: { at: number; frames: number; closed: number } };
+
+const MARCH: Walk = { from: 0, frames: 8, fps: 16 };
+const STROLL: Walk = { from: 8, frames: 8, fps: 9, blink: { at: 3, frames: 3, closed: 16 } };
+const HOP: Walk = { from: 0, frames: 8, fps: 24, blink: { at: 3, frames: 3, closed: 8 } };
+/** The Relojim winds itself up in the first columns, shakes in two of them and then runs. */
+const WIND = { frames: 6, shaking: 0.3, shake: 6, shakeFps: 20 };
+const DASH: Walk = { from: 8, frames: 6, fps: 30 };
+
+function walkFrame({ from, frames, fps, blink }: Walk, id: number, t: number): number {
+  // Each creature is at a moment of its own, and blinks at some turns of the walk.
+  const at = Math.floor(t * fps + id * 3.7);
+  const frame = at % frames;
+  const turn = Math.floor(at / frames);
+  if (blink && (turn * 5 + id * 3) % 7 === 0 && frame >= blink.at && frame < blink.at + blink.frames) {
+    return blink.closed + frame - blink.at;
+  }
+  return from + frame;
+}
+
+/** Column of its sheet for a creature that has lived age seconds. */
+export function creatureFrame({ kind, id, calm }: Pick<Enemy, 'kind' | 'id' | 'calm'>, age: number): number {
+  const t = age > 0 && age < Infinity ? age : 0;
+  if (kind === 'bulim') return walkFrame(calm ? STROLL : MARCH, id, t);
+  if (kind === 'novelo') return walkFrame(HOP, id, t);
+  const { rest, dash } = ENEMIES[kind];
+  const cycle = t % (rest + dash);
+  if (cycle >= rest) return DASH.from + (Math.floor((cycle - rest) * DASH.fps) % DASH.frames);
+  const calmly = rest - WIND.shaking;
+  if (cycle < calmly) return Math.floor((cycle / calmly) * WIND.frames);
+  return WIND.shake + (Math.floor((cycle - calmly) * WIND.shakeFps) % 2);
+}
+
 // ---------------------------------------------------------------- hero
 
 export type HeroSheet = 'parado' | 'correr' | 'atacar';
+type Triple = [number, number, number];
+/** hands has the right hand in each frame, for a hero that faces +z with his feet on 0. */
+export type HeroPage = Sheet & { hands: Triple[]; top: number };
+export type HeroArt = Record<HeroSheet, { sheet: HeroPage; texture: THREE.Texture }>;
+
+const HERO_SHEETS: HeroSheet[] = ['parado', 'correr', 'atacar'];
+const HERO_PICTURES: Record<ClassId, Record<HeroSheet, Picture>> = {
+  aprendiz: {
+    parado: [apprenticeIdlePicture, apprenticeIdle],
+    correr: [apprenticeRunPicture, apprenticeRun],
+    atacar: [apprenticeAttackPicture, apprenticeAttack],
+  },
+  espadachim: {
+    parado: [swordsmanIdlePicture, swordsmanIdle],
+    correr: [swordsmanRunPicture, swordsmanRun],
+    atacar: [swordsmanAttackPicture, swordsmanAttack],
+  },
+  mago: {
+    parado: [mageIdlePicture, mageIdle],
+    correr: [mageRunPicture, mageRun],
+    atacar: [mageAttackPicture, mageAttack],
+  },
+  arqueiro: {
+    parado: [archerIdlePicture, archerIdle],
+    correr: [archerRunPicture, archerRun],
+    atacar: [archerAttackPicture, archerAttack],
+  },
+};
+
+/** How high something must be to stay over the head of each class. */
+export const HERO_TOP: Record<ClassId, number> = {
+  aprendiz: apprenticeIdle.top, espadachim: swordsmanIdle.top, mago: mageIdle.top, arqueiro: archerIdle.top,
+};
+
+export async function loadHero(upload?: Upload, classId: ClassId = 'aprendiz'): Promise<HeroArt> {
+  const pictures = HERO_PICTURES[classId];
+  const [parado, correr, atacar] = await Promise.all(HERO_SHEETS.map((name) => loadSheet(pictures[name], upload)));
+  return { parado, correr, atacar } as HeroArt;
+}
 
 /** The hero is drawn after everything else, so that a crowd never hides him. */
 export const HERO_ORDER = 10;
 /**
- * Frames per second. The run is for the walking speed the hero starts with, and goes 1.5 times
- * as fast as it was recorded: feet that kept up with the ground would need 1.8, which looks frantic.
+ * Frames per second. At this one, the feet of the run keep still on the ground at the speed the
+ * hero starts with; it follows the speed he really has.
  */
 const HERO_FPS: Record<HeroSheet, number> = { parado: 4, correr: 28, atacar: 22 };
-const HERO_SHEETS: HeroSheet[] = ['parado', 'correr', 'atacar'];
+/** Columns of the breathing, and those that exist again with closed eyes. */
+const BREATHS = 6;
+const CLOSED: Record<number, number> = { 2: 6, 5: 7 };
+/** Part of the time of a column that a blink takes. */
+const BLINK = 0.45;
 
 /** Average brightness of the cap and of the scarf in the sheets, which the new colours replace. */
 const CAP_SHADE = 0.125;
 const SCARF_SHADE = 0.095;
 
-type Triple = [number, number, number];
 const UP = new THREE.Vector3(0, 1, 0);
 /** Fallen, the hero lies on his side, with the middle of the body where he stood. */
 const FALLEN_ROLL = 1.45;
 const FALLEN_SHIFT = 0.55;
 
-/**
- * The right hand in each frame, for a hero that faces +z with his feet on 0: the places that
- * npm run sprites prints with --joint R_Hand. New sheets of the hero need new places.
- */
-const HAND_AT: Record<HeroSheet, Triple[]> = {
-  parado: [[-0.34, 0.78, 0.08]],
-  correr: [
-    [-0.33, 0.78, 0.18],
-    [-0.31, 0.87, 0.29],
-    [-0.30, 1.02, 0.34],
-    [-0.27, 1.11, 0.33],
-    [-0.25, 1.05, 0.36],
-    [-0.28, 0.93, 0.31],
-    [-0.35, 0.87, 0.18],
-    [-0.39, 0.91, 0.04],
-    [-0.40, 0.96, -0.04],
-    [-0.41, 0.98, -0.06],
-    [-0.41, 0.93, -0.01],
-    [-0.39, 0.87, 0.09],
-  ],
-  atacar: [
-    [0.16, 1.02, 0.51],
-    [0.16, 1.20, 0.50],
-    [0.11, 1.32, 0.50],
-    [0.04, 1.35, 0.53],
-    [-0.05, 1.22, 0.63],
-    [-0.21, 0.76, 0.59],
-  ],
-};
-/**
- * Frames of the blow that each class shows. The whole movement ends bent over the ground, which
- * suits a lantern and a sword but not who shoots from afar. The sword lands with the blow.
- */
-const ATTACK_FRAMES: Record<ClassId, number[]> = {
-  aprendiz: [0, 1, 2, 3, 4, 5],
-  espadachim: [3, 4, 5, 5, 4],
-  mago: [1, 2, 3, 3, 2, 1],
-  arqueiro: [0, 0, 0, 0, 0, 0],
-};
+const BLOW = [0, 1, 2, 3, 4, 5];
+/** Seconds that the end of a blow stays. The Arqueiro keeps aiming until the next arrow. */
+const STAY: Record<ClassId, number> = { aprendiz: 0, espadachim: 0.1, mago: 0, arqueiro: 0.9 };
 
 /** Chooses the picture of the hero from what he is doing. */
 export class HeroMotion {
   private sheet: HeroSheet = 'parado';
   private at = 0;
-  private blow = ATTACK_FRAMES.aprendiz;
-
-  /** frames has the number of frames of each sheet. */
-  constructor(private readonly frames: Record<HeroSheet, number>) {}
+  private blow = BLOW;
+  private stay = 0;
 
   /**
-   * A basic attack went out. Returns whether it shows: walking it does not, because its feet are
-   * planted and would slide.
+   * A basic attack went out. side is 1, or -1 for a blow that comes back. Returns whether it
+   * shows: walking it does not, because its feet are planted and would slide.
    */
-  attack(speed: number, classId: ClassId): boolean {
+  attack(speed: number, classId: ClassId, side: number): boolean {
     if (speed > 0) return false;
-    this.blow = ATTACK_FRAMES[classId];
+    this.blow = classId === 'espadachim' && side < 0 ? [...BLOW].reverse() : BLOW;
+    this.stay = STAY[classId] * HERO_FPS.atacar;
     this.start('atacar');
     return true;
   }
@@ -379,23 +446,31 @@ export class HeroMotion {
   }
 
   /** speed is how fast the hero is really moving, in units per second. */
-  update(dt: number, speed: number): { sheet: HeroSheet; frame: number } {
+  update(dt: number, speed: number, runFrames: number): { sheet: HeroSheet; frame: number } {
     if (speed > 0) {
       if (this.sheet !== 'correr') this.start('correr');
-    } else if (this.sheet === 'correr' || (this.attacking && this.at >= this.blow.length)) {
+    } else if (this.sheet === 'correr' || (this.attacking && this.at >= this.blow.length + this.stay)) {
       this.start('parado');
     }
-    const frames = this.frames[this.sheet];
-    const at = Math.floor(this.at);
-    const shown = { sheet: this.sheet, frame: this.attacking ? this.blow[at] : at % frames };
+    const shown = { sheet: this.sheet, frame: this.frame(runFrames) };
     this.at += dt * HERO_FPS[this.sheet] * (this.sheet === 'correr' ? speed / HERO.speed : 1);
-    if (!this.attacking) this.at %= frames;
     return shown;
   }
 
   /** Forgets the previous match. */
   reset(): void {
     this.start('parado');
+  }
+
+  private frame(runFrames: number): number {
+    const at = Math.floor(this.at);
+    if (this.attacking) return this.blow[Math.min(at, this.blow.length - 1)];
+    if (this.sheet === 'correr') return at % runFrames;
+    const frame = at % BREATHS;
+    const breath = Math.floor(at / BREATHS);
+    // One blink at every second breath, and now and then another one soon after.
+    const blinks = frame === 2 ? breath % 2 === 1 : breath % 5 === 1;
+    return blinks && frame in CLOSED && this.at % 1 < BLINK ? CLOSED[frame] : frame;
   }
 
   private start(sheet: HeroSheet): void {
@@ -416,15 +491,26 @@ function heroMaterial(texture: THREE.Texture, look: Record<string, THREE.IUnifor
   return material;
 }
 
+/** What the hero needs from the renderer: to forget the depth of the world and to receive pictures. */
+type HeroRenderer = { clearDepth(): void; initTexture(texture: THREE.Texture): void };
+type Clothes = { art: HeroArt; batches: Record<HeroSheet, SpriteBatch> };
+
 /** The hero made of sprites, without what he carries. */
 export class HeroSprite {
   /** The hand that carries, in the world. */
   readonly hand = new THREE.Vector3();
   /** Heading of the picture in use, which is one of 8. */
   yaw = 0;
-  private readonly batches: Record<HeroSheet, SpriteBatch>;
-  private readonly motion: HeroMotion;
+  /** What was already brought. A class that is not here yet wears the Aprendiz's, dyed. */
+  private readonly clothes: Partial<Record<ClassId, Clothes>> = {};
+  private readonly coming = new Set<ClassId>();
+  private wearing: ClassId = 'aprendiz';
+  /** Pictures on their way to the graphics card, one in each drawing. */
+  private readonly uploads: THREE.Texture[] = [];
+  private readonly motion = new HeroMotion();
   private direction = 0;
+  /** 1 or -1: a blow goes to one side and the next one comes back, together with the weapon. */
+  private side = -1;
   private readonly look = {
     tint: { value: new THREE.Color() },
     roll: { value: 0 },
@@ -433,22 +519,45 @@ export class HeroSprite {
     scarf: { value: new THREE.Color() },
   };
 
-  /** renderer is only asked to forget the depth of the world, so that no creature hides the hero. */
-  constructor(scene: THREE.Scene, art: Record<HeroSheet, SheetArt>, renderer: { clearDepth(): void }) {
-    const perSheet = <V>(make: (name: HeroSheet) => V) =>
-      Object.fromEntries(HERO_SHEETS.map((name) => [name, make(name)])) as Record<HeroSheet, V>;
-    this.batches = perSheet((name) => {
-      const material = heroMaterial(art[name].texture, this.look);
-      return new SpriteBatch(scene, art[name].sheet, 1, material, () => renderer.clearDepth());
-    });
-    this.motion = new HeroMotion(perSheet((name) => art[name].sheet.frames));
-    this.hide();
+  /** art is of the Aprendiz. load brings the pictures of the other classes when they are asked for. */
+  constructor(
+    private readonly scene: THREE.Scene,
+    art: HeroArt,
+    private readonly renderer: HeroRenderer,
+    private readonly load: (classId: ClassId) => Promise<HeroArt> = (classId) => loadHero(undefined, classId),
+  ) {
+    this.keep('aprendiz', art);
+  }
+
+  /**
+   * Brings the clothes of the other classes before the class change, so that it does not stutter.
+   * With the class that was chosen, they also go to the graphics card.
+   */
+  prepare(chosen?: ClassId): void {
+    for (const classId of chosen ? [chosen] : (Object.keys(HERO_PICTURES) as ClassId[])) {
+      const ready = this.clothes[classId];
+      if (ready) {
+        if (chosen) this.upload(ready.art);
+        continue;
+      }
+      if (this.coming.has(classId)) continue;
+      this.coming.add(classId);
+      this.load(classId)
+        .then((art) => {
+          this.keep(classId, art);
+          if (chosen) this.upload(art);
+        })
+        .catch((error) => console.warn('Roupa fora do ar, segue a do Aprendiz:', error))
+        .finally(() => this.coming.delete(classId));
+    }
   }
 
   hide(): void {
-    for (const name of HERO_SHEETS) {
-      this.batches[name].begin();
-      this.batches[name].end();
+    for (const { batches } of Object.values(this.clothes)) {
+      for (const name of HERO_SHEETS) {
+        batches[name].begin();
+        batches[name].end();
+      }
     }
   }
 
@@ -456,11 +565,13 @@ export class HeroSprite {
   reset(): void {
     this.motion.reset();
     this.direction = 0;
+    this.side = -1;
   }
 
   /** A basic attack went out. Returns whether the hero will be seen giving it. */
   attack(speed: number, classId: ClassId): boolean {
-    return this.motion.attack(speed, classId);
+    this.side = -this.side;
+    return this.motion.attack(speed, classId, this.side);
   }
 
   draw(
@@ -469,22 +580,48 @@ export class HeroSprite {
   ): void {
     this.hide();
     const { pos, flash, fallen, classId } = hero;
+    if (!this.clothes[classId]) this.prepare(classId);
+    const next = this.uploads.shift();
+    if (next) this.renderer.initTexture(next);
+    const worn = this.clothes[classId] ? classId : 'aprendiz';
+    const { art, batches } = this.clothes[worn]!;
+    this.change(worn);
+
     this.direction = directionIndex(hero.yaw, this.direction);
     const { sheet, frame }: { sheet: HeroSheet; frame: number } = fallen
-      ? { sheet: 'parado', frame: 0 }
-      : this.motion.update(dt, hero.speed);
+      ? { sheet: 'parado', frame: CLOSED[2] }
+      : this.motion.update(dt, hero.speed, art.correr.sheet.frames);
     this.look.tint.value.setRGB(1 + flash * 3, 1 - flash * 0.5, 1 - flash * 0.5);
     this.look.roll.value = fallen ? FALLEN_ROLL : 0;
-    // The pictures already have the colours of the Aprendiz.
-    this.look.dressed.value = classId !== 'aprendiz';
+    this.look.dressed.value = worn !== classId;
     this.look.cap.value.set(CLASS_COLORS[classId].cap).multiplyScalar(1 / CAP_SHADE);
     this.look.scarf.value.set(CLASS_COLORS[classId].scarf).multiplyScalar(1 / SCARF_SHADE);
-    const batch = this.batches[sheet];
-    batch.add(fallen ? { x: pos.x + FALLEN_SHIFT, z: pos.z } : pos, this.direction, frame, 0, 1);
-    batch.end();
+    batches[sheet].add(fallen ? { x: pos.x + FALLEN_SHIFT, z: pos.z } : pos, this.direction, frame, 0, 1);
+    batches[sheet].end();
 
-    const places = HAND_AT[sheet];
     this.yaw = (this.direction * TAU) / DIRECTIONS;
-    this.hand.set(...places[frame % places.length]).applyAxisAngle(UP, this.yaw).add({ x: pos.x, y: 0, z: pos.z });
+    this.hand.set(...art[sheet].sheet.hands[frame]).applyAxisAngle(UP, this.yaw).add({ x: pos.x, y: 0, z: pos.z });
+  }
+
+  private keep(classId: ClassId, art: HeroArt): void {
+    const batches = Object.fromEntries(
+      HERO_SHEETS.map((name) => {
+        const material = heroMaterial(art[name].texture, this.look);
+        return [name, new SpriteBatch(this.scene, art[name].sheet, 1, material, () => this.renderer.clearDepth())];
+      }),
+    ) as Record<HeroSheet, SpriteBatch>;
+    this.clothes[classId] = { art, batches };
+  }
+
+  private upload(art: HeroArt): void {
+    this.uploads.push(...HERO_SHEETS.map((name) => art[name].texture));
+  }
+
+  /** Only the clothes in use stay in the graphics card: they are large. */
+  private change(classId: ClassId): void {
+    if (classId === this.wearing) return;
+    for (const { texture } of Object.values(this.clothes[this.wearing]!.art)) texture.dispose();
+    this.wearing = classId;
+    this.upload(this.clothes[classId]!.art);
   }
 }

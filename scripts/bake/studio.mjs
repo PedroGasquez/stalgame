@@ -1,0 +1,118 @@
+// Where a model is photographed: the light and the camera of the game, soft shadows on itself and
+// a thin outline. A subject is { root, frames, pose(frame), hand?() } and faces +z.
+import * as THREE from 'three';
+import { addLight, SUN } from '/src/view/light.ts';
+import { cell, directionYaw, DIRECTIONS, fit, outline, shrink } from './layout.mjs';
+import { Shade, worldVertices } from './shade.mjs';
+
+/** Tilt of the game's camera (TILT in src/view/sprites.ts). */
+const TILT = (50 * Math.PI) / 180;
+/** The render is this many times larger than the frame. */
+const DETAIL = 4;
+
+const round = (value) => Math.round(value * 1000) / 1000;
+
+export class Studio {
+  constructor() {
+    this.renderer = new THREE.WebGLRenderer({ alpha: true });
+    this.renderer.setClearColor(0x000000, 0);
+  }
+
+  meshesOf(root) {
+    const meshes = [];
+    root.traverse((node) => node.isMesh && meshes.push(node));
+    return meshes;
+  }
+
+  /** What the whole sheet covers on the plane of the camera, around the ground point. */
+  measure({ root, frames, pose }, tilt = TILT) {
+    const bounds = { left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity };
+    const [sin, cos] = [Math.sin(tilt), Math.cos(tilt)];
+    const meshes = this.meshesOf(root);
+    for (let frame = 0; frame < frames; frame++) {
+      pose(frame);
+      root.updateMatrixWorld(true);
+      for (const { at } of meshes.filter(({ visible }) => visible).map(worldVertices)) {
+        for (let direction = 0; direction < DIRECTIONS; direction++) {
+          const [s, c] = [Math.sin(directionYaw(direction)), Math.cos(directionYaw(direction))];
+          for (let i = 0; i < at.length; i += 3) {
+            const x = at[i] * c + at[i + 2] * s;
+            const up = at[i + 1] * cos - (at[i + 2] * c - at[i] * s) * sin;
+            bounds.left = Math.min(bounds.left, x);
+            bounds.right = Math.max(bounds.right, x);
+            bounds.bottom = Math.min(bounds.bottom, up);
+            bounds.top = Math.max(bounds.top, up);
+          }
+        }
+      }
+    }
+    return bounds;
+  }
+
+  /**
+   * Every frame in every direction. Returns the sheet and its pixels, sRGB with straight alpha.
+   * With hand, the sheet says where the hand is in each frame; top is how high a label must be
+   * to stay over the head of the first one.
+   */
+  photograph(subject, { size, directions = [0, 1, 2, 3, 4, 5, 6, 7], line = 1, tilt = TILT, detail = DETAIL, soft = true } = {}) {
+    const { root, frames, pose } = subject;
+    const placement = fit(this.measure(subject, tilt), size);
+    const { unitsPerFrame: units, anchor } = placement;
+    const top = round(this.measure({ ...subject, frames: 1 }, tilt).top / Math.cos(tilt));
+    const hands = [];
+    const scene = new THREE.Scene();
+    addLight(scene);
+    const turn = new THREE.Group();
+    scene.add(turn.add(root));
+
+    const far = units * 4;
+    const camera = new THREE.OrthographicCamera(
+      -anchor.x * units, (1 - anchor.x) * units, anchor.y * units, (anchor.y - 1) * units, 0, far * 2,
+    );
+    camera.position.set(0, Math.sin(tilt) * far, Math.cos(tilt) * far);
+    camera.rotation.x = -tilt;
+
+    // Half floats keep linear light without bands. Over a clear background, what comes out is
+    // already multiplied by alpha.
+    const side = size * detail;
+    const target = new THREE.WebGLRenderTarget(side, side, { type: THREE.HalfFloatType, samples: 4 });
+    const halves = new Uint16Array(side * side * 4);
+    const render = new Float32Array(halves.length);
+    const width = frames * size;
+    const sheet = new Uint8ClampedArray(width * directions.length * size * 4);
+    const shade = soft ? new Shade(this.renderer, scene, this.meshesOf(root), SUN) : undefined;
+
+    for (let frame = 0; frame < frames; frame++) {
+      turn.rotation.y = 0;
+      turn.updateMatrixWorld(true);
+      pose(frame);
+      root.updateMatrixWorld(true);
+      if (subject.hand) hands.push(subject.hand().map(round));
+      shade?.measure(directions.map(directionYaw));
+      directions.forEach((direction, row) => {
+        turn.rotation.y = directionYaw(direction);
+        shade?.turn(row);
+        this.renderer.setRenderTarget(target);
+        this.renderer.render(scene, camera);
+        this.renderer.readRenderTargetPixels(target, 0, 0, side, side, halves);
+        // WebGL gives the bottom row first.
+        for (let y = 0; y < side; y++) {
+          const from = (side - 1 - y) * side * 4;
+          for (let i = 0; i < side * 4; i++) render[y * side * 4 + i] = THREE.DataUtils.fromHalfFloat(halves[from + i]);
+        }
+        if (line) outline(render, side, line * detail);
+        const picture = shrink(render, detail, size);
+        const { x } = cell(0, frame, frames, size);
+        for (let y = 0; y < size; y++) {
+          sheet.set(picture.subarray(y * size * 4, (y + 1) * size * 4), ((row * size + y) * width + x) * 4);
+        }
+      });
+    }
+    turn.rotation.y = 0;
+    this.renderer.setRenderTarget(null);
+    target.dispose();
+    scene.remove(turn);
+    const about = { frame: size, directions: DIRECTIONS, frames, ...placement, ...(subject.hand && { top, hands }) };
+    return { sheet: about, pixels: sheet, width, height: directions.length * size };
+  }
+}

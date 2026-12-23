@@ -1,289 +1,32 @@
 <!doctype html>
 <meta charset="utf-8" />
-<title>Sprites</title>
-<!-- Opened by bake-sprites.mjs, which answers ./model.glb and calls window.bake. -->
+<title>Fotografia de sprites</title>
 <script type="module">
-  import * as THREE from 'three';
-  import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-  import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-  import { COLORS } from '/src/view/shapes.ts';
-  import { cell, clipTimes, codedPose, directionYaw, DIRECTIONS, fit, FRAME, shrink, toPetrol } from './layout.mjs';
+  // The bake itself, opened by ../bake-sprites.mjs in a hidden Chromium.
+  import { RECIPES } from './recipes.mjs';
+  import { Studio } from './studio.mjs';
+  import { encodeWebp } from './webp.mjs';
 
-  /** The render is this many times larger than the frame. */
-  const DETAIL = 4;
-  /** Tilt of the game's camera (TILT in src/view/sprites.ts). */
-  const TILT = (50 * Math.PI) / 180;
-  /**
-   * A joint that leaves its place by more than this share of the model's height is travelling.
-   * Less than that is balance, and holding it back would make planted feet slide.
-   */
-  const TRAVEL = 0.1;
+  const QUALITY = 0.9;
 
-  /** Everything the page can refuse is told in the answer, without a stack trace. */
-  window.bake = (options) => bake(options).catch((error) => ({ error: error.message }));
-
-  async function bake({ clip: clipName, motion, from, to, yaw, height, frames, unitsPerFrame, petrol, straighten, joint }) {
-    const { scene: model, animations } = await new GLTFLoader()
-      .setMeshoptDecoder(MeshoptDecoder)
-      .loadAsync('./model.glb');
-    const meshes = [];
-    model.traverse((object) => {
-      if (!object.isMesh) return;
-      object.frustumCulled = false; // the bounds of a skinned mesh are those of its rest pose
-      meshes.push(object);
+  const toBase64 = (bytes) =>
+    new Promise((done) => {
+      const reader = new FileReader();
+      reader.onload = () => done(reader.result.slice(reader.result.indexOf(',') + 1));
+      reader.readAsDataURL(new Blob([bytes]));
     });
-    if (!meshes.length) throw new Error('O modelo não tem nenhuma malha.');
-    const notes = petrol ? [paintPetrol(meshes)] : [];
 
-    const rest = heights(model, meshes);
-    const size = rest.max - rest.min;
-    const scale = height ? height / size : 1;
-    let moments = [{ time: 0, x: 0, z: 0 }];
-    let seek = () => {};
-    if (clipName !== undefined) {
-      const clip = animations.find(({ name }) => name === clipName);
-      if (!clip) {
-        const names = animations.map(({ name }) => name).join(', ');
-        throw new Error(`Não existe a animação "${clipName}". ${names ? `O modelo tem: ${names}.` : 'O modelo não tem animações.'}`);
-      }
-      // Moving in code, the clip only lends one pose.
-      const times = motion ? clipTimes(clip.duration, 1, from ?? 0) : clipTimes(clip.duration, frames, from, to);
-      ({ seek, moments } = withoutTravel(model, clip, times, size));
-    }
-    if (straighten) seek = straightened(seek, model, straighten, (yaw * Math.PI) / 180);
-
-    // From the outside in: direction of the row, pose made in code, then the model with its
-    // front to +z, at its final size and with the lowest point of the whole action on the ground.
-    const turn = new THREE.Group();
-    const body = new THREE.Group();
-    const front = new THREE.Group();
-    turn.add(body.add(front));
-    const ground = Math.min(
-      ...moments.map((moment) => {
-        seek(moment);
-        return heights(model, meshes).min;
-      }),
-    );
-    front.add(model);
-    front.rotation.y = (yaw * Math.PI) / 180;
-    front.scale.setScalar(scale);
-    front.position.y = -ground * scale;
-
-    const pose = (frame) => {
-      seek(moments[frame % moments.length]);
-      const { hop, roll, wide, tall } = motion ? codedPose(motion, frame, frames) : { hop: 0, roll: 0, wide: 1, tall: 1 };
-      body.position.y = hop * size * scale;
-      body.rotation.z = roll;
-      body.scale.set(wide, tall, wide);
+  /** The sheets of one character, one at a time: only one is in memory. */
+  window.bake = async (name) => {
+    const studio = new Studio();
+    const sheets = await RECIPES[name]();
+    let next = 0;
+    window.nextSheet = async () => {
+      if (next === sheets.length) return null;
+      const { name: file, size, subject } = sheets[next++];
+      const { sheet, pixels, width, height } = studio.photograph(await subject(), { size });
+      return { file, sheet, width, height, webp: await toBase64(await encodeWebp(pixels, width, height, QUALITY)) };
     };
-
-    const placement = fit(measure(turn, meshes, frames, pose), unitsPerFrame);
-    const pixels = photograph(turn, frames, pose, placement);
-    if (joint) notes.push(whereIs(joint, model, turn, frames, pose));
-    return {
-      sheet: { frame: FRAME, directions: DIRECTIONS, frames, ...placement },
-      pixels: base64(pixels),
-      notes,
-    };
-  }
-
-  /** Calls visit with every vertex as it is now, posed by the skeleton, in world units. */
-  function eachVertex(root, meshes, visit) {
-    root.updateMatrixWorld(true);
-    const vertex = new THREE.Vector3();
-    for (const mesh of meshes) {
-      const { count } = mesh.geometry.getAttribute('position');
-      for (let i = 0; i < count; i++) visit(mesh.getVertexPosition(i, vertex).applyMatrix4(mesh.matrixWorld));
-    }
-  }
-
-  function heights(root, meshes) {
-    let min = Infinity;
-    let max = -Infinity;
-    eachVertex(root, meshes, ({ y }) => {
-      min = Math.min(min, y);
-      max = Math.max(max, y);
-    });
-    return { min, max };
-  }
-
-  /**
-   * Prepares a clip. seek poses the model at a moment; a moment carries how far the model has
-   * to be pulled back so that the joint that travels, if there is one, stays where it rests.
-   */
-  function withoutTravel(model, clip, times, size) {
-    const mixer = new THREE.AnimationMixer(model);
-    const nodeOf = (track) =>
-      THREE.PropertyBinding.findNode(model, THREE.PropertyBinding.parseTrackName(track.name).nodeName);
-    const moved = new Set(clip.tracks.filter(({ name }) => name.endsWith('.position')).map(nodeOf));
-    const joints = [];
-    model.updateMatrixWorld(true);
-    // Parents come before children, so the first joint found travelling carries all the others.
-    model.traverse((node) => {
-      if (!moved.has(node) || !node.parent) return;
-      const axes = new THREE.Matrix3().setFromMatrix4(node.parent.matrixWorld);
-      joints.push({ node, axes, place: node.position.clone(), rest: node.getWorldPosition(new THREE.Vector3()) });
-    });
-
-    const action = mixer.clipAction(clip).play();
-    const seek = ({ time, x, z }) => {
-      action.time = time;
-      mixer.update(0); // keeps the exact time, where setTime would wrap the end to the start
-      model.position.set(home.x - x, home.y, home.z - z);
-      model.updateMatrixWorld(true);
-    };
-    const home = model.position.clone();
-    const still = times.map((time) => ({ time, x: 0, z: 0 }));
-    const step = new THREE.Vector3();
-    const traveller = joints.find(({ node, axes, place }) =>
-      still.some((moment) => {
-        seek(moment);
-        step.subVectors(node.position, place).applyMatrix3(axes);
-        return Math.hypot(step.x, step.z) > TRAVEL * size;
-      }),
-    );
-    if (!traveller) return { seek, moments: still };
-    const moments = still.map((moment) => {
-      seek(moment);
-      traveller.node.getWorldPosition(step).sub(traveller.rest);
-      return { time: moment.time, x: step.x, z: step.z };
-    });
-    return { seek, moments };
-  }
-
-  function find(model, name) {
-    const node = model.getObjectByName(name);
-    if (!node) throw new Error(`O modelo não tem a articulação "${name}".`);
-    return node;
-  }
-
-  /** The same poses, with everything above a joint leaning back, away from where the model faces. */
-  function straightened(seek, model, { joint, degrees }, yaw) {
-    const node = find(model, joint);
-    const axis = new THREE.Vector3(-Math.cos(yaw), 0, -Math.sin(yaw)); // facing x up
-    const lean = new THREE.Quaternion().setFromAxisAngle(axis, (degrees * Math.PI) / 180);
-    const own = node.quaternion.clone();
-    const above = new THREE.Quaternion();
-    const outside = new THREE.Quaternion();
-    return (moment) => {
-      // The mixer does not write a value that did not change since its last time.
-      node.quaternion.copy(own);
-      seek(moment);
-      own.copy(node.quaternion);
-      model.parent?.getWorldQuaternion(outside);
-      node.parent.getWorldQuaternion(above).premultiply(outside.invert());
-      outside.identity();
-      node.quaternion.premultiply(above).premultiply(lean).premultiply(above.invert());
-      model.updateMatrixWorld(true);
-    };
-  }
-
-  /** Places of a joint in each frame, in game units, for a model that faces +z. */
-  function whereIs(name, model, turn, frames, pose) {
-    const node = find(model, name);
-    turn.rotation.y = 0;
-    const places = Array.from({ length: frames }, (_, frame) => {
-      pose(frame);
-      turn.updateMatrixWorld(true);
-      return `[${node.getWorldPosition(new THREE.Vector3()).toArray().map((v) => v.toFixed(2)).join(', ')}]`;
-    });
-    return `${name}: ${places.join(', ')}`;
-  }
-
-  /** What the whole sheet covers on the plane of the camera, around the ground point. */
-  function measure(turn, meshes, frames, pose) {
-    const bounds = { left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity };
-    const [sin, cos] = [Math.sin(TILT), Math.cos(TILT)];
-    for (let direction = 0; direction < DIRECTIONS; direction++) {
-      turn.rotation.y = directionYaw(direction);
-      for (let frame = 0; frame < frames; frame++) {
-        pose(frame);
-        eachVertex(turn, meshes, ({ x, y, z }) => {
-          const up = y * cos - z * sin;
-          bounds.left = Math.min(bounds.left, x);
-          bounds.right = Math.max(bounds.right, x);
-          bounds.bottom = Math.min(bounds.bottom, up);
-          bounds.top = Math.max(bounds.top, up);
-        });
-      }
-    }
-    return bounds;
-  }
-
-  function photograph(turn, frames, pose, { unitsPerFrame: units, anchor }) {
-    const scene = new THREE.Scene();
-    // The same light as the game (createScene in scene.ts).
-    scene.add(new THREE.HemisphereLight(0xdfe0dc, 0x2a5a68, 2));
-    const sunset = new THREE.DirectionalLight(0xffb878, 2.1);
-    sunset.position.set(-7, 9, 5);
-    scene.add(sunset, turn);
-
-    const far = units * 4;
-    const camera = new THREE.OrthographicCamera(
-      -anchor.x * units, (1 - anchor.x) * units, anchor.y * units, (anchor.y - 1) * units, 0, far * 2,
-    );
-    camera.position.set(0, Math.sin(TILT) * far, Math.cos(TILT) * far);
-    camera.rotation.x = -TILT;
-
-    const renderer = new THREE.WebGLRenderer({ alpha: true });
-    renderer.setClearColor(0x000000, 0);
-    // Half floats keep linear light without bands. Over a clear background, what comes out
-    // is already multiplied by alpha.
-    const side = FRAME * DETAIL;
-    const target = new THREE.WebGLRenderTarget(side, side, { type: THREE.HalfFloatType, samples: 4 });
-    renderer.setRenderTarget(target);
-    const halves = new Uint16Array(side * side * 4);
-    const render = new Float32Array(halves.length);
-
-    const width = frames * FRAME;
-    const sheet = new Uint8ClampedArray(width * DIRECTIONS * FRAME * 4);
-    for (let direction = 0; direction < DIRECTIONS; direction++) {
-      turn.rotation.y = directionYaw(direction);
-      for (let frame = 0; frame < frames; frame++) {
-        pose(frame);
-        renderer.render(scene, camera);
-        renderer.readRenderTargetPixels(target, 0, 0, side, side, halves);
-        // WebGL gives the bottom row first.
-        for (let i = 0; i < halves.length; i++) {
-          const row = Math.floor(i / (side * 4));
-          render[(side - 1 - row) * side * 4 + (i % (side * 4))] = THREE.DataUtils.fromHalfFloat(halves[i]);
-        }
-        const picture = shrink(render, DETAIL);
-        const { x, y } = cell(direction, frame, frames);
-        for (let row = 0; row < FRAME; row++) {
-          sheet.set(picture.subarray(row * FRAME * 4, (row + 1) * FRAME * 4), ((y + row) * width + x) * 4);
-        }
-      }
-    }
-    return sheet;
-  }
-
-  /** Repaints the blue areas of every texture. Returns what to tell the person. */
-  function paintPetrol(meshes) {
-    const { r, g, b } = new THREE.Color(COLORS.petrol).convertLinearToSRGB();
-    const colour = [r, g, b].map((value) => Math.round(value * 255));
-    const materials = new Set(meshes.flatMap(({ material }) => material));
-    const maps = new Set([...materials].map(({ map }) => map).filter(Boolean));
-    let changed = 0;
-    for (const map of maps) {
-      const canvas = document.createElement('canvas');
-      canvas.width = map.image.width;
-      canvas.height = map.image.height;
-      const context = canvas.getContext('2d');
-      context.drawImage(map.image, 0, 0);
-      const picture = context.getImageData(0, 0, canvas.width, canvas.height);
-      changed = Math.max(changed, toPetrol(picture.data, colour));
-      context.putImageData(picture, 0, 0);
-      map.source = new THREE.Source(canvas);
-      map.needsUpdate = true;
-    }
-    if (!changed) throw new Error('--petrol não achou nenhuma área azul nas texturas do modelo.');
-    return `Azul-petróleo aplicado em ${(changed * 100).toFixed(0)}% da textura.`;
-  }
-
-  function base64(bytes) {
-    let text = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return btoa(text);
-  }
+  };
+  window.characters = Object.keys(RECIPES);
 </script>

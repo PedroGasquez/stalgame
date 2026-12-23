@@ -1,5 +1,5 @@
 // The parts of the sprite baker that are plain calculation: where each picture goes in the
-// sheet, how a model without a skeleton moves, how big it is drawn and how pixels are cleaned.
+// sheet, how big it is drawn and what is done to its pixels.
 //
 // What a reader of the sheets must assume:
 // - Rows are directions, columns are frames, and cell() gives the top left corner in pixels.
@@ -12,11 +12,7 @@
 //   transparent ones. Load with premultiplyAlpha = false and use normal blending, or multiply
 //   by alpha after sampling. No halo then, with linear filtering or with an alpha test.
 
-/** Side of a frame, in pixels. */
-export const FRAME = 128;
 export const DIRECTIONS = 8;
-/** Frames per direction, unless --frames says otherwise. */
-export const FRAMES = 6;
 /** Pixels left free on each side of a frame: 2 are promised, 1 is slack for rounding. */
 const MARGIN = 3;
 /** How far colour spreads under transparent pixels, enough for three levels of mipmaps. */
@@ -25,52 +21,17 @@ const SPREAD = 8;
 const TAU = Math.PI * 2;
 const wrap = (value, size) => ((value % size) + size) % size;
 
-export function cell(direction, frame, frames = FRAMES) {
-  return { x: wrap(frame, frames) * FRAME, y: wrap(direction, DIRECTIONS) * FRAME };
+/** Top left corner of a frame of that size, in a sheet with that many of them in each direction. */
+export function cell(direction, frame, frames, size) {
+  return { x: wrap(frame, frames) * size, y: wrap(direction, DIRECTIONS) * size };
 }
 
 export const directionYaw = (direction) => (direction * TAU) / DIRECTIONS;
 
-/**
- * Pose of a model without animation in one of the frames of its cycle. hop is a fraction of
- * the model's height; wide and tall are scales. The walk is the one the game gives the Bulim.
- */
-export function codedPose(motion, frame, frames) {
-  // Starting a quarter of a frame late, no two neighbours fall on the same height of the wave.
-  const wave = Math.sin(((frame + 0.25) / frames) * TAU);
-  if (motion === 'idle') return { hop: 0, roll: 0, wide: 1 - wave * 0.02, tall: 1 + wave * 0.02 };
-  const lift = Math.abs(wave);
-  return { hop: lift * 0.13, roll: wave * 0.16, wide: 1.04 - lift * 0.08, tall: 0.92 + lift * 0.16 };
-}
-
-/**
- * Moments of a clip to photograph. The whole clip is a loop, so its last pose, equal to the
- * first, is left out. A range is a single action, so both ends are in.
- */
-export function clipTimes(duration, frames, from, to) {
-  if (from === undefined && to === undefined) {
-    return Array.from({ length: frames }, (_, i) => (i * duration) / frames);
-  }
-  const start = from ?? 0;
-  const end = to ?? duration;
-  if (!(start >= 0 && start < end && end <= duration)) {
-    throw new Error(
-      `O trecho de ${start} a ${end} s não serve: a animação vai de 0 a ${duration.toFixed(2)} s, e --from vem antes de --to.`,
-    );
-  }
-  return Array.from({ length: frames }, (_, i) => (i === frames - 1 && i > 0 ? end : start + (i * (end - start)) / (frames - 1 || 1)));
-}
-
 /** Scale and anchor that hold the bounds, given in units around the ground point, y upwards. */
-export function fit({ left, right, bottom, top }, unitsPerFrame) {
+export function fit({ left, right, bottom, top }, size) {
   const largest = Math.max(right - left, top - bottom);
-  const enough = Math.ceil(((largest * FRAME) / (FRAME - 2 * MARGIN)) * 100) / 100;
-  if (unitsPerFrame < enough) {
-    throw new Error(
-      `Com ${unitsPerFrame} unidades por quadro o modelo seria cortado. Ele precisa de --units-per-frame ${enough} ou mais; use o mesmo valor em todas as folhas do personagem.`,
-    );
-  }
-  const units = unitsPerFrame ?? enough;
+  const units = Math.ceil(((largest * size) / (size - 2 * MARGIN)) * 100) / 100;
   const round = (value) => Math.round(value * 1e4) / 1e4;
   return {
     unitsPerFrame: units,
@@ -122,47 +83,87 @@ export function toPetrol(data, petrol) {
  * alpha. The render is in linear light with premultiplied alpha, which is what makes a plain
  * average right at the edges.
  */
-export function shrink(render, factor) {
-  const out = new Uint8ClampedArray(FRAME * FRAME * 4);
-  const size = FRAME * factor;
-  for (let y = 0; y < FRAME; y++) {
-    for (let x = 0; x < FRAME; x++) {
+export function shrink(render, factor, size) {
+  const out = new Uint8ClampedArray(size * size * 4);
+  const side = size * factor;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
       const sum = [0, 0, 0, 0];
       for (let sy = y * factor; sy < (y + 1) * factor; sy++) {
         for (let sx = x * factor; sx < (x + 1) * factor; sx++) {
-          for (let c = 0; c < 4; c++) sum[c] += render[(sy * size + sx) * 4 + c];
+          for (let c = 0; c < 4; c++) sum[c] += render[(sy * side + sx) * 4 + c];
         }
       }
-      const at = (y * FRAME + x) * 4;
+      const at = (y * size + x) * 4;
       const alpha = Math.round((255 * sum[3]) / factor ** 2);
       if (!alpha) continue;
       for (let c = 0; c < 3; c++) out[at + c] = Math.round(toByte(sum[c] / sum[3]));
       out[at + 3] = alpha;
     }
   }
-  spreadColour(out);
+  spreadColour(out, size);
   return out;
 }
 
+/** The darkest a line gets, and how much of the colour next to it stays in it. */
+const INK = [0.012, 0.006, 0.01];
+const INK_COLOUR = 0.16;
+
+/**
+ * Draws a line of that many pixels around a square render, in place: linear light, premultiplied
+ * alpha. Each part of it is a dark shade of the colour it goes around.
+ */
+export function outline(render, side, width) {
+  const reach = Math.ceil(width);
+  const around = [];
+  for (let y = -reach; y <= reach; y++) {
+    for (let x = -reach; x <= reach; x++) if (Math.hypot(x, y) <= width + 0.5) around.push([x, y, Math.hypot(x, y)]);
+  }
+  const solid = (x, y) => x >= 0 && y >= 0 && x < side && y < side && render[(y * side + x) * 4 + 3] > 0.5;
+  const nearest = new Map();
+  for (let y = 0; y < side; y++) {
+    for (let x = 0; x < side; x++) {
+      if (!solid(x, y) || (solid(x - 1, y) && solid(x + 1, y) && solid(x, y - 1) && solid(x, y + 1))) continue;
+      for (const [dx, dy, distance] of around) {
+        const [nx, ny] = [x + dx, y + dy];
+        if (nx < 0 || ny < 0 || nx >= side || ny >= side) continue;
+        const at = ny * side + nx;
+        if (render[at * 4 + 3] >= 1) continue;
+        const known = nearest.get(at);
+        if (!known || distance < known[1]) nearest.set(at, [(y * side + x) * 4, distance]);
+      }
+    }
+  }
+  const lines = [...nearest].map(([at, [from, distance]]) => {
+    const cover = Math.min(1, Math.max(0, width + 0.5 - distance)) * (1 - render[at * 4 + 3]);
+    const ink = INK.map((dark, c) => cover * (dark + (INK_COLOUR * render[from + c]) / render[from + 3]));
+    return [at * 4, ink, cover];
+  });
+  for (const [at, ink, cover] of lines) {
+    for (let c = 0; c < 3; c++) render[at + c] += ink[c];
+    render[at + 3] += cover;
+  }
+}
+
 /** Gives transparent pixels the colour of their neighbours, ring after ring. */
-function spreadColour(image) {
-  const known = Uint8Array.from({ length: FRAME * FRAME }, (_, i) => (image[i * 4 + 3] ? 1 : 0));
+function spreadColour(image, size) {
+  const known = Uint8Array.from({ length: size * size }, (_, i) => (image[i * 4 + 3] ? 1 : 0));
   for (let ring = 0; ring < SPREAD; ring++) {
     const found = [];
-    for (let y = 0; y < FRAME; y++) {
-      for (let x = 0; x < FRAME; x++) {
-        if (known[y * FRAME + x]) continue;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        if (known[y * size + x]) continue;
         const sum = [0, 0, 0];
         let count = 0;
-        for (let ny = Math.max(0, y - 1); ny <= Math.min(FRAME - 1, y + 1); ny++) {
-          for (let nx = Math.max(0, x - 1); nx <= Math.min(FRAME - 1, x + 1); nx++) {
-            const at = ny * FRAME + nx;
+        for (let ny = Math.max(0, y - 1); ny <= Math.min(size - 1, y + 1); ny++) {
+          for (let nx = Math.max(0, x - 1); nx <= Math.min(size - 1, x + 1); nx++) {
+            const at = ny * size + nx;
             if (!known[at]) continue;
             count++;
             for (let c = 0; c < 3; c++) sum[c] += image[at * 4 + c];
           }
         }
-        if (count) found.push([y * FRAME + x, sum.map((value) => value / count)]);
+        if (count) found.push([y * size + x, sum.map((value) => value / count)]);
       }
     }
     for (const [at, colour] of found) {
