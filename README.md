@@ -92,7 +92,7 @@ Cada criatura pode, muito de vez em quando, deixar cair uma carta: uma comum ou,
 | Carta | Efeito enquanto encaixada |
 |---|---|
 | Bulim | +30 de vida máxima |
-| Bulim Dourado | recupera 1 de vida a cada criatura derrotada |
+| Bulim Dourado | recupera 1 de vida a cada 8 criaturas derrotadas |
 | Novelo | anda 8% mais rápido |
 | Novelo Dourado | ataca 20% mais rápido |
 | Relojim | +10% de dano |
@@ -177,7 +177,7 @@ Os botões **Herói** e **Bulim**, logo abaixo, trocam o desenho entre a forma f
 | `npm run smoke` | gera o build e joga nele em um navegador de verdade, em 1280x720 e em 390x844 com toque, com as três classes: tela inicial, álbum, uma carta, o progresso depois de recarregar, o preparo e a troca de classe. Também passa pelo ranking e desenha cada som e cada música fora de tempo real, medindo pico, volume médio e a emenda dos laços. Leva até dois minutos |
 | `npm run balance` | um jogador automático joga as sementes 1 a 40 com cada uma das três classes e as compara. Outras sementes: `npm run balance -- 41 80`. Uma classe só, com uma linha por partida: `npm run balance -- 1 20 mago` |
 
-O `smoke` precisa do Playwright instalado fora do projeto: `npm install --global playwright && playwright install chromium`. Se ele não for encontrado, rode com `NODE_PATH="$(npm root -g)"`. As capturas vão para `.smoke/`, ou para a pasta em `SMOKE_OUT`. Os fps que ele mostra só valem em uma máquina com placa de vídeo.
+O `smoke` precisa do Playwright instalado fora do projeto: `npm install --global playwright && playwright install chromium`. Se ele não for encontrado, rode com `NODE_PATH="$(npm root -g)"`. As capturas vão para `.smoke/`, ou para a pasta em `SMOKE_OUT`. Os fps que ele mostra só valem em uma máquina com placa de vídeo. Em uma máquina lenta ou ocupada ele passa dos dois minutos; aumente a espera com `SMOKE_PATIENCE=60000`.
 
 Com `?teste` no endereço, a página também expõe `window.__jogo` (`world`, `spawn(n)`, `fps()`, `sprites`, `measureSounds()` e `measureMusic()`).
 

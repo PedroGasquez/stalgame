@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const out = path.resolve(process.env.SMOKE_OUT || path.join(root, '.smoke'));
 
 /** Longest wait for anything to happen, in milliseconds. Software rendering is slow. */
-const PATIENCE = 15_000;
+const PATIENCE = Number(process.env.SMOKE_PATIENCE) || 15_000;
 const PICTURES = /\.(png|webp)$/;
 const HERO_SHEET = /(?:heroi|aprendiz|espadachim|mago|arqueiro)-(parado|correr|atacar)-[^/]*\.(?:png|webp)$/;
 /** Cards ignore clicks for this long after appearing (GUARD_MS in hud.ts), with some slack. */
