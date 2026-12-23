@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Mudança pedida pelo usuário (23/12):** o personagem principal vem primeiro; o Bulim fica para depois dele. O usuário informou 175 créditos disponíveis e autorizou gastar.
+**Mudança pedida pelo usuário (23/12):** o personagem principal vem primeiro; o Bulim fica para depois dele. O usuário informou 175 créditos disponíveis e autorizou animar o herói.
 
 **Goal:** Provar, com o herói e depois com uma criatura, o caminho modelo do Tripo -> sprite em 8 direções -> jogo, e deixar o usuário comparar com a forma atual.
 
@@ -14,7 +14,7 @@
 
 ## Global Constraints
 - Criatura, nome, forma e cores originais deste jogo.
-- Nenhum crédito é gasto sem autorização explícita do usuário. Autorizado: herói (modelo 25, já feito; esqueleto 20; correr 10; atacar 10) e depois o Bulim (25). Refazer qualquer item exige nova autorização.
+- Nenhum crédito é gasto sem autorização explícita do usuário. Autorizado e já feito: herói (modelo 25, esqueleto 20, correr 10, atacar 10). O Bulim (25) só é gerado depois de um novo ok do usuário. Refazer qualquer item exige nova autorização.
 - 300 inimigos a 60 fps num PC comum; 150 a 30 fps num celular mediano.
 - `src/sim` não muda.
 - Links assinados, chaves e identificadores do Tripo não entram no repositório nem em relatórios.
