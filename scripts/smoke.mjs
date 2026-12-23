@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
+import { CLASSES, LEVELING } from '../src/sim/data.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const out = path.resolve(process.env.SMOKE_OUT || path.join(root, '.smoke'));
@@ -16,14 +17,20 @@ const PATIENCE = 15_000;
 /** Cards ignore clicks for this long after appearing (GUARD_MS in hud.ts), with some slack. */
 const CARD_GUARD = 400;
 
+/** classes: the ones each device plays, in one match each. */
 const DEVICES = [
-  { name: 'pc', crowd: 300, context: { viewport: { width: 1280, height: 720 } } },
+  { name: 'pc', crowd: 300, classes: ['espadachim', 'arqueiro'], context: { viewport: { width: 1280, height: 720 } } },
   {
     name: 'celular',
     crowd: 150,
+    classes: ['mago'],
     context: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
   },
 ];
+
+/** XP that takes a hero from the first class level to another. */
+const xpToClassLevel = (level) =>
+  Array.from({ length: level - 1 }, (_, i) => Math.round(LEVELING.classXp * LEVELING.classGrowth ** i)).reduce((a, b) => a + b, 0);
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -207,66 +214,69 @@ async function play(browser, url, device) {
         world.drops.push({ id: world.nextId++, kind: 'xp', pos, value: amount, pulled: false });
       }, value);
     const waitForCards = async () => {
-      await page.waitForSelector('.overlay[data-screen="cards"]:not([hidden]) .card');
+      await page.waitForSelector('.overlay[data-screen="cards"]:not([hidden]) [data-card]');
       await sleep(CARD_GUARD);
     };
 
-    // The third card is always Vigor: one more point and more life.
+    /** Picks a card, with its number or with a tap, and waits until it is gone. */
+    const pick = async (index) => {
+      const cards = await page.evaluateHandle(() => window.__jogo.world.pending[0]);
+      if (touch) await press(`[data-card="${index}"]`);
+      else await page.keyboard.press(`Digit${index + 1}`);
+      await page.waitForFunction((before) => window.__jogo.world.pending[0] !== before, cards);
+    };
+
+    // The third card of the Aprendiz is always Vigor: one more point and more life.
+    await page.evaluate(() => void (window.__jogo.world.player.classXp = -1e9)); // base levels only
     await giveXp(await read('25 - player.baseXp'));
     await waitForCards();
     await shot('4-cartas');
-    if (touch) await press('[data-card="2"]');
-    else await page.keyboard.press('Digit3');
-    await page.waitForFunction(() => window.__jogo.world.player.stats.vigor === 2);
-    const life = await read('player.maxHp');
-    check('a escolha de nível funciona', life > 9000, 'Vigor 1 -> 2');
+    await pick(2);
+    check('a escolha de nível funciona', (await read('player.stats.vigor')) === 2 && (await read('player.maxHp')) > 9000, 'Vigor 1 -> 2');
 
-    // Enough base levels for the class, choosing the first card every time.
-    await page.evaluate(() => void (window.__jogo.world.player.classXp = -1e9));
-    await giveXp(150);
-    let cards = 0;
-    let classShown = false;
-    await waitForCards();
-    // What is collected later must not bring new cards.
-    await page.evaluate(() => Object.assign(window.__jogo.world.player, { baseXp: -1e9, classXp: -1e9 }));
-    while ((await read('world.status')) === 'choosing') {
-      const kind = await read('world.pendingKinds[0]');
-      const waiting = await read('world.pending.length');
-      if (kind === 'class' && !classShown) {
-        classShown = true;
-        await shot('5-classe');
+    /** Gives the XP that a class level asks for and answers the cards, the first of each but the class. */
+    const reachClassLevel = async (level, classId) => {
+      const have = await read('player.classLevel');
+      await giveXp(xpToClassLevel(level) - xpToClassLevel(have));
+      await waitForCards();
+      // What is collected later must not bring new cards.
+      await page.evaluate(() => Object.assign(window.__jogo.world.player, { baseXp: -1e9, classXp: -1e9 }));
+      let cards = 0;
+      for (; (await read('world.status')) === 'choosing'; cards++) {
+        await waitForCards();
+        const ids = await read('world.pending[0].map(({ id }) => id).join()');
+        if (ids.startsWith('class:')) await shot(`5-classes-${classId}`);
+        await pick(Math.max(0, ids.split(',').indexOf(`class:${classId}`)));
       }
-      await press('[data-card="0"]');
-      await page.waitForFunction(
-        ([left, before]) => {
-          const { pending, pendingKinds } = window.__jogo.world;
-          return pending.length < left || pendingKinds[0] !== before;
-        },
-        [waiting, kind],
-      );
-      cards++;
-      await sleep(CARD_GUARD);
-    }
-    const skilled = await read("player.classId === 'mago' && 'chuvaDeBrasas' in player.skills");
-    check('todas as escolhas seguidas aparecem e o jogo volta', skilled, `${cards} escolhas`);
+      return cards;
+    };
 
-    await page.evaluate(() => {
-      const { world, spawn } = window.__jogo;
-      world.player.skills.circuloDeVelas = 1; // what class level 10 would give
-      spawn(60);
-    });
-    await sleep(700);
-    if (touch) {
-      await press('[data-cast="0"]');
-      await press('[data-cast="1"]');
-    } else {
-      await page.keyboard.press('KeyQ');
-      await page.keyboard.press('KeyE');
-    }
-    await page.waitForFunction(() => window.__jogo.world.zones.length === 2);
-    await sleep(500);
-    await shotOfFrozen('6-horda');
-    check('os dois botões soltam as skills', true);
+    /** From the first class level to both button skills of a class, and uses them. */
+    const playClass = async (classId) => {
+      const [first, second] = CLASSES[classId].buttons;
+      // Class levels only, and enough life for the whole match.
+      await page.evaluate(() => Object.assign(window.__jogo.world.player, { hp: 9000, maxHp: 9000, baseXp: -1e9, classXp: 0 }));
+      const cards = await reachClassLevel(LEVELING.changeAtClassLevel, classId);
+      const changed = await read(`player.classId === '${classId}' && '${first}' in player.skills && !('${second}' in player.skills)`);
+      check(`no nível de classe 10 o herói vira ${classId}`, changed, `${cards} escolhas`);
+      await page.evaluate(() => void (window.__jogo.world.player.classXp = 0));
+      await reachClassLevel(LEVELING.secondButtonAtClassLevel, classId);
+
+      await page.evaluate(() => window.__jogo.spawn(60));
+      const reach = (skill) => page.waitForFunction((id) => window.__jogo.world.player.cooldowns[id] > 0, skill);
+      await sleep(400); // the closest ones arrive
+      for (const [slot, skill] of [first, second].entries()) {
+        const ready = await page.waitForSelector(`[data-cast="${slot}"].ready`, { state: 'attached' });
+        if (touch) await press(`[data-cast="${slot}"]`);
+        else await page.keyboard.press(['KeyQ', 'KeyE'][slot]);
+        await reach(skill);
+        await page.waitForFunction((button) => !button.classList.contains('ready'), ready);
+      }
+      await sleep(300);
+      await shotOfFrozen(`6-${classId}`);
+      check(`os dois botões do ${classId} soltam as skills`, true, `${first}, ${second}`);
+    };
+    await playClass(device.classes[0]);
 
     // Hiding the tab for a while: nothing moves, and only the player resumes.
     const before = await page.evaluate(() => {
@@ -317,6 +327,17 @@ async function play(browser, url, device) {
     await page.waitForFunction(() => !window.__jogo.sprites.bulim.current);
     labels.push(await page.textContent(bulim));
     check('o Bulim começa em sprite e o botão volta para a forma', labels.join() === 'Bulim: sprite,Bulim: forma', labels.join(', '));
+
+    // The other classes of this device, each in a match of its own.
+    for (const classId of device.classes.slice(1)) {
+      await page.evaluate(() => void (window.__jogo.world.player.hp = 0));
+      await page.waitForSelector('.overlay[data-screen="lost"]:not([hidden])');
+      await sleep(CARD_GUARD);
+      await press('[data-action="restart"]');
+      await page.waitForFunction(() => window.__jogo.world.status === 'playing' && window.__jogo.world.player.classId === 'aprendiz');
+      check('Jogar de novo começa com um Aprendiz', true);
+      await playClass(classId);
+    }
   } catch (error) {
     check('roteiro completo', false, String(error.message).split('\n')[0]);
     await shot('erro').catch(() => {});

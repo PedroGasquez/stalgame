@@ -12,14 +12,14 @@ const REACTION = 0.2;
  * chase it walks up to the creature; in between it is free to collect items.
  * The classes that hit from afar never have to come closer, and 4 units leave time to react even to a Relojim
  * (7 units/s, so half a second). An Espadachim cuts up to 3 units away and is touched at about 1, so it does
- * what a person does with a short sword: steps in until the blade reaches, and steps back before being touched.
- * Its gap between the two is wider than what the hero walks in one reaction (5 units/s x 0.2 s = 1 unit).
+ * what a person does with a short sword: steps in until the blade reaches, and steps back while the creature
+ * still has more than 1 unit to go, which is what the hero walks in one reaction (5 units/s x 0.2 s).
  */
 const DISTANCE: Record<ClassId, { flee: number; chase: number }> = {
   aprendiz: { flee: 4, chase: Infinity },
-  espadachim: { flee: 1.8, chase: 2.8 },
+  espadachim: { flee: 2.4, chase: 3 },
   mago: { flee: 4, chase: Infinity },
-  arqueiro: { flee: 5, chase: Infinity },
+  arqueiro: { flee: 4, chase: Infinity },
 };
 /** It does not go after a creature farther than this, and collects items instead. */
 const SIGHT = 7;

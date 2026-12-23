@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DAMAGE, SKILLS } from '../src/sim/data';
 import { dropItem } from '../src/sim/drops';
 import { spawnEnemy } from '../src/sim/enemies';
 import { choose } from '../src/sim/progression';
@@ -68,7 +69,7 @@ describe('Fagulhas', () => {
       w.events.length = 0;
       updateSkills(w, still, DT);
       for (const hit of damage(w.events)) {
-        expect(hit.amount).toBe(8); // 12 x 0.7
+        expect(hit.amount).toBe(Math.round(DAMAGE.base * SKILLS.fagulhas.mult));
         times.push(i);
       }
     }
@@ -130,7 +131,7 @@ describe('Vagalumes', () => {
       w.events.length = 0;
       updateSkills(w, still, DT);
       for (const hit of damage(w.events)) {
-        expect(hit).toMatchObject({ amount: 6 }); // 12 x 0.5
+        expect(hit).toMatchObject({ amount: Math.round(DAMAGE.base * SKILLS.vagalumes.mult) });
         hitSteps.set(hit.enemyId, [...(hitSteps.get(hit.enemyId) ?? []), i]);
       }
     }

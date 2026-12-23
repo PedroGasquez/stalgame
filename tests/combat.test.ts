@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { damageRoll, damageTaken, hitEnemy, nearestEnemy, updateBasicAttack } from '../src/sim/combat';
-import { CLASSES, ENEMIES, SKILLS } from '../src/sim/data';
+import { CLASSES, DAMAGE, ENEMIES, SKILLS } from '../src/sim/data';
 import { enemyHp, spawnEnemy, spawnRate } from '../src/sim/enemies';
 import { Grid } from '../src/sim/grid';
 import { choose } from '../src/sim/progression';
@@ -119,7 +119,8 @@ describe('ataque básico', () => {
     w.player.classId = 'espadachim';
     w.player.pos = { x: 10, z: 5 };
     w.rng = () => 0.5;
-    const { range, arc } = CLASSES.espadachim.attack;
+    const { range, arc, mult } = CLASSES.espadachim.attack;
+    const amount = Math.round(DAMAGE.base * mult);
     // Aimed at -x, where the angle jumps from pi to -pi.
     const at = (turn: number, d: number) =>
       sturdy(w, 'bulim', 10 + d * Math.cos(Math.PI + turn), 5 + d * Math.sin(Math.PI + turn));
@@ -133,7 +134,7 @@ describe('ataque básico', () => {
     updateBasicAttack(w, DT);
     const hits = w.events.filter((e) => e.type === 'damage');
     expect(hits.map((h) => h.enemyId)).toEqual([aimed, left, right, edge].map((e) => e.id));
-    expect(hits.every((h) => h.amount === 13)).toBe(true); // 12 x 1.1
+    expect(hits.every((h) => h.amount === amount)).toBe(true);
     expect(missed.every((e) => e.hp === 1e9)).toBe(true);
     expect(w.events[0]).toEqual({
       type: 'attack',
@@ -158,10 +159,10 @@ describe('ataque básico', () => {
   it('sem ninguém no alcance da classe, espera pronto', () => {
     const w = createWorld(1);
     w.player.classId = 'espadachim';
-    const e = sturdy(w, 'bulim', 3.2);
+    const e = sturdy(w, 'bulim', CLASSES.espadachim.attack.range + 0.2);
     for (let i = 0; i < 120; i++) updateBasicAttack(w, DT);
     expect(w.events).toEqual([]);
-    e.pos.x = 2.9;
+    e.pos.x = CLASSES.espadachim.attack.range - 0.1;
     updateBasicAttack(w, DT);
     updateBasicAttack(w, DT);
     expect(w.events.filter((ev) => ev.type === 'attack')).toHaveLength(1);

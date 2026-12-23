@@ -46,14 +46,9 @@ Vila Retalho que recupera as memórias presas neles. Paleta de entardecer:
   tudo que é permanente fica guardado.
 - Nível de Base: +1 ponto em Força, Agilidade, Vigor, Mente ou Sorte.
 - Nível de Classe: escolher 1 de 3 skills ou melhorias.
-- No nível de base 5, o Aprendiz escolhe a classe e ganha a 1ª skill de botão.
-  A 2ª vem no nível de classe 10.
-
-| Classe | Automáticas | No botão |
-|---|---|---|
-| Sineiro (martelo-sino, perto) | Badalada, Eco | Grande Toque (onda em área), Chamado (atrai e protege) |
-| Acendedora (lanterna, magia) | Fagulhas (vários golpes), Vagalumes | Chuva de Brasas, Círculo de Velas |
-| Linheiro (arco de pipa, longe) | Flecha Dupla, Agulha Perfurante | Tempestade de Linhas, Vento a Favor (velocidade) |
+- No nível de classe 10, o Aprendiz escolhe entre Espadachim, Mago e Arqueiro e
+  ganha a 1ª skill de botão. A 2ª vem no nível de classe 15. Skills e regras em
+  `2026-12-23-classes-design.md`.
 
 A skill de botão mira sozinha no grupo mais próximo. Recarga de 8 a 20 s.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENEMIES, SKILLS } from '../src/sim/data';
+import { BASIC_ATTACK, DAMAGE, ENEMIES, SKILLS } from '../src/sim/data';
 import { spawnEnemy } from '../src/sim/enemies';
 import { updateSkills } from '../src/sim/skills';
 import { hitAround, throwProjectile, updateProjectiles } from '../src/sim/skills/shared';
@@ -42,6 +42,11 @@ function run(w: World, seconds: number, intent = still): GameEvent[] {
 
 const damage = (events: GameEvent[]) => events.filter((e) => e.type === 'damage');
 const casts = (events: GameEvent[]) => events.filter((e) => e.type === 'cast');
+/** What one hit of a skill does at a level, with every attribute at 1. */
+const amountAt = (skill: 'flechaPerfurante' | 'lequeDeFlechas' | 'tempestadeDeFlechas', level: number) =>
+  Math.round(DAMAGE.base * (SKILLS[skill].mult + SKILLS[skill].multPerLevel * (level - 1)));
+/** Arrows of one fan at a level. */
+const arrowsAt = (level: number) => SKILLS.lequeDeFlechas.count + SKILLS.lequeDeFlechas.countPerLevel * (level - 1);
 const idsHit = (events: GameEvent[]) => damage(events).map((h) => h.enemyId);
 
 describe('projéteis', () => {
@@ -88,11 +93,13 @@ describe('projéteis', () => {
   });
 
   it('não passa do alcance quando ele acaba no meio de um passo', () => {
-    const w = world({ corteDeVento: 1 }); // 9 units at 14 per second is not a whole number of steps
+    const w = world({ corteDeVento: 1 });
     throwProjectile(w, 'corteDeVento', 0);
     const [cut] = w.projectiles;
+    // A range that is never a whole number of steps, whatever the numbers in data.ts.
+    const range = (cut.left = SKILLS.corteDeVento.speed * DT * 38.5);
     for (let i = 0; i < 60; i++) updateProjectiles(w, DT);
-    expect(cut.pos.x).toBeCloseTo(9);
+    expect(cut.pos.x).toBeCloseTo(range);
     expect(w.projectiles).toEqual([]);
   });
 
@@ -157,13 +164,13 @@ describe('Flecha Perfurante', () => {
     expect(idsHit(events)).toEqual(line.map((e) => e.id));
   });
 
-  it('nos níveis 1 a 5, uma flecha por recarga e +0,4 de mult por nível', () => {
+  it('nos níveis 1 a 5, uma flecha por recarga, mais forte a cada nível', () => {
     for (const level of LEVELS) {
       const w = world({ flechaPerfurante: level });
       const e = sturdy(w, 6);
-      const events = run(w, 2.2 * 3 - 0.5);
+      const events = run(w, SKILLS.flechaPerfurante.cooldown * 2 + 1); // the third has time to land
       expect(casts(events)).toHaveLength(3);
-      const amount = Math.round(12 * (1.6 + 0.4 * (level - 1)));
+      const amount = amountAt('flechaPerfurante', level);
       expect(damage(events).map((h) => h.amount)).toEqual([amount, amount, amount]);
       expect(idsHit(events)).toEqual([e.id, e.id, e.id]);
     }
@@ -174,12 +181,13 @@ describe('Flecha Perfurante', () => {
     w.player.stats.agilidade = 11;
     w.player.stats.forca = 50;
     sturdy(w, 6);
-    expect(damage(run(w, 1))[0].amount).toBe(38); // 12 x 1.6 x 2
+    const { mult } = SKILLS.flechaPerfurante;
+    expect(damage(run(w, 1))[0].amount).toBe(Math.round(DAMAGE.base * mult * (1 + DAMAGE.perStat * 10)));
   });
 });
 
 describe('Leque de Flechas', () => {
-  it('abre as flechas por igual em volta da criatura mais próxima, +1 por nível', () => {
+  it('abre as flechas por igual em volta da criatura mais próxima, com mais flechas a cada nível', () => {
     for (const level of LEVELS) {
       const w = world({ lequeDeFlechas: level });
       sturdy(w, -4); // across the ±180° seam
@@ -187,10 +195,10 @@ describe('Leque de Flechas', () => {
       const events = run(w, DT);
       expect(casts(events)).toMatchObject([{ skill: 'lequeDeFlechas', pos: { x: 0, z: 0 } }]);
       expect(casts(events)[0].dir!.x).toBeCloseTo(-1);
-      const total = 4 + level;
+      const total = arrowsAt(level);
       const turns = w.projectiles.map(({ dir }) => Math.atan2(-dir.z, -dir.x)).sort((a, b) => a - b);
       expect(turns).toHaveLength(total);
-      turns.forEach((turn, i) => expect(turn).toBeCloseTo(-0.5 + i / (total - 1)));
+      turns.forEach((turn, i) => expect(turn).toBeCloseTo((i / (total - 1) - 0.5) * SKILLS.lequeDeFlechas.arc));
     }
   });
 
@@ -212,26 +220,29 @@ describe('Leque de Flechas', () => {
     const side = sturdy(w, 8 * Math.cos(0.5), 8 * Math.sin(0.5));
     const outside = sturdy(w, 0, 8);
     const ids = idsHit(run(w, 0.6));
-    expect(ids.filter((id) => id === close.id)).toHaveLength(5);
+    expect(ids.filter((id) => id === close.id)).toHaveLength(arrowsAt(1));
     expect(ids.filter((id) => id === side.id)).toHaveLength(1);
     expect(ids).not.toContain(outside.id);
   });
 
-  it('+0,1 de mult por nível e recarga de 3 s', () => {
+  it('bate mais forte a cada nível, a cada recarga', () => {
     for (const level of LEVELS) {
       const w = world({ lequeDeFlechas: level });
       sturdy(w, 1);
-      const events = run(w, 5.5);
+      const events = run(w, SKILLS.lequeDeFlechas.cooldown + 0.5);
       expect(casts(events)).toHaveLength(2);
-      const amount = Math.round(12 * (0.7 + 0.1 * (level - 1)));
+      const amount = amountAt('lequeDeFlechas', level);
       expect(damage(events).every((h) => h.amount === amount)).toBe(true);
-      expect(damage(events)).toHaveLength(2 * (4 + level));
+      expect(damage(events)).toHaveLength(2 * arrowsAt(level));
     }
   });
 });
 
 describe('Tempestade de Flechas', () => {
-  it('cai no maior grupo do alcance e acerta 10 vezes em 4,5 s, +0,2 de mult por nível', () => {
+  const { radius, duration, interval } = SKILLS.tempestadeDeFlechas;
+  const ticks = Math.round(duration / interval);
+
+  it('cai no maior grupo do alcance e acerta até acabar, mais forte a cada nível', () => {
     for (const level of LEVELS) {
       const w = world({ tempestadeDeFlechas: level });
       const alone = sturdy(w, 3);
@@ -239,14 +250,14 @@ describe('Tempestade de Flechas', () => {
       for (let i = 0; i < 6; i++) sturdy(w, 0, 20 + i * 0.1); // bigger, out of range
       const events = run(w, DT, pressQ);
       expect(casts(events)).toMatchObject([{ skill: 'tempestadeDeFlechas', pos: { z: 0 } }]);
-      expect(w.zones).toMatchObject([{ skill: 'tempestadeDeFlechas', radius: 5.5 }]);
+      expect(w.zones).toMatchObject([{ skill: 'tempestadeDeFlechas', radius }]);
       expect(w.zones[0].pos.x).toBeLessThan(-12);
-      events.push(...run(w, 6));
+      events.push(...run(w, duration + 0.5));
       expect(w.zones).toEqual([]);
-      const amount = Math.round(12 * (0.8 + 0.2 * (level - 1)));
-      expect(damage(events)).toHaveLength(30);
+      const amount = amountAt('tempestadeDeFlechas', level);
+      expect(damage(events)).toHaveLength(group.length * ticks);
       expect(damage(events).every((h) => h.amount === amount)).toBe(true);
-      expect(group.every((e) => idsHit(events).filter((id) => id === e.id).length === 10)).toBe(true);
+      expect(group.every((e) => idsHit(events).filter((id) => id === e.id).length === ticks)).toBe(true);
       expect(alone.hp).toBe(alone.maxHp);
     }
   });
@@ -256,8 +267,8 @@ describe('mira no maior grupo', () => {
   it('conta quem cabe na zona da própria skill', () => {
     // A tight group on the left; on the right, more creatures on a ring just inside the zone.
     for (const [classId, skill, ring] of [
-      ['arqueiro', 'tempestadeDeFlechas', 5.4],
-      ['mago', 'chuvaDeBrasas', 3.9],
+      ['arqueiro', 'tempestadeDeFlechas', SKILLS.tempestadeDeFlechas.radius - 0.1],
+      ['mago', 'chuvaDeBrasas', SKILLS.chuvaDeBrasas.radius - 0.1],
     ] as const) {
       const w = world({ [skill]: 1 });
       w.player.classId = classId;
@@ -283,37 +294,39 @@ describe('mira no maior grupo', () => {
 });
 
 describe('Vento a Favor', () => {
-  it('não precisa de alvo, dura 6 s e recarrega em 20 s', () => {
+  const { cooldown, duration, attackSpeed, attackSpeedPerLevel } = SKILLS.ventoAFavor;
+
+  it('não precisa de alvo, dura e recarrega como nos dados', () => {
     const w = world({ ventoAFavor: 1 });
     w.player.pos = { x: 4, z: 1 };
     expect(run(w, DT, pressE)).toEqual([{ type: 'cast', skill: 'ventoAFavor', pos: { x: 4, z: 1 } }]);
-    expect(w.buffs.ventoAFavor).toBe(6);
-    run(w, 5.9, pressE);
+    expect(w.buffs.ventoAFavor).toBe(duration);
+    run(w, duration - 0.1, pressE);
     expect(w.buffs.ventoAFavor).toBeGreaterThan(0);
     run(w, 0.1, pressE);
     expect(w.buffs.ventoAFavor).toBe(0);
-    expect(casts(run(w, 13.9, pressE))).toEqual([]);
+    expect(casts(run(w, cooldown - duration - 0.1, pressE))).toEqual([]);
     expect(casts(run(w, 0.2, pressE))).toHaveLength(1);
   });
 
   it('acelera o ataque básico enquanto dura, mais a cada nível', () => {
-    /** Basic attacks in the 6 seconds of the wind. */
+    /** Basic attacks in the seconds of the wind. */
     const attacks = (level: number, intent: Intent) => {
       const w = world({ ventoAFavor: level });
       w.player.hp = Infinity;
       sturdy(w, 6);
       step(w, intent, DT);
       let count = 0;
-      for (let i = 0; i < 360; i++) {
+      for (let i = 0; i < Math.round(duration / DT); i++) {
         step(w, still, DT);
         count += w.events.filter((e) => e.type === 'attack').length;
       }
       return count;
     };
-    const calm = 6 / (0.8 * 0.98);
+    const calm = duration / (BASIC_ATTACK.interval * (1 - BASIC_ATTACK.reductionPerAgilidade));
     expect(Math.abs(attacks(1, still) - calm)).toBeLessThanOrEqual(1);
     for (const level of LEVELS) {
-      const expected = calm * (1.8 + 0.15 * (level - 1));
+      const expected = calm * (attackSpeed + attackSpeedPerLevel * (level - 1));
       expect(Math.abs(attacks(level, pressE) - expected), `nv. ${level}`).toBeLessThanOrEqual(1);
     }
   });

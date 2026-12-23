@@ -2,7 +2,7 @@
 
 Roguelite de sobrevivência contra hordas que roda no navegador. No Vale do Sótão, objetos esquecidos ganham vida: você é um Aprendiz com uma lanterna e precisa resistir por 10 minutos, juntando XP, subindo de nível e vendo o dano ir de dezenas a milhares. Mundo, nomes e arte são originais.
 
-Esta é a primeira etapa: o combate, com o herói e o Bulim em sprite e as outras criaturas em formas provisórias. Já existem duas classes (Aprendiz e Acendedora), três criaturas (Bulim, Novelo e Relojim) e quatro skills. Chefe, cartas, vila, som e progresso salvo ainda não existem. O plano completo está em `docs/superpowers/specs/`.
+Esta é a primeira etapa: o combate, com o herói e o Bulim em sprite e as outras criaturas em formas provisórias. Você começa como Aprendiz e escolhe entre três classes (Espadachim, Mago e Arqueiro). Já existem 13 skills e três criaturas (Bulim, Novelo e Relojim). Chefe, cartas, vila, som e progresso salvo ainda não existem. O plano completo está em `docs/superpowers/specs/`.
 
 ## Como abrir o jogo no PC
 
@@ -65,16 +65,49 @@ Se a página não abrir no celular:
 | | PC | Celular |
 |---|---|---|
 | Andar | WASD ou setas | arraste o polegar na metade esquerda da tela |
-| Chuva de Brasas (base 5) | Q | botão da esquerda |
-| Círculo de Velas (classe 10) | E | botão da direita |
-| Escolher carta | 1 a 5, ou clique | toque |
+| 1ª skill de botão (classe 10) | Q | botão da esquerda |
+| 2ª skill de botão (classe 15) | E | botão da direita |
+| Escolher carta | 1 a 4, ou clique | toque |
+| Escolher a classe | 1 a 3, ou clique | toque |
 | Pausar | Esc, ou o botão no canto | botão no canto |
 
-- O ataque básico, Fagulhas e Vagalumes são automáticos. As skills de botão miram sozinhas e só gastam a recarga se houver alvo.
+- O ataque básico e as skills automáticas saem sozinhos. As skills de botão miram sozinhas.
 - Criaturas soltam XP (cristais), sucata e, às vezes, uma poção. Passe perto para recolher.
-- Cada nível de base dá 1 ponto de atributo. No nível de base 5 o Aprendiz vira Acendedora, que usa Mente: os pontos de Força que você tiver viram Mente.
-- Depois disso, cada nível de classe oferece 3 reforços.
+- O mesmo XP enche duas barras. Cada nível de **base** dá 1 ponto de atributo. Cada nível de **classe** dá uma escolha entre 3 reforços: atributos, aprender uma skill ou melhorar uma que você já tem, até o nível 5.
+- No nível de classe 10, pouco depois de 2 minutos, você escolhe a classe. Ela vale até o fim da partida.
 - A pausa tem opções para menos números, sem tremor e menos brilho. Trocar de aba pausa o jogo.
+
+### Classes
+
+| | Aprendiz | Espadachim | Mago | Arqueiro |
+|---|---|---|---|---|
+| Atributo principal | Força | Força | Mente | Agilidade |
+| Ataque básico | luz da lanterna em 1 alvo | corte em leque, de perto, em vários | brasa em 1 alvo | flecha em 1 alvo, de mais longe |
+| Automáticas | Lampejo | Redemoinho, Corte de Vento | Fagulhas, Vagalumes | Flecha Perfurante, Leque de Flechas |
+| Q | - | Pancada no Chão | Chuva de Brasas | Tempestade de Flechas |
+| E | - | Muralha de Pano | Círculo de Velas | Vento a Favor |
+
+- O atributo principal aumenta o dano do ataque básico e de todas as skills da classe. Na troca, os pontos de Força do Aprendiz viram pontos do atributo principal da classe nova.
+- Ao escolher a classe você ganha a skill do Q e escolhe uma das duas automáticas. A outra pode aparecer depois, nos níveis de classe. O Lampejo continua com você.
+- O Espadachim recebe menos dano que os outros, porque precisa lutar de perto.
+
+| Skill | O que faz |
+|---|---|
+| Lampejo | clarão que fere tudo em volta |
+| Redemoinho | giro que fere e afasta tudo em volta |
+| Corte de Vento | meia-lua que voa e atravessa as criaturas |
+| Pancada no Chão | onda forte em volta, que empurra |
+| Muralha de Pano | por alguns segundos você recebe bem menos dano e quem encosta se machuca |
+| Fagulhas | rajada de golpes no mesmo alvo |
+| Vagalumes | luzes que giram em volta e queimam quem encosta |
+| Chuva de Brasas | fogo no maior grupo de criaturas |
+| Círculo de Velas | fogo em volta, que empurra |
+| Flecha Perfurante | flecha que atravessa uma fila inteira |
+| Leque de Flechas | várias flechas abertas em cone |
+| Tempestade de Flechas | chuva de flechas grande e longa no maior grupo |
+| Vento a Favor | por alguns segundos você anda e ataca bem mais rápido |
+
+Enquanto Muralha de Pano ou Vento a Favor estão ativos, o botão fica turquesa e mostra os segundos que faltam.
 
 ## Como medir a fluidez (fps)
 
@@ -103,8 +136,8 @@ Os botões **Herói** e **Bulim**, logo abaixo, trocam o desenho entre a forma f
 | Comando | O que faz |
 |---|---|
 | `npm test` | testa as regras, a entrada e a interface |
-| `npm run smoke` | gera o build e joga nele em um navegador de verdade, em 1280x720 e em 390x844 com toque. Leva cerca de um minuto |
-| `npm run balance` | um jogador automático joga as sementes 1 a 20 e mostra uma tabela. Outras sementes: `npm run balance -- 21 40` |
+| `npm run smoke` | gera o build e joga nele em um navegador de verdade, em 1280x720 e em 390x844 com toque, com as três classes. Leva até dois minutos |
+| `npm run balance` | um jogador automático joga as sementes 1 a 40 com cada uma das três classes e as compara. Outras sementes: `npm run balance -- 41 80`. Uma classe só, com uma linha por partida: `npm run balance -- 1 20 mago` |
 
 O `smoke` precisa do Playwright instalado fora do projeto: `npm install --global playwright && playwright install chromium`. Se ele não for encontrado, rode com `NODE_PATH="$(npm root -g)"`. As capturas vão para `.smoke/`, ou para a pasta em `SMOKE_OUT`. Os fps que ele mostra só valem em uma máquina com placa de vídeo.
 
@@ -124,18 +157,20 @@ Todos os números ficam em `src/sim/data.ts`. Valores finais desta etapa:
 | Criaturas por segundo | 0,4 no início, +1,2 por minuto, até 300 vivas |
 | Dano do herói | 12, x1,2 por nível de base e +10% por ponto do atributo |
 | Crítico | 5% +1% por Sorte, dano em dobro |
-| XP para subir | base: 25, x1,35 por nível; classe: 15, x1,3 por nível |
+| XP para subir | base: 25, x1,35 por nível; classe: 12, x1,34 por nível |
 | Ímã de itens | 3 un |
 | Vagalumes | alcançam 1,4 un além do corpo da criatura |
 | Círculo de Velas | empurra 0,4 un por golpe |
 
-O jogador automático foge do grupo mais próximo, recolhe itens quando está livre, escolhe cartas ao acaso e usa as skills assim que ficam prontas:
+O jogador automático mantém distância das criaturas (o Espadachim chega perto o bastante para cortar), recolhe itens quando está livre, escolhe cartas ao acaso e usa as skills assim que ficam prontas:
 
-| | Meta | Sementes 1 a 20 | Sementes 21 a 40 |
-|---|---|---|---|
-| Base 5 entre 60 e 120 s | todas | 20 de 20 | 20 de 20 |
-| Maior golpe acima de 1.000, em partidas de mais de 8 min | todas | 15 de 15 | 18 de 18 |
-| Vitórias | 20% a 60% | 9 de 20 (45%) | 8 de 20 (40%) |
+| Classe | Vitórias, sementes 41 a 80 | Vitórias, sementes 81 a 120 | Tempo médio | Maior golpe |
+|---|---|---|---|---|
+| Espadachim | 14 de 40 (35%) | 19 de 40 (48%) | 9:08 | 8.762 |
+| Mago | 20 de 40 (50%) | 24 de 40 (60%) | 7:54 | 2.820 |
+| Arqueiro | 13 de 40 (33%) | 18 de 40 (45%) | 9:01 | 5.398 |
+
+As metas são de 20% a 60% de vitórias em cada classe, com no máximo 20 pontos entre a melhor e a pior. O nível de classe 10 chega entre 1:59 e 2:44, e o 15, por volta de 4 minutos.
 
 Uma pessoa joga diferente do jogador automático, então a dificuldade ainda precisa ser sentida jogando.
 

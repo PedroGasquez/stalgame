@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENEMIES, SKILLS } from '../src/sim/data';
+import { CLASSES, DAMAGE, ENEMIES, SKILLS } from '../src/sim/data';
 import { spawnEnemy } from '../src/sim/enemies';
 import { updateSkills } from '../src/sim/skills';
 import type { EnemyKind, GameEvent, Intent, SkillId, World } from '../src/sim/types';
@@ -41,30 +41,38 @@ const damage = (events: GameEvent[]) => events.filter((e) => e.type === 'damage'
 const casts = (events: GameEvent[]) => events.filter((e) => e.type === 'cast');
 const hitIds = (events: GameEvent[]) => damage(events).map((h) => h.enemyId);
 
-/** 12 is the base damage; amounts reveal the multiplier of each level. */
+/** Damage of one hit at the given level, with the numbers of data.ts. */
 const amountAt = (skill: 'redemoinho' | 'corteDeVento' | 'pancada' | 'muralha', level: number) =>
-  Math.round(12 * (SKILLS[skill].mult + SKILLS[skill].multPerLevel * (level - 1)));
+  Math.round(DAMAGE.base * (SKILLS[skill].mult + SKILLS[skill].multPerLevel * (level - 1)));
 
 const LEVELS = [1, 2, 3, 4, 5];
+const BODY = ENEMIES.bulim.radius;
+const { redemoinho, corteDeVento, pancada, muralha } = SKILLS;
+
+/** The steps, out of `count` cooldowns or intervals, in which something repeats. */
+const everyStep = (seconds: number, count: number) =>
+  Array.from({ length: count }, (_, i) => i * Math.ceil(seconds / DT - 1e-6));
 
 describe('Redemoinho', () => {
   it('acerta uma vez cada criatura em volta, de todos os lados, e empurra um pouco', () => {
     const w = world({ redemoinho: 1 });
-    const near = [[2, 0], [-2, 0], [0, 3], [0, -3]].map(([x, z]) => sturdy(w, x, z));
-    const far = sturdy(w, 5);
+    const { radius, push } = redemoinho;
+    const near = [[1, 0], [-1, 0], [0, radius], [0, -radius]].map(([x, z]) => sturdy(w, x, z));
+    const far = sturdy(w, radius + BODY + 1);
     const events = run(w, DT);
     expect(casts(events)).toEqual([{ type: 'cast', skill: 'redemoinho', pos: { x: 0, z: 0 } }]);
     expect(hitIds(events)).toEqual(near.map((e) => e.id));
     const distances = near.map((e) => Math.hypot(e.pos.x, e.pos.z));
-    [2.5, 2.5, 3.5, 3.5].forEach((d, i) => expect(distances[i]).toBeCloseTo(d));
-    expect(far.pos).toEqual({ x: 5, z: 0 });
+    [1, 1, radius, radius].forEach((d, i) => expect(distances[i]).toBeCloseTo(d + push));
+    expect(push).toBeGreaterThan(0);
+    expect(far.pos).toEqual({ x: radius + BODY + 1, z: 0 });
   });
 
-  it('o corpo de quem está na beira conta: 3,2 un mais o raio da criatura', () => {
+  it('o corpo de quem está na beira conta', () => {
     const w = world({ redemoinho: 1 });
     const close = sturdy(w, 1);
-    const edge = sturdy(w, 0, 3.6);
-    const out = sturdy(w, 0, -3.8);
+    const edge = sturdy(w, 0, redemoinho.radius + BODY - 0.1);
+    const out = sturdy(w, 0, -redemoinho.radius - BODY - 0.1);
     const hit = hitIds(run(w, DT));
     expect(hit).toEqual([close.id, edge.id]);
     expect(hit).not.toContain(out.id);
@@ -83,29 +91,28 @@ describe('Redemoinho', () => {
     }
   });
 
-  it('bate mais forte a cada nível, a cada 3 s', () => {
+  it('bate mais forte a cada nível, uma vez por recarga', () => {
     for (const level of LEVELS) {
       const w = world({ redemoinho: level });
-      const e = sturdy(w, 2);
+      const e = sturdy(w, 1);
       const times: number[] = [];
-      for (let i = 0; i < 6.5 / DT; i++) {
-        e.pos.x = 2;
+      for (let i = 0; i < (redemoinho.cooldown * 2.5) / DT; i++) {
+        e.pos.x = 1;
         const hits = damage(run(w, DT));
         hits.forEach((h) => expect(h.amount).toBe(amountAt('redemoinho', level)));
         if (hits.length) times.push(i);
       }
-      expect(times).toEqual([0, 180, 360]);
+      expect(times).toEqual(everyStep(redemoinho.cooldown, 3));
     }
-    expect(amountAt('redemoinho', 1)).toBe(11);
-    expect(amountAt('redemoinho', 5)).toBe(23);
+    expect(amountAt('redemoinho', 5)).toBeGreaterThan(amountAt('redemoinho', 1));
   });
 
   it('sem ninguém perto, fica pronto', () => {
     const w = world({ redemoinho: 1 });
-    const e = sturdy(w, 6);
+    const e = sturdy(w, redemoinho.radius + BODY + 1);
     expect(run(w, 5)).toEqual([]);
     expect(w.player.cooldowns.redemoinho ?? 0).toBe(0);
-    e.pos.x = 3;
+    e.pos.x = redemoinho.radius;
     expect(damage(run(w, DT))).toHaveLength(1);
   });
 });
@@ -114,9 +121,9 @@ describe('Corte de Vento', () => {
   it('vai na direção da mais próxima e atravessa tudo no caminho, uma vez cada', () => {
     const w = world({ corteDeVento: 1 });
     w.player.pos = { x: 10, z: 5 };
-    const line = [3, 5, 8].map((z) => sturdy(w, 10, 5 + z));
-    const side = sturdy(w, 14, 5);
-    const behind = sturdy(w, 10, 0);
+    const line = [0.3, 0.6, 0.9].map((part) => sturdy(w, 10, 5 + corteDeVento.range * part));
+    const side = sturdy(w, 10 + corteDeVento.range * 0.6, 5);
+    const behind = sturdy(w, 10, 5 - corteDeVento.range * 0.6);
     const events = run(w, 1);
     const [cast] = casts(events);
     expect(casts(events)).toHaveLength(1);
@@ -133,8 +140,8 @@ describe('Corte de Vento', () => {
   it('é largo: pega quem está ao lado da linha', () => {
     const w = world({ corteDeVento: 1 });
     const aimed = sturdy(w, 3);
-    const beside = sturdy(w, 5, 1.5);
-    const away = sturdy(w, 5, -1.8);
+    const beside = sturdy(w, 5, corteDeVento.radius + BODY - 0.1);
+    const away = sturdy(w, 5, -corteDeVento.radius - BODY - 0.1);
     const hit = hitIds(run(w, 1));
     expect(hit).toEqual([aimed.id, beside.id]);
     expect(hit).not.toContain(away.id);
@@ -148,40 +155,42 @@ describe('Corte de Vento', () => {
     }
   });
 
-  it('bate mais forte a cada nível, a cada 2,5 s', () => {
+  it('bate mais forte a cada nível, uma vez por recarga', () => {
     for (const level of LEVELS) {
       const w = world({ corteDeVento: level });
       sturdy(w, 4);
-      const events = run(w, 6);
-      expect(casts(events)).toHaveLength(3); // 0, 2.5 and 5 s
+      const events = run(w, corteDeVento.cooldown * 2 + 1);
+      expect(casts(events)).toHaveLength(3);
       expect(damage(events).map((h) => h.amount)).toEqual(Array(3).fill(amountAt('corteDeVento', level)));
     }
-    expect(amountAt('corteDeVento', 5)).toBe(26);
+    expect(amountAt('corteDeVento', 5)).toBeGreaterThan(amountAt('corteDeVento', 1));
   });
 
-  it('sem ninguém a 9 un, fica pronto', () => {
+  it('sem ninguém no alcance, fica pronto', () => {
     const w = world({ corteDeVento: 1 });
-    const e = sturdy(w, 9.5);
+    const e = sturdy(w, corteDeVento.range + 0.5);
     expect(run(w, 5)).toEqual([]);
     expect(w.projectiles).toEqual([]);
     expect(w.player.cooldowns.corteDeVento ?? 0).toBe(0);
-    e.pos.x = 8.8;
+    e.pos.x = corteDeVento.range - 0.2;
     expect(damage(run(w, 1))).toHaveLength(1);
   });
 });
 
 describe('Pancada no Chão', () => {
-  it('um golpe forte em todos em volta, que empurra 2,5 un', () => {
+  it('um golpe forte em todos em volta, que empurra', () => {
     for (const level of LEVELS) {
       const w = world({ pancada: level });
-      const near = [sturdy(w, 1), sturdy(w, -4), sturdy(w, 0, 5.3)];
-      const far = sturdy(w, 0, -5.7);
+      const edge = pancada.radius + BODY - 0.2;
+      const near = [sturdy(w, 1), sturdy(w, -2), sturdy(w, 0, edge)];
+      const far = sturdy(w, 0, -edge - 0.4);
       const events = run(w, 1, pressQ);
       expect(casts(events)).toEqual([{ type: 'cast', skill: 'pancada', pos: { x: 0, z: 0 } }]);
       expect(hitIds(events)).toEqual(near.map((e) => e.id));
-      expect(damage(events).every((h) => h.amount === 48 + 12 * (level - 1))).toBe(true);
-      expect(near.map((e) => Math.hypot(e.pos.x, e.pos.z))).toEqual([3.5, 6.5, 7.8]);
-      expect(far.pos.z).toBe(-5.7);
+      expect(damage(events).every((h) => h.amount === amountAt('pancada', level))).toBe(true);
+      near.forEach((e, i) =>
+        expect(Math.hypot(e.pos.x, e.pos.z)).toBeCloseTo([1, 2, edge][i] + pancada.push));
+      expect(far.pos.z).toBe(-edge - 0.4);
     }
   });
 
@@ -192,18 +201,19 @@ describe('Pancada no Chão', () => {
     expect(w.player.cooldowns.pancada ?? 0).toBe(0);
     e.pos.x = SKILLS.pancada.range;
     expect(damage(run(w, DT, pressQ))).toHaveLength(1);
+    expect(pancada.push).toBeGreaterThan(redemoinho.push);
     expect(w.player.cooldowns.pancada).toBe(SKILLS.pancada.cooldown);
   });
 
-  it('segurar o botão espera a recarga de 11 s', () => {
+  it('segurar o botão espera a recarga', () => {
     const w = world({ pancada: 1 });
     const e = sturdy(w, 2);
     let count = 0;
-    for (let i = 0; i < 22.5 / DT; i++) {
+    for (let i = 0; i < (pancada.cooldown * 2.5) / DT; i++) {
       e.pos.x = 2;
       count += casts(run(w, DT, pressQ)).length;
     }
-    expect(count).toBe(3); // 0, 11 and 22 s
+    expect(count).toBe(3);
   });
 
   it('o empurrão não tira ninguém da arena', () => {
@@ -218,48 +228,51 @@ describe('Pancada no Chão', () => {
 });
 
 describe('Muralha de Pano', () => {
-  it('não precisa de alvo, dura 6 s e recarrega em 18 s', () => {
+  /** The first on the cast, and none when it ends. */
+  const HITS = Math.ceil(muralha.duration / muralha.interval - 1e-6);
+
+  it('não precisa de alvo, dura o tempo dela e recarrega', () => {
     const w = world({ muralha: 1 });
     const events = run(w, DT, pressE);
     expect(events).toEqual([{ type: 'cast', skill: 'muralha', pos: { x: 0, z: 0 } }]);
-    expect(w.buffs.muralha).toBe(6);
-    run(w, 5.95, pressE);
+    const { duration, cooldown } = muralha;
+    expect(w.buffs.muralha).toBe(duration);
+    run(w, duration - 0.05, pressE);
     expect(w.buffs.muralha).toBeGreaterThan(0);
     run(w, 0.05);
     expect(w.buffs.muralha).toBe(0);
-    expect(casts(run(w, 11.95, pressE))).toHaveLength(0);
+    expect(casts(run(w, cooldown - duration - 0.05, pressE))).toHaveLength(0);
     expect(casts(run(w, 0.1, pressE))).toHaveLength(1);
   });
 
-  it('machuca quem está perto exatamente a cada 0,5 s, 12 vezes, em todos os níveis', () => {
+  it('machuca quem está perto no ritmo exato, do início ao fim, em todos os níveis', () => {
     for (const level of LEVELS) {
       const w = world({ muralha: level });
       const near = sturdy(w, 1);
-      sturdy(w, 2.5);
+      sturdy(w, muralha.radius + BODY + 0.1);
       const steps: number[] = [];
-      for (let i = 0; i < 8 / DT; i++) {
+      for (let i = 0; i < (muralha.duration + 2) / DT; i++) {
         for (const hit of damage(run(w, DT, i === 0 ? pressE : still))) {
           expect(hit).toMatchObject({ enemyId: near.id, amount: amountAt('muralha', level) });
           steps.push(i);
         }
       }
-      expect(steps).toEqual(Array.from({ length: 12 }, (_, i) => i * 30));
+      expect(steps).toEqual(everyStep(muralha.interval, HITS));
       expect(near.pos.x).toBe(1); // it holds them there, without a push
     }
-    expect(amountAt('muralha', 1)).toBe(10);
-    expect(amountAt('muralha', 5)).toBe(22);
+    expect(amountAt('muralha', 5)).toBeGreaterThan(amountAt('muralha', 1));
   });
 
   it('mantém o ritmo com passos de outro tamanho', () => {
     const w = world({ muralha: 1 });
     sturdy(w, 1);
     let hits = 0;
-    for (let i = 0; i < 1000; i++) {
+    for (let i = 0; i < (muralha.duration + 1) / 0.007; i++) {
       w.events.length = 0;
       updateSkills(w, i === 0 ? pressE : still, 0.007);
       hits += damage(w.events).length;
     }
-    expect(hits).toBe(12);
+    expect(hits).toBe(HITS);
   });
 
   it('acompanha o herói', () => {
@@ -267,7 +280,7 @@ describe('Muralha de Pano', () => {
     const e = sturdy(w, 20);
     expect(damage(run(w, 1, pressE))).toEqual([]);
     w.player.pos.x = 19;
-    expect(hitIds(run(w, 0.5))).toEqual([e.id]);
+    expect(hitIds(run(w, muralha.interval))).toEqual([e.id]);
   });
 
   it('corta o dano recebido na partida, só enquanto dura', () => {
@@ -277,12 +290,13 @@ describe('Muralha de Pano', () => {
       sturdy(w, 0.9);
       step(w, pressE, DT); // the contact comes before the cast
       const start = w.player.hp;
-      for (let i = 0; i < 5.9 / DT; i++) step(w, still, DT);
+      for (let i = 0; i < (muralha.duration - 0.1) / DT; i++) step(w, still, DT);
       return start - w.player.hp;
     };
     const without = lost({});
-    expect(without).toBeGreaterThan(25);
-    expect(lost({ muralha: 1 })).toBeCloseTo(without * 0.3);
+    expect(without).toBeGreaterThan(ENEMIES.bulim.damage * CLASSES.espadachim.damageTaken * 5); // many contacts
+    expect(muralha.damageTaken).toBeLessThan(1);
+    expect(lost({ muralha: 1 })).toBeCloseTo(without * muralha.damageTaken);
   });
 });
 
@@ -290,11 +304,11 @@ describe('skills do Espadachim juntas', () => {
   it('usam a Força', () => {
     const w = world({ redemoinho: 1 });
     w.player.stats.mente = 100;
-    sturdy(w, 2);
-    expect(damage(run(w, DT))[0].amount).toBe(11);
-    w.player.stats.forca = 11;
+    sturdy(w, 1);
+    expect(damage(run(w, DT))[0].amount).toBe(amountAt('redemoinho', 1));
+    w.player.stats.forca = 1 + 1 / DAMAGE.perStat; // twice the damage
     w.player.cooldowns = {};
-    expect(damage(run(w, DT))[0].amount).toBe(22);
+    expect(damage(run(w, DT))[0].amount).toBe(Math.round(DAMAGE.base * redemoinho.mult * 2));
   });
 
   it('só disparam as que o herói tem', () => {

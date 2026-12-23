@@ -75,8 +75,8 @@ export const CLASSES: Record<ClassId, ClassData> = {
   aprendiz: { stat: 'forca', attack: { range: 7, mult: 1, arc: 0 }, damageTaken: 1, autos: ['lampejo'], buttons: [] },
   espadachim: {
     stat: 'forca',
-    attack: { range: 3, mult: 1.1, arc: 2.4 },
-    damageTaken: 0.7,
+    attack: { range: 3, mult: 1.4, arc: 2.4 },
+    damageTaken: 0.5,
     autos: ['redemoinho', 'corteDeVento'],
     buttons: ['pancada', 'muralha'],
   },
@@ -89,7 +89,7 @@ export const CLASSES: Record<ClassId, ClassData> = {
   },
   arqueiro: {
     stat: 'agilidade',
-    attack: { range: 10, mult: 1, arc: 0 },
+    attack: { range: 10, mult: 1.5, arc: 0 },
     damageTaken: 1,
     autos: ['flechaPerfurante', 'lequeDeFlechas'],
     buttons: ['tempestadeDeFlechas', 'ventoAFavor'],
@@ -130,15 +130,15 @@ export const SKILLS = {
     radius: 1.8, interval: 0.5, mult: 0.8, multPerLevel: 0.25,
   },
   // ---- Arqueiro
-  flechaPerfurante: { cooldown: 2.2, range: 14, speed: 24, radius: 0.5, mult: 1.6, multPerLevel: 0.4 },
+  flechaPerfurante: { cooldown: 1.8, range: 14, speed: 24, radius: 0.5, mult: 2, multPerLevel: 0.4 },
   lequeDeFlechas: {
-    cooldown: 3, range: 9, speed: 20, radius: 0.4, mult: 0.7, multPerLevel: 0.1,
+    cooldown: 2.6, range: 9, speed: 20, radius: 0.4, mult: 0.85, multPerLevel: 0.1,
     count: 5, countPerLevel: 1,
     /** Opening of the fan, in radians. */
     arc: 1,
   },
   tempestadeDeFlechas: {
-    cooldown: 13, range: 14, radius: 5.5, duration: 4.5, interval: 0.45, mult: 0.8, multPerLevel: 0.2, push: 0,
+    cooldown: 10, range: 14, radius: 5.5, duration: 4.5, interval: 0.45, mult: 0.8, multPerLevel: 0.2, push: 0,
   },
   ventoAFavor: {
     cooldown: 20, duration: 6,
@@ -153,7 +153,7 @@ export const SKILLS = {
     hitsPerLevel: 1,
     /** Between the hits of one burst. */
     interval: 0.1,
-    mult: 0.7,
+    mult: 0.8,
   },
   vagalumes: {
     count: 2,
@@ -167,7 +167,7 @@ export const SKILLS = {
      */
     contactRadius: 1.4,
     interval: 0.5,
-    mult: 0.5,
+    mult: 0.7,
   },
   chuvaDeBrasas: {
     cooldown: 12,
