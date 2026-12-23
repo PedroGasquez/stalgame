@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSave } from '../src/save';
-import { CARDS, CLASSES, SKILLS } from '../src/sim/data';
+import { CARDS, CLASSES, ENEMIES, KING, SKILLS } from '../src/sim/data';
 import { SKILL_NAMES } from '../src/sim/names';
+import { KING_NAME } from '../src/sim/names';
 import { baseXpToNext, choose, classXpToNext, gainXp } from '../src/sim/progression';
 import type { ClassId, SkillId, World } from '../src/sim/types';
 import { createWorld } from '../src/sim/world';
@@ -323,7 +324,7 @@ describe('tela inicial, álbum e carta achada', () => {
     frame();
     click('[data-action="album"]');
     expect(shown()).toBe('album');
-    expect(page.querySelectorAll('.tile')).toHaveLength(6);
+    expect(page.querySelectorAll('.tile')).toHaveLength(7);
     expect(tile('bulim').textContent).toContain('+30 de vida máxima');
     expect(tile('bulim').textContent).toContain('×1');
     expect(tile('relojim').className).toContain('missing');
@@ -530,6 +531,132 @@ describe('ranking, janela de status e avisos', () => {
     click('.mute');
     expect(q('.mute').textContent).toBe('Som desligado');
     expect(JSON.parse(localStorage.getItem('stalgame.options')!)).toMatchObject({ sound: false, music: false });
+  });
+});
+
+describe('o Rei na tela', () => {
+  let page: HTMLElement;
+  let screen: ReturnType<typeof createHud>;
+  let save: ReturnType<typeof createSave>;
+  const q = (selector: string) => page.querySelector<HTMLElement>(selector)!;
+  const bar = () => q('.king-bar');
+  const frame = () => screen.update(w, false);
+  const run = (over: object = {}) => ({ classId: 'mago' as const, time: 600, kills: 9, maxHit: 9, date: 0, ...over });
+
+  /** The fight, by hand: the rules belong to the sim. */
+  const fight = (hp: number = ENEMIES.rei.hp) => {
+    w.kingStage = 'luta';
+    w.enemies.push({ id: 900, kind: 'rei', pos: { x: 3, z: 0 }, hp, maxHp: ENEMIES.rei.hp, timer: 0, contactTimer: 0, calm: false });
+    w.king = { enemyId: 900, move: 'anda', left: 1, time: 1, dir: { x: 0, z: 1 }, from: { x: 3, z: 0 }, rage: false };
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    page = document.createElement('div');
+    document.body.replaceChildren(page);
+    save = createSave();
+    screen = createHud(page, { choose: vi.fn(), restart: vi.fn(), pause: vi.fn(), options: vi.fn() }, save);
+  });
+
+  it('a barra aparece com o Rei, com a vida e a marca da metade, e some quando ele cai', () => {
+    frame();
+    expect(bar().hidden).toBe(true);
+    w.kingStage = 'aviso';
+    frame();
+    expect(bar().hidden).toBe(true);
+    fight(ENEMIES.rei.hp * 0.75);
+    frame();
+    expect(bar().hidden).toBe(false);
+    expect(page.classList.contains('king-fight')).toBe(true);
+    expect(bar().textContent).toContain(KING_NAME);
+    expect(bar().style.getPropertyValue('--share')).toBe('0.75');
+    expect(bar().style.getPropertyValue('--half')).toBe(String(KING.rage.at));
+    expect(q('.king-life').getAttribute('aria-valuenow')).toBe('75');
+    expect(q('.king-face svg')).toBeTruthy();
+    w.kingStage = 'derrotado';
+    w.king = null;
+    w.enemies = [];
+    frame();
+    expect(bar().hidden).toBe(true);
+    expect(page.classList.contains('king-fight')).toBe(false);
+  });
+
+  it('a barra diz quando ele está em fúria e quando está tonto', () => {
+    fight();
+    frame();
+    expect([bar().className, q('.king-state').textContent]).toEqual(['king-bar', '']);
+    w.king!.move = 'tonto';
+    frame();
+    expect([bar().classList.contains('dizzy'), q('.king-state').textContent]).toEqual([true, 'Tonto!']);
+    w.king!.move = 'anda';
+    w.king!.rage = true;
+    frame();
+    expect([bar().classList.contains('dizzy'), bar().classList.contains('rage'), q('.king-state').textContent]).toEqual([false, true, 'Em fúria']);
+    screen.update(createWorld(2), false);
+    expect([bar().hidden, bar().className]).toEqual([true, 'king-bar']);
+  });
+
+  it('o leitor de tela ouve o aviso, a chegada e a derrota uma vez cada', async () => {
+    frame();
+    const told: string[] = [];
+    const watch = new MutationObserver((changes) => {
+      for (const { target } of changes) if (target.textContent) told.push(target.textContent);
+    });
+    for (const live of page.querySelectorAll('[role="status"], [role="log"]')) watch.observe(live, { childList: true });
+    screen.events([{ type: 'kingWarning', pos: { x: 9, z: 0 }, time: 10 }]);
+    frame();
+    frame();
+    await Promise.resolve();
+    screen.events([{ type: 'kingArrived', pos: { x: 9, z: 0 } }]);
+    fight();
+    frame();
+    frame();
+    await Promise.resolve();
+    screen.events([{ type: 'kingDefeated', pos: { x: 9, z: 0 } }]);
+    frame();
+    await Promise.resolve();
+    watch.disconnect();
+    expect(told).toEqual([`O ${KING_NAME} está chegando`, `O ${KING_NAME} chegou`, 'Rei derrotado!']);
+  });
+
+  it.each([
+    ['won', 'derrotado', `Você derrotou o ${KING_NAME}!`],
+    ['lost', 'derrotado', `Você derrotou o ${KING_NAME}!`],
+    ['won', 'luta', 'O Rei voltou para o sótão.'],
+    ['lost', 'luta', null],
+    ['lost', 'aviso', null],
+    ['lost', 'esperando', null],
+  ] as const)('no fim (%s, Rei %s) a frase é a certa', (status, stage, phrase) => {
+    frame();
+    w.status = status;
+    w.kingStage = stage;
+    frame();
+    expect(page.querySelector('.king-end')?.textContent ?? null).toBe(phrase);
+    if (!phrase) expect(q('.panel').textContent).not.toMatch(/Rei|para o sótão/);
+  });
+
+  it('a coroa do ranking tem texto para o leitor de tela', () => {
+    save.addRun(run({ king: true }));
+    save.addRun(run({ time: 100 }));
+    screen.title();
+    frame();
+    vi.advanceTimersByTime(310);
+    q('[data-action="ranking"]').click();
+    const crowns = [...page.querySelectorAll('.ranking tbody tr')].map((row) => row.querySelector('.crown')?.getAttribute('aria-label') ?? null);
+    expect(crowns).toEqual(['Derrotou o Rei', null]);
+    expect(q('.crown').getAttribute('role')).toBe('img');
+  });
+
+  it('o álbum conta 7 cartas, e a do Rei diz onde procurar', () => {
+    screen.title();
+    frame();
+    vi.advanceTimersByTime(310);
+    q('[data-action="album"]').click();
+    expect(q('.tally').textContent).toContain('0 de 7');
+    const tile = q('[data-tile="rei"]');
+    expect(tile.classList.contains('golden')).toBe(true);
+    expect(tile.querySelector('.effect')!.textContent).toBe(`Às vezes cai do ${KING_NAME}, que chega aos 8 min.`);
+    expect(describeCard('rei')).toBe('Recebe 12% menos dano');
   });
 });
 

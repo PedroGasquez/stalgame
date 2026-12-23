@@ -1,10 +1,10 @@
 import { createSave, type Placing, type Run, type Save } from '../save';
-import { CARD_SLOTS, CARDS, CLASSES, LEVELING, MATCH_DURATION, SKILLS } from '../sim/data';
-import { CARD_NAMES, CLASS_NAMES, SKILL_NAMES } from '../sim/names';
+import { CARD_SLOTS, CARDS, CLASSES, KING, LEVELING, MATCH_DURATION, SKILLS } from '../sim/data';
+import { CARD_NAMES, CLASS_NAMES, KING_NAME, SKILL_NAMES } from '../sim/names';
 import { baseXpToNext, classXpToNext } from '../sim/progression';
 import type { ButtonSkillId, CardId, Choice, ClassId, GameEvent, World } from '../sim/types';
 import { cardArt, cardFace } from './cardart';
-import { classFace, classPortrait, noticeIcon } from './hudart';
+import { classFace, classPortrait, crownIcon, kingFace, noticeIcon } from './hudart';
 import { describe, describeCard, describeClass, describePoints, hintCard, type Path } from './cardtext';
 import { LOCK_ICON, NUT_ICON, PAUSE_ICON, SKILL_ICONS, svg } from './icons';
 import { formatNumber } from './numbers';
@@ -95,6 +95,11 @@ const MARKUP = `
       <button type="button" class="pause-button" aria-label="Pausar">${svg(PAUSE_ICON)}</button>
     </div>
   </div>
+  <div class="king-bar" hidden>
+    <span class="king-face" aria-hidden="true">${kingFace()}</span>
+    <p class="king-title"><strong>${KING_NAME}</strong><span class="king-state"></span></p>
+    <div class="king-life" role="meter" aria-label="Vida do ${KING_NAME}" aria-valuemin="0" aria-valuemax="100"><i></i><em class="king-half"></em></div>
+  </div>
   <div class="toast" role="status"></div>
   <ul class="notices" role="log"></ul>
   <p class="hint">
@@ -115,6 +120,8 @@ const MARKUP = `
   <div class="overlay" role="dialog" aria-modal="true" aria-labelledby="panel-title" hidden>
     <div class="panel" tabindex="-1"></div>
   </div>`;
+
+const CROWN = `<span class="crown" role="img" aria-label="Derrotou o Rei" title="Derrotou o Rei">${crownIcon()}</span>`;
 
 const CARD_TAGS: Record<Choice['kind'], string> = {
   stat: 'Atributo',
@@ -362,9 +369,17 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     ${soundPanel()}
     <button type="button" class="main" data-action="resume">Continuar</button>`;
 
+  /** The line under the title: the Rei changes it, if the match met him. */
+  function endLine({ status, kingStage }: World): string {
+    if (kingStage === 'derrotado') return `<p class="king-end beaten">Você derrotou o ${KING_NAME}!</p>`;
+    if (status === 'lost') return '<p>O vale guarda o que você descobriu</p>';
+    if (kingStage === 'luta') return '<p class="king-end">O Rei voltou para o sótão.</p>';
+    return '<p>O Vale do Sótão dorme em paz esta noite</p>';
+  }
+
   const endPanel = (w: World) => `
     <h2 id="panel-title">${w.status === 'won' ? 'Você resistiu!' : 'A lanterna se apagou'}</h2>
-    <p>${w.status === 'won' ? 'O Vale do Sótão dorme em paz esta noite' : 'O vale guarda o que você descobriu'}</p>
+    ${endLine(w)}
     <dl>
       <div><dt>Tempo</dt><dd>${formatTime(w.time)}</dd></div>
       <div><dt>Mortes</dt><dd>${formatNumber(w.stats.kills)}</dd></div>
@@ -409,7 +424,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     const row = (run: Run, place: number | '–') => {
       const kind = run !== mark ? '' : place === '–' ? ' class="new out" aria-current="true"' : ' class="new" aria-current="true"';
       return `
-      <tr${kind}><td class="pos">${place}</td><td class="cls"><span class="portrait">${classFace(run.classId)}</span><span class="name">${CLASS_NAMES[run.classId]}</span></td><td class="time">${formatTime(run.time)}</td><td class="kills">${formatNumber(run.kills)}</td><td class="hit">${formatNumber(run.maxHit)}</td><td class="date">${day.format(run.date)}</td></tr>`;
+      <tr${kind}><td class="pos">${place}</td><td class="cls"><span class="portrait">${classFace(run.classId)}</span><span class="name">${CLASS_NAMES[run.classId]}</span>${run.king ? CROWN : ''}</td><td class="time">${formatTime(run.time)}</td><td class="kills">${formatNumber(run.kills)}</td><td class="hit">${formatNumber(run.maxHit)}</td><td class="date">${day.format(run.date)}</td></tr>`;
     };
     const rows = runs.map((run, i) => row(run, i + 1));
     if (mark && !runs.includes(mark)) rows.push(row(mark, '–'));
@@ -515,6 +530,30 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     // The focus stays on the same card, so the keyboard does not start over.
     const same = panel.querySelector<HTMLElement>(`[data-tile="${card}"] button:not([disabled])`);
     (same ?? panel.querySelector<HTMLElement>('[data-action="back"]'))!.focus({ preventScroll: true });
+  }
+
+  // -------------------------------------------------------------- the Rei
+
+  const kingBar = find('.king-bar');
+  const kingLife = find('.king-life');
+  const kingState = text('.king-state');
+  let kingShare = -1;
+  kingBar.style.setProperty('--half', String(KING.rage.at));
+
+  function updateKing(w: World): void {
+    const king = w.kingStage === 'luta' ? w.king : null;
+    const body = king && w.enemies.find((e) => e.id === king.enemyId);
+    kingBar.hidden = !body;
+    root.classList.toggle('king-fight', !!body);
+    kingBar.classList.toggle('rage', !!body && king.rage);
+    kingBar.classList.toggle('dizzy', !!body && king.move === 'tonto');
+    if (!body) return;
+    kingState(king.move === 'tonto' ? 'Tonto!' : king.rage ? 'Em fúria' : '');
+    const share = Math.round(Math.max(0, Math.min(1, body.hp / body.maxHp)) * 500) / 500;
+    if (share === kingShare) return;
+    kingShare = share;
+    kingBar.style.setProperty('--share', String(share));
+    kingLife.setAttribute('aria-valuenow', String(Math.ceil(share * 100)));
   }
 
   // -------------------------------------------------------------- the card found
@@ -765,6 +804,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     updateNotices();
     if (root.dataset.class !== player.classId) root.dataset.class = player.classId;
     buttons.forEach((button, i) => updateSkill(w, button, i, fresh));
+    updateKing(w);
     hint.classList.toggle('gone', w.time > HINT_TIME);
     updateScreen(w, paused);
     showNews();
@@ -786,6 +826,12 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
           lit[e.track] = performance.now() + LEVEL_LIGHT;
         } else if (e.type === 'cardFound') {
           notice('carta', e.card, 1, () => `<b>${CARD_NAMES[e.card]}</b>`);
+        } else if (e.type === 'kingWarning') {
+          announce.textContent = `O ${KING_NAME} está chegando`;
+        } else if (e.type === 'kingArrived') {
+          announce.textContent = `O ${KING_NAME} chegou`;
+        } else if (e.type === 'kingDefeated') {
+          announce.textContent = 'Rei derrotado!';
         } else if (e.type !== 'pickup') continue;
         else if (e.kind === 'sucata') notice('sucata', 'sucata', e.value, (total) => `<b>+${total}</b> Sucata`);
         else if (e.kind === 'pocao') notice('pocao', 'pocao', 0, () => `<b>+${Math.round(e.value * 100)}%</b> Vida`);
