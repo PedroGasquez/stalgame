@@ -215,7 +215,7 @@ export function createVillageHud(
         <div class="v-cost"><dt>Preço</dt><dd>${priceText(price)}</dd></div>
         <div class="v-have"><dt>Você tem</dt><dd>${sucataText(save.sucata)} e ${retalhosText(save.retalhos)}</dd></div>
       </dl>
-      <p class="v-chance">${chance >= 1 ? 'Não falha.' : `Chance de dar certo: ${Math.round(chance * 100)}%`}</p>
+      <p class="v-chance" style="--chance: ${Math.round(chance * 100)}%">${chance >= 1 ? 'Não falha.' : `Chance de dar certo: ${Math.round(chance * 100)}%`}</p>
       <p class="v-risk">${risk}</p>
       ${lack ? `<p class="v-missing">${lack}</p>` : ''}
       ${actions(button('blow', 'Martelar', 'v-main v-blow', lack ? ' disabled' : ''))}`;
@@ -291,6 +291,7 @@ export function createVillageHud(
   function draw(focus?: string): void {
     box.innerHTML = WINDOWS[shown!]();
     layer.dataset.window = shown!;
+    box.dataset.who = speaker ?? '';
     layer.classList.toggle('striking', forge?.act === 'martela');
     box.classList.toggle('wide', shown === 'forja' || shown === 'banca');
     box.classList.toggle('confirming', confirming);

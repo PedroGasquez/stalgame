@@ -155,6 +155,9 @@ describe('a forja', () => {
     const text = t.q('.v-window').textContent!;
     for (const part of ['Espada de Alfaiate', '+6', '+7', '+30%', '+35%', `${FORGE.sucata[6]} de sucata`, `${FORGE.retalhos[6]} retalhos`,
       '5.000 de sucata', `${FORGE.chance[6] * 100}%`, 'volta para +5']) expect(text).toContain(part);
+    // The stylesheet paints the odds with these.
+    expect(t.q('.v-chance').style.getPropertyValue('--chance')).toBe(`${FORGE.chance[6] * 100}%`);
+    expect(t.q('.v-window').dataset.who).toBe('dedal');
   });
 
   it('troca de classe, e até o +4 diz que não falha', () => {
