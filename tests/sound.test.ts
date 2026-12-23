@@ -242,3 +242,39 @@ describe('os sons da vila', () => {
     expect(Math.max(...plain)).toBeLessThan(400);
   });
 });
+
+describe('os sons dos itens', () => {
+  const pos = { x: 0, z: 0 };
+  const effects = ['lupa', 'agulha', 'bolsos'] as const;
+
+  it('o embrulho cair, abrir e vestir têm cada um o seu, e nenhum é o da carta', () => {
+    const heard = [
+      soundOf({ type: 'parcelDrop', pos }),
+      soundOf({ type: 'parcelOpened', pos }),
+      soundOf({ type: 'itemEquipped', id: 'chapeuDeDedal', level: 1 }),
+    ];
+    expect(heard).toEqual(['embrulhoCaiu', 'embrulhoAberto', 'vestir']);
+    for (const name of ['embrulhoCaiu', 'embrulhoAberto', 'vestir'] as const) expect(SOUNDS[name].important).toBe(true);
+  });
+
+  it('o embrulho que cai é ouvido no meio da multidão', () => {
+    const voices = createVoices();
+    let now = 0;
+    for (const name of [...lesser, ...lesser]) voices.play(name, (now += 0.001), start);
+    expect(voices.play('embrulhoCaiu', now + 0.001, start)).toBe(true);
+  });
+
+  it('os efeitos especiais são discretos: um por vez, espaçados e nunca no lugar de outro', () => {
+    expect([
+      soundOf({ type: 'lupa', pos, radius: 2 }),
+      soundOf({ type: 'agulha', pos, radius: 3 }),
+      soundOf({ type: 'bolsos', pos }),
+    ]).toEqual([...effects]);
+    for (const name of effects) {
+      expect(SOUNDS[name]).toMatchObject({ max: 1 });
+      expect(SOUNDS[name].important).toBeFalsy();
+      expect(SOUNDS[name].gap).toBeGreaterThanOrEqual(0.5);
+      expect(SOUNDS[name].length).toBeLessThanOrEqual(0.6);
+    }
+  });
+});

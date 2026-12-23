@@ -9,6 +9,7 @@ export type SoundName =
   | 'nivel' | 'nivelClasse' | 'classe' | 'conjura' | 'dano'
   | 'reiAviso' | 'reiQueda' | 'reiMira' | 'reiInvestida' | 'reiTonto' | 'reiCabides' | 'reiCabide'
   | 'reiInvoca' | 'reiFuria' | 'reiDerrota'
+  | 'embrulhoCaiu' | 'embrulhoAberto' | 'vestir' | 'lupa' | 'agulha' | 'bolsos'
   | 'martelo' | 'sucesso' | 'falha' | 'costura' | 'troca' | 'fala' | 'portao'
   | ButtonSkillId;
 
@@ -299,6 +300,65 @@ export const SOUNDS: Record<SoundName, Sound> = {
     },
   },
 
+  // ---- the parcels and what comes out of them: paper, string and thread
+
+  // A heavy little thud, paper that crumples and a string plucked twice, going up.
+  embrulhoCaiu: {
+    length: 1.1, gap: 0.6, max: 1, important: true,
+    play: (k) => {
+      k.tone({ freq: 150, to: 60, decay: 0.2, gain: 0.3 });
+      [0, 0.06, 0.11].forEach((at, i) => k.noise({ freq: 3400 + i * 900, q: 1.5, at, decay: 0.045, gain: 0.2 }));
+      [62, 69, 74].forEach((note, i) => {
+        k.tone({ freq: hz(note) * 1.04, to: hz(note), type: 'triangle', at: 0.2 + i * 0.16, decay: 0.3, gain: 0.2 });
+        k.wood(note + 24, 0.2 + i * 0.16, 0.06, 0.05);
+      });
+    },
+  },
+  // The string gives, the paper tears open.
+  embrulhoAberto: {
+    length: 0.8, gap: 0.4, max: 1, important: true,
+    play: (k) => {
+      k.tone({ freq: 500, to: 170, type: 'triangle', decay: 0.12, gain: 0.16 });
+      k.noise({ filter: 'highpass', freq: 1500, to: 4500, at: 0.08, attack: 0.16, decay: 0.14, gain: 0.13 });
+      for (let i = 0; i < 6; i++) k.noise({ freq: 2200 + ((i * 977) % 2600), q: 3, at: 0.1 + i * 0.045, decay: 0.025, gain: 0.14 });
+      k.bell(79, 0.38, 0.35, 0.08);
+      k.bell(86, 0.45, 0.3, 0.07);
+    },
+  },
+  // Cloth that settles on the hero, a snap button and a chord.
+  vestir: {
+    length: 0.9, gap: 0.3, max: 1, important: true,
+    play: (k) => {
+      k.noise({ filter: 'lowpass', freq: 500, to: 1600, attack: 0.08, decay: 0.12, gain: 0.14 });
+      k.wood(81, 0.18, 0.14, 0.05);
+      k.wood(69, 0.22, 0.14, 0.1);
+      [65, 69, 72].forEach((note) => k.bell(note + 12, 0.26, 0.55, 0.06));
+    },
+  },
+  // Glass: two high notes, very short.
+  lupa: {
+    length: 0.3, gap: 0.6, max: 1,
+    play: (k) => {
+      k.bell(100, 0, 0.14, 0.04);
+      k.bell(105, 0.05, 0.18, 0.035);
+    },
+  },
+  // A thread pulled fast through cloth.
+  agulha: {
+    length: 0.45, gap: 0.8, max: 1,
+    play: (k) => {
+      k.noise({ freq: 1400, to: 6000, q: 5, attack: 0.12, decay: 0.12, gain: 0.09 });
+      k.bell(96, 0.18, 0.2, 0.045);
+    },
+  },
+  // Buttons knocking in a pocket.
+  bolsos: {
+    length: 0.3, gap: 0.6, max: 1,
+    play: (k) => {
+      [74, 79, 83].forEach((note, i) => k.wood(note, i * 0.05, 0.08, 0.06));
+    },
+  },
+
   // ---- the village: the anvil, needle and thread, buttons and hinges
 
   martelo: {
@@ -544,6 +604,16 @@ export function soundOf(e: GameEvent): SoundName | undefined {
       return 'reiCabide';
     case 'kingDefeated':
       return 'reiDerrota';
+    case 'parcelDrop':
+      return 'embrulhoCaiu';
+    case 'parcelOpened':
+      return 'embrulhoAberto';
+    case 'itemEquipped':
+      return 'vestir';
+    case 'lupa':
+    case 'agulha':
+    case 'bolsos':
+      return e.type;
     default:
       return undefined;
   }
