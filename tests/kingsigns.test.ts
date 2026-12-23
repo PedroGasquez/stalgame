@@ -3,11 +3,11 @@ import { layOut } from '../src/view/lettering';
 import { fitLines, labelOn, type Line, NEWS, placeLabel, placeShout, shoutSize, underTheBar } from '../src/view/kingsigns';
 import { RIBBON } from '../src/view/overlay';
 
-/** The three sizes, with the corner of the skill buttons that hud.css puts on them and half of the Rei. */
+/** The three sizes, with what the life of the Rei takes at the foot, the corner of the skill buttons that hud.css puts on them and half of the Rei. */
 const SCREENS = {
-  computador: { width: 1280, height: 720, buttons: { left: 1052, top: 601 }, half: 113 },
-  'celular em pé': { width: 390, height: 844, buttons: { left: 150, top: 715 }, half: 95 },
-  'celular deitado': { width: 844, height: 390, buttons: { left: 604, top: 261 }, half: 72 },
+  computador: { width: 1280, height: 720, buttons: { left: 1052, top: 601 }, half: 113, foot: 40 },
+  'celular em pé': { width: 390, height: 844, buttons: { left: 150, top: 715 }, half: 95, foot: 0 },
+  'celular deitado': { width: 844, height: 390, buttons: { left: 604, top: 261 }, half: 72, foot: 32 },
 };
 /** Where the hero is on each screen, about. */
 const heroOn = ({ width, height }: { width: number; height: number }) => {
@@ -28,7 +28,7 @@ describe.each(Object.entries(SCREENS))('avisos do Rei no %s', (_name, screen) =>
       expect(x, where).toBeGreaterThanOrEqual(LABEL);
       expect(x, where).toBeLessThanOrEqual(screen.width - LABEL);
       expect(y, where).toBeGreaterThanOrEqual(underTheBar(screen) + LABEL - 0.01);
-      expect(y, where).toBeLessThanOrEqual(screen.height - LABEL);
+      expect(y, where).toBeLessThanOrEqual(screen.height - LABEL - screen.foot);
       expect(x + LABEL <= screen.buttons.left || y + LABEL <= screen.buttons.top, where).toBe(true);
       // On the side where he is, and never over the hero.
       expect((x - hero.x) * towards.x + (y - (hero.head + hero.feet) / 2) * towards.y, where).toBeGreaterThan(0);

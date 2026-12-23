@@ -311,59 +311,35 @@ kbd {
 :is(.pause-button, .v-menu-button):active { transform: translateY(3px); box-shadow: none; }
 :is(.pause-button, .v-menu-button) svg { display: block; fill: var(--ink); }
 
-/* ---- the Rei: a plank of his wood with two feet, and his life on a tape like the band of his crown ---- */
+/* ---- the Rei: his face and his life on a tape, one thin line at the foot of the screen, out of the fight ---- */
 
 .king-bar {
   --fill: linear-gradient(#c873ea, #8530b3);
   position: absolute;
-  top: calc(var(--edge) + 67px + env(safe-area-inset-top));
+  bottom: calc(var(--edge) + 2px + env(safe-area-inset-bottom));
   left: 50%;
-  display: grid;
-  grid-template: 'face title' auto 'face life' auto / 50px minmax(0, 1fr);
-  gap: 1px 9px;
-  width: min(440px, 100vw - 24px);
-  padding: 3px 11px 8px 7px;
-  border: 2px solid var(--ink);
-  border-radius: 11px;
-  background:
-    linear-gradient(rgb(255 226 170 / 45%) 0 2px, transparent 3px),
-    repeating-linear-gradient(178.6deg, rgb(60 20 5 / 20%) 0 1px, transparent 1px 6px),
-    linear-gradient(#ad6a35, #7a4020);
-  box-shadow: 0 3px 0 rgb(69 34 15 / 55%);
+  width: min(420px, 100vw - 2 * (var(--edge) + 236px));
+  min-width: 190px;
+  padding-left: 15px;
   translate: -50%;
   animation: king-in 0.5s both;
 }
-/* The feet. */
-.king-bar::before, .king-bar::after {
-  content: '';
-  position: absolute;
-  top: 100%;
-  left: 22px;
-  width: 22px;
-  height: 8px;
-  border: 2px solid var(--ink);
-  border-radius: 2px 2px 8px 8px;
-  background: #6a361b;
-}
-.king-bar::after { right: 22px; left: auto; }
-.king-face { position: relative; grid-area: face; }
-.king-art { position: absolute; bottom: -7px; left: -8px; width: 62px; height: auto; overflow: visible; filter: drop-shadow(0 2px 0 rgb(40 15 5 / 45%)); }
-.king-title { grid-area: title; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 23px; margin: 0; }
-.king-title strong { overflow: hidden; color: #fff; font-size: 17px; line-height: 1.2; text-overflow: ellipsis; text-shadow: 0 1px 1px var(--ink), 0 0 3px var(--ink), 0 0 3px var(--ink); white-space: nowrap; }
-.king-state { flex: none; padding: 0 8px 1px; border: 2px solid var(--ink); border-radius: 8px; background: #ff8a6b; font-size: 13px; line-height: 1.15; animation: bump 0.22s; }
+.king-face { position: absolute; z-index: 1; bottom: -3px; left: 0; }
+.king-art { display: block; width: 34px; height: auto; overflow: visible; filter: drop-shadow(0 2px 0 rgb(40 15 5 / 45%)); }
+/* Written on the tape. */
+.king-title { position: absolute; z-index: 1; inset: 0 5px 0 40px; display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0; }
+.king-title strong { overflow: hidden; color: #fff; font-size: 14px; line-height: 1.3; text-overflow: ellipsis; text-shadow: 0 1px 1px var(--ink), 0 0 3px var(--ink), 0 0 3px var(--ink), 0 0 3px var(--ink); white-space: nowrap; }
+.king-state { flex: none; padding: 0 7px; border: 1px solid var(--ink); border-radius: 7px; background: #ff8a6b; font-size: 12px; line-height: 1.2; animation: bump 0.22s; }
 .king-state:empty { display: none; }
-.king-life { position: relative; grid-area: life; height: 19px; border: 2px solid var(--ink); border-radius: 6px; background: #4a2433; }
+.king-life { position: relative; height: 24px; border: 2px solid var(--ink); border-radius: 8px; background: #4a2433; box-shadow: 0 2px 0 rgb(69 34 15 / 55%); }
 .king-life i, .king-life::before {
   position: absolute;
   inset: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   clip-path: inset(0 calc((1 - var(--share, 1)) * 100%) 0 0);
 }
 .king-life i {
-  background:
-    linear-gradient(rgb(255 255 255 / 45%) 0 26%, transparent 30%),
-    repeating-linear-gradient(90deg, transparent 0 calc(5% - 1.5px), rgb(40 5 50 / 45%) 0 5%) 0 100% / 100% 6px no-repeat,
-    var(--fill);
+  background: linear-gradient(rgb(255 255 255 / 35%) 0 22%, transparent 26%), var(--fill);
   animation: king-fill 0.9s 0.35s backwards ease-out;
 }
 /* What was just lost stays lit for a moment. */
@@ -371,16 +347,16 @@ kbd {
 /* A pin where he loses his temper. */
 .king-half {
   position: absolute;
-  top: -5px;
-  bottom: -5px;
+  top: -4px;
+  bottom: -4px;
   left: calc(var(--half, 0.5) * 100%);
-  width: 8px;
+  width: 7px;
   margin-left: -4px;
   border: 2px solid var(--ink);
   border-radius: 4px;
   background: linear-gradient(#ff6a55 0 9px, #eef4f8 0);
 }
-@keyframes king-in { from { opacity: 0; transform: translateY(-46px) rotate(-3deg); } 65% { transform: translateY(5px) rotate(1deg); } }
+@keyframes king-in { from { opacity: 0; transform: translateY(46px) rotate(-2deg); } 65% { transform: translateY(-5px) rotate(1deg); } }
 @keyframes king-fill { from { clip-path: inset(0 100% 0 0); } }
 
 /* His moods. Dizzy wins: it is the time to hit him. */
@@ -396,9 +372,8 @@ kbd {
 @keyframes king-rage { 25% { transform: translateX(-4px) rotate(-0.6deg); } 75% { transform: translateX(4px) rotate(0.6deg); } }
 @keyframes king-now { to { box-shadow: 0 0 0 2px #fff3b0, 0 0 14px 5px #ffc93f; } }
 
-/* The messages of the middle go below him. */
-.king-fight .toast { top: max(20%, calc(var(--edge) + 132px + env(safe-area-inset-top))); }
-.king-fight .found-card { margin-top: 62px; }
+/* The hint would lie over him on a low screen. */
+.king-fight .hint { display: none; }
 
 /* ---- fps label and crowd button, only with ?teste ---- */
 
@@ -1426,27 +1401,14 @@ input[type='checkbox']:checked {
   .pause-button, .v-menu-button { width: 50px; height: 50px; }
 }
 
-/* The window of the hero would touch the bar of the Rei: it goes below. */
 @media (max-width: 1090px) and (min-height: 481px) {
-  .king-bar { top: calc(var(--edge) + 124px + env(safe-area-inset-top)); }
-  .king-fight .toast { top: max(20%, calc(var(--edge) + 190px + env(safe-area-inset-top))); }
-  .king-fight .found-card { margin-top: 116px; }
   .album { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-@media (min-width: 1091px) and (max-width: 1230px) and (min-height: 481px) {
-  .top:has(.equip-slot:nth-child(3)) ~ .king-bar { top: calc(var(--edge) + 124px + env(safe-area-inset-top)); }
-  .king-fight .top:has(.equip-slot:nth-child(3)) ~ .toast { top: max(20%, calc(var(--edge) + 190px + env(safe-area-inset-top))); }
-  .king-fight .top:has(.equip-slot:nth-child(3)) ~ .found-card { margin-top: 116px; }
 }
 /* With the places of the village and no room beside the name, the cards hang from the window. */
 @media (max-width: 900px), (max-height: 480px) {
   .status:has(.equip-slot:nth-child(3)) { --hung: 34px; width: min(100%, 304px); }
   .status:has(.equip-slot:nth-child(3)) .equipped { position: absolute; top: calc(100% + 7px); left: 1px; }
   .top:has(.equip-slot:nth-child(3)) ~ .notices { --under: 142px; }
-}
-/* On a tablet the bar of the Rei would touch the items. */
-@media (min-width: 701px) and (max-width: 900px) and (min-height: 481px) {
-  .king-bar { right: calc(var(--edge) + env(safe-area-inset-right)); left: auto; translate: none; }
 }
 
 @media (max-width: 700px) {
@@ -1538,33 +1500,23 @@ input[type='checkbox']:checked {
   .side { display: contents; }
   .sucata { grid-area: sucata; place-self: start end; }
   .pause-button { grid-area: pause; }
-  /* The cards hang from the window, and beside them the Rei. */
+  /* The thumbs own the foot of the screen: he goes beside the cards that hang from the window. */
   .king-bar {
-    top: calc(var(--edge) + 111px + env(safe-area-inset-top));
+    top: calc(var(--edge) + 112px + env(safe-area-inset-top));
     right: calc(var(--edge) + env(safe-area-inset-right));
+    bottom: auto;
     left: calc(var(--edge) + 83px + env(safe-area-inset-left));
-    grid-template-columns: 37px minmax(0, 1fr);
     width: auto;
-    padding: 1px 9px 6px 6px;
     translate: none;
   }
-  .king-art { bottom: -5px; left: -7px; width: 48px; }
-  .king-title { gap: 5px; }
-  .king-title strong { font-size: 15px; }
-  .king-state { padding-inline: 6px; font-size: 12px; }
-  .king-life { height: 17px; }
-  .king-fight .toast { top: max(20%, calc(var(--edge) + 166px + env(safe-area-inset-top))); }
-  .king-fight .found-card { margin-top: 56px; }
+  .top:has(.equip-slot:nth-child(3)) ~ .king-bar { left: calc(var(--edge) + 158px + env(safe-area-inset-left)); min-width: 0; }
+  .king-fight .toast { top: max(20%, calc(var(--edge) + 150px + env(safe-area-inset-top))); }
   .who .equipped { position: absolute; top: calc(100% + 7px); left: 1px; }
   .equip-slot { width: 32px; height: 32px; box-shadow: 0 2px 0 rgb(69 34 15 / 45%); }
-  /* The items are below the cards. With the Rei there the cards make two rows, and the items go below his bar. */
+  /* The items are below the cards. */
   .status, .status:has(.equip-slot:nth-child(3)) { --hung: 39px; }
-  .king-fight :is(.status, .status:has(.equip-slot:nth-child(3))) { --hung: 78px; }
-  .king-fight .who .equipped { flex-wrap: wrap; width: 70px; }
   .notices, .top:has(.equip-slot:nth-child(3)) ~ .notices { --under: 146px; }
-  .king-fight .top ~ .notices { --under: 185px; }
   .top:has(.worn-item) ~ .toast { top: max(20%, calc(var(--edge) + 190px + env(safe-area-inset-top))); }
-  .king-fight .top:has(.worn-item) ~ .toast { top: calc(var(--edge) + 224px + env(safe-area-inset-top)); }
   .notices li:nth-child(n + 4) { display: none; }
   .mute { padding: 4px 9px; }
   .mute span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -1605,21 +1557,8 @@ input[type='checkbox']:checked {
   .class-name { font-size: 15px; }
   .equip-slot { width: 24px; height: 24px; }
   .hint { bottom: 7%; max-width: 350px; font-size: 14px; }
-  /* Between the two windows, a little more to the right when a notch pushes the first one. */
-  .king-bar {
-    top: calc(var(--edge) + 62px + env(safe-area-inset-top));
-    left: calc(50% + env(safe-area-inset-left) / 2);
-    width: min(286px, 100vw - 2 * (var(--edge) + 276px));
-    min-width: 212px;
-    padding: 1px 9px 6px 4px;
-  }
-  .king-title { min-height: 19px; }
-  .king-title strong { font-size: 14px; }
-  .king-state { font-size: 11px; }
-  .king-life { height: 15px; }
-  .king-art { bottom: -5px; width: 54px; }
-  .king-fight .toast { top: calc(var(--edge) + 112px + env(safe-area-inset-top)); }
-  .king-fight .found-card { margin-top: 0; }
+  .king-bar { bottom: calc(6px + env(safe-area-inset-bottom)); width: min(300px, 100vw - 2 * (var(--edge) + 248px)); }
+  .king-life { height: 21px; }
   .notices { --under: 107px; }
   .worn { --tile: 28px; }
   .notices li:nth-child(n + 3) { display: none; }

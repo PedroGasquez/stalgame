@@ -28,24 +28,26 @@ const SHOUT = { most: 54, width: 0.42, height: 0.08, jump: 1.25 };
 const NEXT_LINE = 0.28;
 
 /**
- * What the bars of hud.css leave free for a message above the hero, how low the bar of the Rei goes (upright, with
- * the items under it), and the corner of the skill buttons, measured from the lower right one.
+ * What the bars of hud.css leave free for a message above the hero, how low the windows at the top
+ * go, at their sides (bar) and in the middle (middle), what the life of the Rei takes at the foot of the screen,
+ * and the corner of the skill buttons, measured from the lower right one.
  */
 const SCREENS = {
-  wide: { message: { top: 126, side: 210 }, bar: 146, buttons: { width: 230, height: 122 } },
-  tall: { message: { top: 194, side: 12 }, bar: 230, buttons: { width: 242, height: 132 } },
-  low: { message: { top: 76, side: 282 }, bar: 128, buttons: { width: 242, height: 132 } },
+  wide: { message: { top: 126, side: 210 }, bar: 128, middle: 84, foot: 44, buttons: { width: 230, height: 122 } },
+  // The row of the items goes up to the middle.
+  tall: { message: { top: 194, side: 12 }, bar: 194, middle: 194, foot: 0, buttons: { width: 242, height: 132 } },
+  low: { message: { top: 76, side: 282 }, bar: 110, middle: 70, foot: 36, buttons: { width: 242, height: 132 } },
 };
 /** Where the row of the items ends, from the upper left corner of the screen. */
 export const WORN_ROW: Record<keyof typeof SCREENS, Size> = {
-  wide: { width: 194, height: 154 }, tall: { width: 194, height: 228 }, low: { width: 176, height: 184 },
+  wide: { width: 194, height: 154 }, tall: { width: 194, height: 194 }, low: { width: 176, height: 184 },
 };
 export const screenKind = ({ width, height }: Size): keyof typeof SCREENS =>
   height <= 480 ? 'low' : width <= 700 && height > width ? 'tall' : 'wide';
 const kindOf = (screen: Size) => SCREENS[screenKind(screen)];
 
-/** Where the bars at the top end while the one of the Rei is there. */
-export const underTheBar = (screen: Size): number => kindOf(screen).bar;
+/** Where the bars at the middle of the top end while the Rei is there. */
+export const underTheBar = (screen: Size): number => kindOf(screen).middle;
 
 /** How much taller the letters have to be for a message to take one more line. */
 const WORTH_A_LINE = 1.25;
@@ -68,9 +70,9 @@ export const labelOn = ({ width, height }: Size): number => clamp(Math.min(width
  * buttons and the edges of the screen begin.
  */
 export function placeLabel(hero: HeroBox, towards: Point, screen: Size): Point {
-  const { bar, buttons } = kindOf(screen);
+  const { bar, foot, buttons } = kindOf(screen);
   const size = labelOn(screen);
-  const room: Box = { left: size + 4, top: bar + size, right: screen.width - size - 4, bottom: screen.height - size - 4 };
+  const room: Box = { left: size + 4, top: bar + size, right: screen.width - size - 4, bottom: screen.height - size - 4 - foot };
   const from = { x: hero.x, y: (hero.head + hero.feet) / 2 };
   const reach = Math.min(
     towards.x ? ((towards.x > 0 ? room.right : room.left) - from.x) / towards.x : Infinity,
