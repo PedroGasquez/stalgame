@@ -53,8 +53,9 @@ export function fitLines(ways: readonly (readonly Line[])[], room: Size, most: n
   return fits.reduce((best, next) => (next.size > best.size * WORTH_A_LINE ? next : best));
 }
 
-/** Half of the label with his face, with its tip. */
-export const LABEL = 38;
+/** Half of the label with his face, with its tip, as it is drawn on a phone; a large screen gets a larger one. */
+const LABEL = 38;
+export const labelOn = ({ width, height }: Size): number => clamp(Math.min(width, height) * 0.075, LABEL, 66);
 
 /**
  * Where the label that points to him goes: from the hero towards him, up to where the bars, the skill buttons
@@ -62,7 +63,8 @@ export const LABEL = 38;
  */
 export function placeLabel(hero: HeroBox, towards: Point, screen: Size): Point {
   const { bar, buttons } = kindOf(screen);
-  const room: Box = { left: LABEL + 4, top: bar + LABEL, right: screen.width - LABEL - 4, bottom: screen.height - LABEL - 4 };
+  const size = labelOn(screen);
+  const room: Box = { left: size + 4, top: bar + size, right: screen.width - size - 4, bottom: screen.height - size - 4 };
   const from = { x: hero.x, y: (hero.head + hero.feet) / 2 };
   const reach = Math.min(
     towards.x ? ((towards.x > 0 ? room.right : room.left) - from.x) / towards.x : Infinity,
@@ -70,12 +72,12 @@ export function placeLabel(hero: HeroBox, towards: Point, screen: Size): Point {
   );
   const at = { x: clamp(from.x + towards.x * reach, room.left, room.right), y: clamp(from.y + towards.y * reach, room.top, room.bottom) };
   // On a phone held sideways the bar is so near the hero that the label would cover him.
-  const clear = LABEL + hero.half + 6;
-  if (at.y + LABEL > hero.head && at.y - LABEL < hero.feet && Math.abs(at.x - hero.x) < clear) {
+  const clear = size + hero.half + 6;
+  if (at.y + size > hero.head && at.y - size < hero.feet && Math.abs(at.x - hero.x) < clear) {
     at.x = hero.x + (towards.x < 0 ? -clear : clear);
   }
   // Out of the corner of the buttons by the nearest side.
-  const free = { x: screen.width - buttons.width - LABEL, y: screen.height - buttons.height - LABEL };
+  const free = { x: screen.width - buttons.width - size, y: screen.height - buttons.height - size };
   if (at.x > free.x && at.y > free.y) {
     if (at.x - free.x < at.y - free.y) at.x = free.x;
     else at.y = free.y;
@@ -100,8 +102,8 @@ export function placeShout(crown: Point, half: number, size: Size, hero: HeroBox
 }
 
 const MOODS: KingMood[] = ['calm', 'mad', 'dizzy'];
-/** Of the picture of a face, twice the size it has on the label. */
-const FACE = { width: 70, height: 86 };
+/** Of the picture of a face, about three times the size it has on a small label. */
+const FACE = { width: 108, height: 132 };
 
 /** His three faces side by side, painted when they arrive. */
 function faceSheet(): HTMLCanvasElement {
@@ -112,7 +114,7 @@ function faceSheet(): HTMLCanvasElement {
   MOODS.forEach((mood, i) => {
     const picture = new Image();
     picture.onload = () => paper.drawImage(picture, i * FACE.width, 0, FACE.width, FACE.height);
-    const face = kingFace(mood).replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${FACE.width * 2}" height="${FACE.height * 2}" `);
+    const face = kingFace(mood).replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${FACE.width}" height="${FACE.height}" `);
     picture.src = `data:image/svg+xml,${encodeURIComponent(face)}`;
   });
   return sheet;
@@ -211,7 +213,7 @@ export function createKingSigns(ctx: CanvasRenderingContext2D, { ribbon }: Pick<
     const [cloth, light] = now ? ['#ffb92e', '#fff0ad'] : label.mood === 'mad' ? ['#d9364a', '#ff9c8d'] : ['#9a3fcb', '#d9a6f2'];
     ctx.save();
     ctx.translate(x, y);
-    const grown = popIn(label.out) * (1 + 0.05 * beat);
+    const grown = (popIn(label.out) * (1 + 0.05 * beat) * labelOn(screen)) / LABEL;
     ctx.scale(grown, grown);
     ctx.lineJoin = 'round';
     const drop = (grow: number, style: string) => {
@@ -243,7 +245,7 @@ export function createKingSigns(ctx: CanvasRenderingContext2D, { ribbon }: Pick<
     ctx.stroke();
     ctx.setLineDash([]);
     // His crown comes out of the label.
-    ctx.drawImage(faces, MOODS.indexOf(label.mood) * FACE.width, 0, FACE.width, FACE.height, -18, -28, 36, 44.2);
+    ctx.drawImage(faces, MOODS.indexOf(label.mood) * FACE.width, 0, FACE.width, FACE.height, -18, -28, 36, 44);
     ctx.restore();
   }
 

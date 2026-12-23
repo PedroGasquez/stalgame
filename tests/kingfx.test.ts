@@ -11,7 +11,7 @@ import { KING_BEAT, KING_END, KING_LANDS, type KingPose } from '../src/view/king
 import { createKingFx, DANGER, FALL_MARK } from '../src/view/kingfx';
 import { KING_LOOK, KING_PICTURES, RIM } from '../src/view/kingmarks';
 import { KING_BURST, knocks } from '../src/view/knocks';
-import { MarkBatch } from '../src/view/marks';
+import { LOOK, MarkBatch } from '../src/view/marks';
 import { RibbonBatch } from '../src/view/ribbons';
 import type { Kit } from '../src/view/skillfx';
 
@@ -181,6 +181,7 @@ describe('o Rei na tela', () => {
   });
 
   it('a queda e os passos pesam: poeira e tremor', () => {
+    const luck = vi.spyOn(Math, 'random').mockReturnValue(0.9); // dust that lasts from one step to the next
     fight();
     expect(vi.mocked(kit.shake).mock.calls).toContainEqual([1]);
     vi.mocked(kit.shake).mockClear();
@@ -189,6 +190,7 @@ describe('o Rei na tela', () => {
     expect(posed()!.walk).toBeGreaterThan(0.8);
     expect(kit.shake).toHaveBeenCalledTimes(2); // two steps each second
     expect(drawn(KING_LOOK.puff).length).toBeGreaterThan(0);
+    luck.mockRestore();
   });
 
   it('espera parado enquanto se escolhe o que ganhar com um nível', () => {
@@ -284,25 +286,22 @@ describe('o que se diz do Rei', () => {
     expect(fx.signs(w, 1)).toMatchObject({ news: null, chance: null, mood: null });
   });
 
-  it('a recompensa só aparece depois que as portas estouram, e o sol fica atrás do que sobrou dele', () => {
+  it('a recompensa cai quando o clarão já passou, com o sol ainda atrás do que sobrou dele', () => {
     fight();
     rei.hp = 0.1;
     const { x, z } = rei.pos;
-    const beside = { x: x + 1.7, z };
-    expect(fx.holds(beside)).toBe(0);
     fx.beforeStep(w);
     w.events = [];
     hitEnemy(w, rei, 1, 'forca');
     fx.afterStep(w);
-    expect(fx.holds(beside)).toBeGreaterThan(KING_BURST);
-    expect(fx.holds({ x: x + 12, z })).toBe(0); // what others leave far from him does not wait
+    const flashes = () => marked.mock.calls.filter(([, look], i) => look === LOOK.flash && marked.mock.contexts[i] === kit.behind).length;
     run(KING_BURST + 0.1);
-    expect(fx.holds(beside)).toBeGreaterThan(0);
+    expect([flashes(), w.drops]).toEqual([1, []]);
+    while (!w.drops.length) run(STEP);
+    expect(flashes()).toBe(0);
     const [sun] = drawn(KING_LOOK.glory);
-    expect([sun.x, sun.color === DANGER]).toEqual([expect.closeTo(x, 5), false]);
+    expect([sun.x, sun.strength > 0.5, sun.color === DANGER]).toEqual([expect.closeTo(x, 5), true, false]);
     expect(sun.z).toBeLessThan(z - 1);
-    run(0.6);
-    expect(fx.holds(beside)).toBe(0);
   });
 
   it('as roupas que ele cospe vão mais para os lados do que para a frente, onde tapariam os olhos dele', () => {

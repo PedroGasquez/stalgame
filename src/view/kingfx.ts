@@ -58,8 +58,6 @@ const TIP = { away: 1.058, turn: 1.078 };
 export const FLIGHT = 0.42;
 /** Seconds that the ribbons of the arrival and of the defeat stay. */
 const NEWS = { chegada: 3.6, derrota: 3 };
-/** His reward jumps out of the heap that he leaves: how far from it, at most, and how long after the burst. */
-const REWARD = { reach: 4, after: 0.45 };
 /** Seconds that the flattened grass takes to stand up again, and the ground to close where he fell. */
 const TRACK = 4;
 const CRATER = { life: 7, size: 3.3 };
@@ -561,8 +559,6 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
     draw,
     /** A Novelo that he spat and is still in the air: it is not on the ground yet. */
     isFlying: (e: Enemy) => flying.has(e),
-    /** Seconds until what falls here is seen. */
-    holds: ({ x, z }: Vec) => (Math.hypot(x - now.x, z - now.z) < REWARD.reach ? Math.max(0, KING_BURST + REWARD.after - beaten) : 0),
     /** How dark the field is, from 0 to 1. */
     dusk: () => dusk,
     /** How many places where he is about to hit are drawn. */

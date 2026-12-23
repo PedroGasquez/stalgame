@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { layOut } from '../src/view/lettering';
-import { fitLines, LABEL, type Line, NEWS, placeLabel, placeShout, underTheBar } from '../src/view/kingsigns';
+import { fitLines, labelOn, type Line, NEWS, placeLabel, placeShout, underTheBar } from '../src/view/kingsigns';
 import { RIBBON } from '../src/view/overlay';
 
 /** The three sizes, with the corner of the skill buttons that hud.css puts on them. */
@@ -20,6 +20,7 @@ describe.each(Object.entries(SCREENS))('avisos do Rei no %s', (_name, screen) =>
   const hero = heroOn(screen);
 
   it('a seta fica na borda, na direção dele, fora da barra e dos botões', () => {
+    const LABEL = labelOn(screen);
     for (const angle of AROUND) {
       const towards = { x: Math.cos(angle) * 20, y: Math.sin(angle) * 20 };
       const { x, y } = placeLabel(hero, towards, screen);

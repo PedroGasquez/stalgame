@@ -374,7 +374,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
           if (w.player.classLevel >= LEVELING.changeAtClassLevel - DRESSING_ROOM) heroArt.loaded?.prepare();
           break;
         case 'cardDrop':
-          if (!kingFx.holds(e.pos)) cards.drop(e.card, e.pos); // he bursts, and that is more than enough
+          cards.drop(e.card, e.pos);
           break;
         case 'cardFound':
           cards.take(e.card, w.player.pos);
@@ -489,11 +489,10 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   function drawDrop(d: Drop, alpha: number): void {
     let born = dropBirths.get(d);
     if (born === undefined) {
-      born = clock + kingFx.holds(d.pos);
+      born = clock;
       dropBirths.set(d, born);
     }
     const age = clock - born;
-    if (age < 0) return;
     if (d.kind === 'carta') {
       cards.draw(d.card!, d.pos.x, d.pos.z, age, d.id % 7);
       return;

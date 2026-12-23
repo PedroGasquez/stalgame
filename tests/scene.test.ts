@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LEVELING } from '../src/sim/data';
-import type { SkillId, World } from '../src/sim/types';
+import type { CardId, SkillId, World } from '../src/sim/types';
 import { spawnEnemy } from '../src/sim/enemies';
 import { createWorld } from '../src/sim/world';
 import { LOOK, MarkBatch } from '../src/view/marks';
@@ -154,7 +154,7 @@ it('criatura calma olha para onde passeia, e brava olha para o herói', async ()
 describe('carta no chão', () => {
   const marked = vi.spyOn(MarkBatch.prototype, 'add');
   /** Looks drawn, and the height of the column of light, this long after the card fell. */
-  const lights = (card: 'bulim' | 'bulimDourado', seconds: number) => {
+  const lights = (card: CardId, seconds: number) => {
     scene.reset();
     world.enemies = [];
     world.drops = [{ id: 1, kind: 'carta', card, value: 0, pos: { x: 3, z: 1 }, pulled: false }];
@@ -175,6 +175,13 @@ describe('carta no chão', () => {
     expect(later.x).toBeCloseTo(3);
     expect(later.strength).toBeLessThan(first.strength);
     expect(later.strength).toBeGreaterThan(0.4);
+  });
+
+  it('a do Rei cai com um anel a mais e tem uma segunda roda de luz, da cor dele', () => {
+    const wheels = (card: CardId) => lights(card, 4).looks.filter((look) => look === LOOK.rays).length;
+    expect([wheels('rei'), wheels('bulimDourado')]).toEqual([2, 1]);
+    const rings = (card: CardId) => lights(card, 0.1).looks.filter((look) => look === LOOK.ring).length;
+    expect(rings('rei')).toBe(rings('bulimDourado') + 1);
   });
 
   it('a dourada continua chamando mais do que a comum', () => {
