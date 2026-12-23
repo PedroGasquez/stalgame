@@ -53,6 +53,10 @@ export function createWorld(seed: number, cards: CardId[] = []): World {
     vagalumes: { angle: 0, hitTimers: {} },
     nextId: 1,
     spawnBudget: 0,
+    kingStage: 'esperando',
+    kingFall: null,
+    king: null,
+    hangers: [],
     stats: { kills: 0, maxHit: 0 },
   };
   spawnCalm(w);

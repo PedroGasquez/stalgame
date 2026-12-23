@@ -1,9 +1,9 @@
 import { LoopClock, STEP } from './clock';
 import { createInput } from './input/input';
-import { ENEMIES, SPAWN } from './sim/data';
+import { SPAWN } from './sim/data';
 import { spawnEnemy } from './sim/enemies';
 import { choose } from './sim/progression';
-import type { EnemyKind, Intent, World } from './sim/types';
+import type { HordeKind, Intent, World } from './sim/types';
 import { createWorld, step } from './sim/world';
 import { createSave } from './save';
 import { createSound, measureSounds } from './sound';
@@ -183,7 +183,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       },
       /** Puts n creatures, of every kind, on the visible ground around the hero. */
       spawn(n: number) {
-        const kinds = Object.keys(ENEMIES) as EnemyKind[];
+        const kinds: HordeKind[] = ['bulim', 'novelo', 'relojim'];
         const { x, z } = world.player.pos;
         for (let i = 0; i < n; i++) {
           const angle = Math.random() * Math.PI * 2;

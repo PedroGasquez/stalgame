@@ -1,5 +1,5 @@
-import { CARDS, CLASSES, DAMAGE, ENEMIES, HERO, SKILLS } from '../sim/data';
-import { CARD_NAMES, STAT_NAMES } from '../sim/names';
+import { CARDS, CLASSES, DAMAGE, ENEMIES, HERO, KING, SKILLS } from '../sim/data';
+import { CARD_NAMES, KING_NAME, STAT_NAMES } from '../sim/names';
 import type { CardEffect, CardId, Choice, ClassId, SkillId, Stat, World } from '../sim/types';
 
 // What each card says, built from the numbers in data.ts.
@@ -103,6 +103,7 @@ const CARD_TEXTS: Record<keyof CardEffect, (value: number) => string> = {
   moveSpeed: (value) => `Anda ${percent(value)} mais rápido`,
   attackSpeed: (value) => `Ataca ${percent(value)} mais rápido`,
   damage: (value) => `+${percent(value)} de dano`,
+  guard: (value) => `Recebe ${percent(value)} menos dano`,
   critMultiplier: (value) =>
     // "de o dobro" is written "do dobro".
     `O golpe crítico vale ${times(DAMAGE.critMultiplier + value)} em vez ${times(DAMAGE.critMultiplier).replace(/^o /, 'do ')}`,
@@ -118,6 +119,7 @@ export function describeCard(card: CardId): string {
 /** Where to look for a card not found yet. */
 export function hintCard(card: CardId): string {
   const { from, golden } = CARDS[card];
+  if (from === 'rei') return `Às vezes cai do ${KING_NAME}, que chega aos ${KING.arriveAt / 60} min.`;
   const creature = CARD_NAMES[(Object.keys(CARDS) as CardId[]).find((id) => CARDS[id].from === from && !CARDS[id].golden)!];
   const name = creature.replace('Carta ', '');
   const minute = ENEMIES[from].unlockAt / 60;

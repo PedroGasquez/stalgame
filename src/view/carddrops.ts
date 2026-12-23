@@ -28,7 +28,7 @@ const CALM = 2.2;
 const SHEEN = 2.6;
 
 const color = (hex: number) => new THREE.Color(hex);
-const TONES: Record<EnemyKind, THREE.Color> = { bulim: color(0x37bcc0), novelo: color(0xf0708a), relojim: color(0x8c90ee) };
+const TONES: Record<EnemyKind, THREE.Color> = { bulim: color(0x37bcc0), novelo: color(0xf0708a), relojim: color(0x8c90ee), rei: color(0xc98aff) };
 const GOLD = color(0xffbe2e);
 const GOLDS = [GOLD, CREAM, color(0xff8f4a)];
 

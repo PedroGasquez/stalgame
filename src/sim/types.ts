@@ -62,7 +62,7 @@ export type Burst = {
   total: number;
 };
 
-export type CardId = 'bulim' | 'bulimDourado' | 'novelo' | 'noveloDourado' | 'relojim' | 'relojimDourado';
+export type CardId = 'bulim' | 'bulimDourado' | 'novelo' | 'noveloDourado' | 'relojim' | 'relojimDourado' | 'rei';
 
 /** What a card adds. Everything is a sum, and 0 or absent changes nothing. */
 export type CardEffect = {
@@ -73,6 +73,8 @@ export type CardEffect = {
   moveSpeed?: number;
   attackSpeed?: number;
   damage?: number;
+  /** Fraction of the damage taken that is spared. */
+  guard?: number;
   /** Added to DAMAGE.critMultiplier. */
   critMultiplier?: number;
 };
@@ -105,7 +107,34 @@ export type Player = {
   casting: Casting | null;
 };
 
-export type EnemyKind = 'bulim' | 'novelo' | 'relojim';
+/** The creatures that come in numbers. */
+export type HordeKind = 'bulim' | 'novelo' | 'relojim';
+/** rei is Rei Guarda-Roupa, the boss: one per match, moved by its own rules. */
+export type EnemyKind = HordeKind | 'rei';
+
+/**
+ * What the Rei is doing. mira: aims the charge, with its lane on the ground. investe: runs along the lane.
+ * tonto: dizzy with the doors open, takes more damage. cabides: calls the hangers. invoca: spits out creatures.
+ * furia: the roar at half of its life.
+ */
+export type KingMove = 'anda' | 'mira' | 'investe' | 'tonto' | 'cabides' | 'invoca' | 'furia';
+
+export type King = {
+  /** Its creature in World.enemies. */
+  enemyId: number;
+  move: KingMove;
+  /** Seconds left of this move, and how long it lasts in all. */
+  left: number;
+  time: number;
+  /** Unit vector: where it faces, and the lane of the charge during mira and investe. */
+  dir: Vec;
+  /** Where the lane of the charge starts. */
+  from: Vec;
+  rage: boolean;
+};
+
+/** A hanger about to fall: it hurts whoever is in the circle when left reaches 0. */
+export type Hanger = { id: number; pos: Vec; radius: number; left: number; time: number };
 
 export type Enemy = {
   id: number;
@@ -149,6 +178,13 @@ export type GameEvent =
   | { type: 'castTotal'; castId: number; skill: ButtonSkillId; pos: Vec; total: number }
   | { type: 'pickup'; kind: Drop['kind']; value: number }
   | { type: 'playerHit'; amount: number }
+  /** The Rei falls at pos in time seconds. */
+  | { type: 'kingWarning'; pos: Vec; time: number }
+  | { type: 'kingArrived'; pos: Vec }
+  /** The Rei started a move, that lasts time seconds. */
+  | { type: 'kingMove'; move: KingMove; pos: Vec; dir: Vec; time: number }
+  | { type: 'hangerFell'; pos: Vec; radius: number }
+  | { type: 'kingDefeated'; pos: Vec }
   /** A basic attack went out. targets are the creatures it reached, the aimed one first. */
   | { type: 'attack'; classId: ClassId; pos: Vec; targets: Vec[] }
   /** A skill went off, automatic or by button. dir only for the ones that are aimed. */
@@ -180,5 +216,11 @@ export type World = {
   nextId: number;
   /** Fraction of a creature still owed by the spawn rate. */
   spawnBudget: number;
+  /** esperando, then aviso (it falls at kingFall.pos), luta while king is set, and derrotado. */
+  kingStage: 'esperando' | 'aviso' | 'luta' | 'derrotado';
+  /** Where it will fall and in how many seconds, during aviso. */
+  kingFall: { pos: Vec; left: number } | null;
+  king: King | null;
+  hangers: Hanger[];
   stats: { kills: number; maxHit: number };
 };

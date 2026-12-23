@@ -1,5 +1,5 @@
 import { CARDS } from '../sim/data';
-import type { CardId, EnemyKind } from '../sim/types';
+import type { CardId, HordeKind } from '../sim/types';
 
 // The six cards, drawn as SVG text. A common card is a window of cloth over a day of its creature;
 // a golden one has no window: the picture takes the whole card. A card not found yet is a sewing
@@ -151,7 +151,7 @@ function relojim({ id, golden }: Paint): string {
     ${face(43, 18, 18, 0.95, 'M-8 0q8 9 16 0')}`;
 }
 
-const CREATURES: Record<EnemyKind, (paint: Paint) => string> = { bulim, novelo, relojim };
+const CREATURES: Record<HordeKind, (paint: Paint) => string> = { bulim, novelo, relojim };
 
 // ---------------------------------------------------------------- places
 
@@ -181,8 +181,11 @@ const hill = (d: string, fill: string, edge: string) => shape(`${d}V280H0z`, fil
 const steam = (x: number, y: number, size: number, turn = 0) =>
   at(x, y, `<g opacity=".92" stroke-linecap="round">${line('M0 0C-12-8 10-16-1-26C-10-34 2-44 9-38C13-33 7-28 3-31', '#fff', 6)}</g>`, size, turn);
 
+/** Provisional: the Rei borrows the drawing of the Relojim until it has its own. */
+const drawnAs = (card: CardId): HordeKind => (CARDS[card].from === 'rei' ? 'relojim' : (CARDS[card].from as HordeKind));
+
 /** The place of each common card: the meadow by day. */
-const DAY: Record<EnemyKind, (id: string) => string> = {
+const DAY: Record<HordeKind, (id: string) => string> = {
   bulim: (id) => `<defs>${linear(`${id}sky`, ['#6cc6e6', '#b5e6ea', '#f3f6d2'])}${linear(`${id}far`, ['#a9d873', '#7dbb4f'])}${linear(`${id}near`, ['#8fcb55', '#4f9a3c'])}</defs>
     ${all(`url(#${id}sky)`)}${rays(150, 40, 14, 190, '#fffbe0', 0.3)}${dot(150, 48, 19, 19, '#fff3b0')}${dot(150, 48, 13, 13, '#ffe07a')}
     ${cloud(62, 62, 0.8)}${hill('M0 138C50 108 90 128 128 118C160 110 186 122 200 128', `url(#${id}far)`, '#d5efa0')}
@@ -207,7 +210,7 @@ const DAY: Record<EnemyKind, (id: string) => string> = {
 };
 
 /** The place of each golden card: one great light behind the creature. */
-const GREAT: Record<EnemyKind, (id: string) => string> = {
+const GREAT: Record<HordeKind, (id: string) => string> = {
   // The sun goes down behind the hills.
   bulim: (id) => `<defs>${linear(`${id}sky`, ['#5b2457', '#b83a5e', '#f47b52', '#ffc46b'])}${halo(`${id}halo`, '#fff0b0')}${linear(`${id}near`, ['#8a2f55', '#3d1638'])}</defs>
     ${all(`url(#${id}sky)`)}${rays(100, 128, 18, 230, '#ffe6a0', 0.24)}<circle cx="100" cy="128" r="112" fill="url(#${id}halo)"/>
@@ -239,21 +242,21 @@ const GREAT: Record<EnemyKind, (id: string) => string> = {
 };
 
 /** Where each creature stands on its card, and how large. */
-const STAND: Record<EnemyKind, { day: [number, number, number]; great: [number, number, number] }> = {
+const STAND: Record<HordeKind, { day: [number, number, number]; great: [number, number, number] }> = {
   bulim: { day: [101, 150, 0.88], great: [99, 178, 0.98] },
   novelo: { day: [98, 144, 1.02], great: [98, 176, 1.2] },
   relojim: { day: [103, 146, 0.88], great: [104, 180, 0.94] },
 };
 
 /** The cloth of the frame, its shade and the stitches. */
-const CLOTH: Record<EnemyKind, [string, string, string]> = {
+const CLOTH: Record<HordeKind, [string, string, string]> = {
   bulim: ['#2f9aa2', '#125463', '#ffeec8'],
   novelo: ['#e2617c', '#962a48', '#fff0dc'],
   relojim: ['#6a70cc', '#2f3180', '#ffdf8a'],
 };
 
 /** What is sewn on the label: a cup, a spool of thread, a cog. */
-const EMBLEM: Record<EnemyKind, string> = {
+const EMBLEM: Record<HordeKind, string> = {
   bulim: `<path d="M-12-7H9C9 5 4 9-1.5 9S-12 5-12-7z"/><path d="M9-4C18-6 18 5 7 4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M-14 12H11" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>`,
   novelo: `<path d="M-11-14H11V-9H-11zM-11 9H11V14H-11z"/><path d="M-7-7H7V7H-7z"/><path d="M-7-3.500L7-6M-7 1.500L7-1M-7 6L7 4" stroke="${LINEN}" stroke-width="1.8"/><path d="M7 4C16 6 22-2 17-7C13-10 11-3 17 0" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>`,
   relojim: `<path fill-rule="evenodd" d="M-3-14H3L4-9L8-12L12-8L9-4L14-3V3L9 4L12 8L8 12L4 9L3 14H-3L-4 9L-8 12L-12 8L-9 4L-14 3V-3L-9-4L-12-8L-8-12L-4-9zM0-5A5 5 0 1 0 0 5A5 5 0 1 0 0-5z"/>`,
@@ -263,7 +266,7 @@ const box = (inset: number, radius: number, more: string) =>
   `<rect x="${inset}" y="${inset}" width="${200 - inset * 2}" height="${280 - inset * 2}" rx="${radius}" ${more}/>`;
 const shadow = (x: number, y: number, size: number) => dot(x, y, 74 * size, 13 * size, '#0c2b22', 'opacity=".32"');
 
-function common(from: EnemyKind, id: string): string {
+function common(from: HordeKind, id: string): string {
   const [cloth, shade, thread] = CLOTH[from];
   const [x, y, size] = STAND[from].day;
   const window = '<rect x="19" y="19" width="162" height="198" rx="13"';
@@ -283,7 +286,7 @@ function common(from: EnemyKind, id: string): string {
     ${tuft(33, 215, 0.9, '#3f8436')}${daisy(44, 210, 0.85)}${tuft(170, 215, 1, '#3f8436')}${daisy(157, 211, 0.95)}${from === 'bulim' ? steam(27, 100, 0.8, -6) : ''}`;
 }
 
-function golden(from: EnemyKind, id: string): string {
+function golden(from: HordeKind, id: string): string {
   const [x, y, size] = STAND[from].great;
   const corner = (cx: number, cy: number, turn: number) =>
     at(cx, cy, inked([12, 78, 45].map((way) => dot(19, 0, 15, 6.5, `url(#${id}gold)`, `transform="rotate(${way})"`)).join('') + '<circle r="9.5" fill="#ff8f6b"/>', 2.4) +
@@ -298,7 +301,7 @@ function golden(from: EnemyKind, id: string): string {
 }
 
 /** A pattern on brown paper: the creature is still to be sewn. */
-function missing(from: EnemyKind, rare: boolean, id: string): string {
+function missing(from: HordeKind, rare: boolean, id: string): string {
   const [x, y, size] = STAND[from].day;
   const chalk = rare ? '#ffdf7a' : '#fff4dc';
   const marks = Array.from({ length: 12 }, (_, i) => `M10 ${26 + i * 20.5}h${i % 2 ? 6 : 11}`).join('');
@@ -316,18 +319,20 @@ let drawings = 0;
 
 /** The picture of a card, as SVG text with a side of 200 by 280. */
 export function cardArt(card: CardId, found: boolean): string {
-  const { from, golden: rare } = CARDS[card];
+  const from = drawnAs(card);
+  const { golden: rare } = CARDS[card];
   const id = `card${++drawings}`;
   const picture = !found ? missing(from, rare, id) : rare ? golden(from, id) : common(from, id);
   return `<svg xmlns="http://www.w3.org/2000/svg" class="card-art" viewBox="0 0 200 280" aria-hidden="true">${picture}</svg>`;
 }
 
 /** Where the face of each creature is, from its middle, and how much of it a small picture shows. */
-const CLOSE_UP: Record<EnemyKind, [number, number, number]> = { bulim: [0, -4, 62], novelo: [4, -8, 60], relojim: [22, -4, 68] };
+const CLOSE_UP: Record<HordeKind, [number, number, number]> = { bulim: [0, -4, 62], novelo: [4, -8, 60], relojim: [22, -4, 68] };
 
 /** The creature of a card alone, on a square, for the small places of the interface. */
 export function cardFace(card: CardId): string {
-  const { from, golden: rare } = CARDS[card];
+  const from = drawnAs(card);
+  const { golden: rare } = CARDS[card];
   const id = `card${++drawings}`;
   const [x, y, size] = STAND[from][rare ? 'great' : 'day'];
   const [dx, dy, reach] = CLOSE_UP[from];

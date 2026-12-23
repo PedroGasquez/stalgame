@@ -1,9 +1,8 @@
 import * as THREE from 'three';
-import { ENEMIES } from '../sim/data';
-import type { ClassId, Drop, EnemyKind } from '../sim/types';
+import type { ClassId, Drop, EnemyKind, HordeKind } from '../sim/types';
 
 export const TAU = Math.PI * 2;
-export const KINDS = Object.keys(ENEMIES) as EnemyKind[];
+export const KINDS: HordeKind[] = ['bulim', 'novelo', 'relojim'];
 
 /** Dusk in the attic valley: ambers, petrol blues and faded cloth. */
 export const COLORS = {
@@ -46,6 +45,7 @@ export const DEBRIS: Record<EnemyKind, THREE.Color[]> = {
   bulim: [new THREE.Color(COLORS.petrol), CREAM, STEAM],
   novelo: [new THREE.Color(COLORS.wine), ROSE, CREAM],
   relojim: [new THREE.Color(MIDNIGHT), new THREE.Color(COLORS.brass), CREAM],
+  rei: [new THREE.Color(COLORS.bark), new THREE.Color(COLORS.wine), CREAM],
 };
 
 export const DROP_COLOR: Record<Drop['kind'], THREE.Color> = {
@@ -92,7 +92,7 @@ const eyes = (x: number, y: number, z: number, size: number) =>
   ]);
 
 /** Every creature faces +z. The yarn ball is centred on its middle, because it rolls. */
-export const CREATURE_SHAPES: Record<EnemyKind, () => THREE.BufferGeometry[]> = {
+export const CREATURE_SHAPES: Record<HordeKind, () => THREE.BufferGeometry[]> = {
   // A walking teapot: round enamel belly, cream lid, spout ahead and handle behind.
   bulim: () => [
     part(ball(12), COLORS.petrol, [0, 0.55, 0], [0.52, 0.44, 0.52]),

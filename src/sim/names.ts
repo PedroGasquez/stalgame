@@ -40,4 +40,7 @@ export const CARD_NAMES: Record<CardId, string> = {
   noveloDourado: 'Carta Novelo Dourado',
   relojim: 'Carta Relojim',
   relojimDourado: 'Carta Relojim Dourado',
+  rei: 'Carta Rei Guarda-Roupa',
 };
+
+export const KING_NAME = 'Rei Guarda-Roupa';

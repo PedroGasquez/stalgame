@@ -31,7 +31,7 @@ import noveloPicture from '../assets/novelo.webp';
 import relojimSheet from '../assets/relojim.json';
 import relojimPicture from '../assets/relojim.webp';
 import { ENEMIES } from '../sim/data';
-import type { ClassId, Enemy, EnemyKind, Vec } from '../sim/types';
+import type { ClassId, Enemy, HordeKind, Vec } from '../sim/types';
 import { CLASS_COLORS, TAU } from './shapes';
 
 // Drawing from sprite sheets. What a sheet is and how it was photographed is described at the
@@ -309,13 +309,13 @@ export class SpriteBatch {
 
 // ---------------------------------------------------------------- creatures
 
-const CREATURES: Record<EnemyKind, Picture> = {
+const CREATURES: Record<HordeKind, Picture> = {
   bulim: [bulimPicture, bulimSheet],
   novelo: [noveloPicture, noveloSheet],
   relojim: [relojimPicture, relojimSheet],
 };
 
-export const loadCreature = (kind: EnemyKind, upload?: Upload): Promise<SheetArt> => loadSheet(CREATURES[kind], upload);
+export const loadCreature = (kind: HordeKind, upload?: Upload): Promise<SheetArt> => loadSheet(CREATURES[kind], upload);
 
 /**
  * A walk in a sheet: its columns, from the first one, and how many it shows per second. The

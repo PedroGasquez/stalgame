@@ -1,5 +1,5 @@
 // Every balance number of the game lives in this file.
-import type { ButtonSkillId, CardEffect, CardId, ClassId, EnemyKind, SkillId, Stat } from './types';
+import type { ButtonSkillId, CardEffect, CardId, ClassId, EnemyKind, HordeKind, SkillId, Stat } from './types';
 
 export const HERO = {
   /** Units per second. */
@@ -23,6 +23,29 @@ export const ENEMIES = {
   bulim: { hp: 10, speed: 1.6, damage: 4, xp: 3, radius: 0.5, unlockAt: 0, rest: 0, dash: 0 },
   novelo: { hp: 10, speed: 3.6, damage: 4, xp: 3, radius: 0.4, unlockAt: 60, rest: 0, dash: 0 },
   relojim: { hp: 45, speed: 7, damage: 10, xp: 8, radius: 0.7, unlockAt: 180, rest: 1, dash: 0.6 },
+  // Its hp does not grow with time, and it never comes with the horde. The rest of it is in KING.
+  rei: { hp: 40000, speed: 2.2, damage: 12, xp: 400, radius: 1.7, unlockAt: Infinity, rest: 0, dash: 0 },
+};
+
+/** Rei Guarda-Roupa. Times in seconds, distances in units. */
+export const KING = {
+  warnAt: 470,
+  arriveAt: 480,
+  /** How far from the hero it falls, and who is that close to the fall gets hurt. */
+  fall: { distance: 9, radius: 3, damage: 20 },
+  /** The horde comes at this fraction of its pace while the Rei lives. */
+  spawnShare: 0.5,
+  /** Farther than this from the hero it walks this many times faster. */
+  far: { distance: 12, speed: 2.2 },
+  /** Walking between two moves, before and after the rage. */
+  pause: { calm: 2.6, rage: 1.5 },
+  charge: { aim: 1, length: 15, width: 3.4, speed: 18, damage: 30, times: 1, timesRage: 2 },
+  dizzy: { time: 2, damageTaken: 1.5 },
+  hangers: { count: 6, countRage: 10, radius: 1.7, fall: 1.1, every: 0.18, spread: 5, damage: 18 },
+  summon: { kind: 'novelo' as HordeKind, count: 8, countRage: 12, time: 1.2 },
+  /** Fraction of its life that brings the rage, and how long the roar lasts. */
+  rage: { at: 0.5, time: 1.4 },
+  reward: { sucata: 40, piles: 10, cardChance: 0.2 },
 };
 
 /** Creature HP is multiplied by this every minute. */
@@ -226,6 +249,8 @@ export const CARDS: Record<CardId, { from: EnemyKind; golden: boolean; effect: C
   noveloDourado: { from: 'novelo', golden: true, effect: { attackSpeed: 0.2 } },
   relojim: { from: 'relojim', golden: false, effect: { damage: 0.1 } },
   relojimDourado: { from: 'relojim', golden: true, effect: { critMultiplier: 1 } },
+  // Only the Rei drops it, by KING.reward.cardChance.
+  rei: { from: 'rei', golden: true, effect: { guard: 0.12 } },
 };
 
 /** Chance of a card, by kill. */

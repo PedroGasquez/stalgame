@@ -3,12 +3,13 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { STEP } from '../clock';
 import { DROPS, ENEMIES, LEVELING, SPAWN } from '../sim/data';
 import { CLASS_NAMES, SKILL_NAMES } from '../sim/names';
-import type { ClassId, Drop, Enemy, EnemyKind, Vec, World } from '../sim/types';
+import type { ClassId, Drop, Enemy, HordeKind, Vec, World } from '../sim/types';
 import { Batch, FlashBatch, flashMaterial, newBolt, newGhost, newParticle, newPop, newRing, Pool } from './batches';
 import { createCardDrops } from './carddrops';
 import { castProgress, createCastFx, THREAD } from './castfx';
 import { CLASS_CHANGE, createCeremony, NAME_AT } from './ceremony';
 import { createField } from './ground';
+import { createKing } from './king';
 import { Pace } from './pace';
 import { addLight, HAZE } from './light';
 import { LOOK, MarkBatch } from './marks';
@@ -110,6 +111,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   });
   const field = createField(scene, isPhone);
   const pace = new Pace();
+  const king = createKing(scene, renderer);
 
   const flat = (g: THREE.BufferGeometry) => g.rotateX(-Math.PI / 2);
   const flashing = flashMaterial();
@@ -118,7 +120,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       kind,
       new FlashBatch(scene, mergeGeometries(CREATURE_SHAPES[kind]()), flashing, SPAWN.maxAlive + GHOSTS),
     ]),
-  ) as Record<EnemyKind, FlashBatch>;
+  ) as Record<HordeKind, FlashBatch>;
   const drops = Object.fromEntries(
     DROP_KINDS.map((kind) => [
       kind,
@@ -151,7 +153,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
         return new SpriteBatch(scene, sheet, SPAWN.maxAlive + GHOSTS, creatureMaterial(texture, antialiased));
       }),
     ]),
-  ) as Record<EnemyKind, SpriteSource<SpriteBatch>>;
+  ) as Record<HordeKind, SpriteSource<SpriteBatch>>;
   for (const art of [heroArt, ...Object.values(creatureArt)]) art.enabled = true;
 
   const heroShapes = Object.fromEntries(
@@ -343,6 +345,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
           break;
         case 'kill': {
           burst(e.pos, 0.6, 9, DEBRIS[e.kind], 5.5, 0.2);
+          if (e.kind === 'rei') break;
           const ghost = ghostPool.take();
           ghost.life = 0.17;
           ghost.kind = e.kind;
@@ -406,6 +409,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
 
   function drawCreature(e: Enemy, alpha: number, dt: number): void {
     const view = viewOf(e);
+    if (e.kind === 'rei') return king.draw({ ...e.pos, high: 0, yaw: Math.atan2(heroNow.x - e.pos.x, heroNow.z - e.pos.z), move: 'anda', progress: 0, walk: 0, rage: false, flash: 0 });
     view.age += dt;
     view.flash = Math.max(0, view.flash - dt / FLASH_TIME);
     const { rest, dash, speed, radius } = ENEMIES[e.kind];

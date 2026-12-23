@@ -9,9 +9,9 @@ import {
   SPAWN,
 } from './data';
 import { Grid } from './grid';
-import type { Enemy, EnemyKind, Vec, World } from './types';
+import type { Enemy, EnemyKind, HordeKind, Vec, World } from './types';
 
-const KINDS = Object.keys(ENEMIES) as EnemyKind[];
+const KINDS: HordeKind[] = ['bulim', 'novelo', 'relojim'];
 const MAX_RADIUS = Math.max(...KINDS.map((k) => ENEMIES[k].radius));
 /** Slack so that a creature resting against the hero still counts as touching. */
 const CONTACT_SLACK = 0.05;
