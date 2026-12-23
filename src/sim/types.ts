@@ -113,8 +113,11 @@ export type Player = {
   cooldowns: Partial<Record<SkillId, number>>;
   attackTimer: number;
   sucata: number;
-  /** Cards in effect, at most CARD_SLOTS. */
+  /** Cards in effect, at most slots. */
   cards: CardId[];
+  /** Places for cards, and the level of each weapon: what was bought in the village. */
+  slots: number;
+  weapons: Record<Fighter, number>;
   casting: Casting | null;
 };
 

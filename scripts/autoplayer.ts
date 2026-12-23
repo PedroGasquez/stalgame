@@ -2,7 +2,7 @@ import { STEP } from '../src/clock';
 import { ARENA_RADIUS, CLASSES, DENSITY_RADIUS, ENEMIES, HERO, KING } from '../src/sim/data';
 import { choose } from '../src/sim/progression';
 import { createRng } from '../src/sim/rng';
-import type { CardId, ClassId, Enemy, Intent, Vec, World } from '../src/sim/types';
+import type { CardId, ClassId, Enemy, Gear, Intent, Vec, World } from '../src/sim/types';
 import { createWorld, step } from '../src/sim/world';
 
 /** Seconds between two decisions, about the reaction time of a person. */
@@ -46,6 +46,9 @@ export type Result = {
   won: boolean;
   /** Cards picked up, equipped or not. */
   cardsFound: number;
+  /** Which they were. */
+  found: CardId[];
+  sucata: number;
   /** The Rei arrived while the hero was alive. */
   kingMet: boolean;
   kingBeaten: boolean;
@@ -171,15 +174,15 @@ function pickCard({ pending }: World, classId: ClassId, rng: () => number): numb
 }
 
 /** Plays a whole match with the real rules. The same seed and class always give the same result. */
-export function playMatch(seed: number, classId: ClassId, cards: CardId[] = []): Result {
-  const w = createWorld(seed, cards);
+export function playMatch(seed: number, classId: ClassId, cards: CardId[] = [], gear?: Gear): Result {
+  const w = createWorld(seed, cards, gear);
   const rng = createRng(seed + 1_000_000); // its own, so its choices do not disturb the match
   // The skills are held down: they go off as soon as they are ready and have a target.
   const intent: Intent = { move: { x: 0, z: 0 }, cast: [true, true] };
   let classTenAt: number | null = null;
   let classFifteenAt: number | null = null;
   let decideAt = 0;
-  let cardsFound = 0;
+  const found: CardId[] = [];
   let arrivedAt: number | null = null;
   let fightEnd: number | null = null;
   while (w.status === 'playing' || w.status === 'choosing') {
@@ -192,17 +195,17 @@ export function playMatch(seed: number, classId: ClassId, cards: CardId[] = []):
       decideAt = w.time + REACTION;
     }
     step(w, intent, STEP);
-    cardsFound += w.events.filter((e) => e.type === 'cardFound').length;
+    for (const e of w.events) if (e.type === 'cardFound') found.push(e.card);
     if (w.king) arrivedAt ??= w.time;
     if (w.kingStage === 'derrotado') fightEnd ??= w.time;
     if (w.player.classLevel >= 10) classTenAt ??= w.time;
     if (w.player.classLevel >= 15) classFifteenAt ??= w.time;
   }
-  const { baseLevel, classLevel } = w.player;
+  const { baseLevel, classLevel, sucata } = w.player;
   const { kills, maxHit } = w.stats;
   const won = w.status === 'won';
   return {
-    seed, classId, time: w.time, baseLevel, classLevel, classTenAt, classFifteenAt, kills, maxHit, won, cardsFound,
+    seed, classId, time: w.time, baseLevel, classLevel, classTenAt, classFifteenAt, kills, maxHit, won, cardsFound: found.length, found, sucata,
     kingMet: arrivedAt !== null,
     kingBeaten: w.kingStage === 'derrotado',
     kingFight: arrivedAt === null ? null : (fightEnd ?? w.time) - arrivedAt,

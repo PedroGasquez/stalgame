@@ -1,15 +1,19 @@
 import { cardBonus } from './cards';
 import { updateBasicAttack } from './combat';
-import { ARENA_RADIUS, CARD_SLOTS, CASTING, HERO, MATCH_DURATION, SKILLS } from './data';
+import { ARENA_RADIUS, CARD_SLOTS, CASTING, FORGE, HERO, MAX_CARD_SLOTS, MATCH_DURATION, SKILLS } from './data';
 import { updateDrops } from './drops';
 import { spawnCalm, updateEnemies } from './enemies';
 import { claimReward, updateKing } from './king';
 import { createRng } from './rng';
 import { updateSkills } from './skills';
 import { buffActive } from './skills/shared';
-import type { CardId, Intent, Player, World } from './types';
+import type { CardId, Gear, Intent, Player, World } from './types';
 
-function createPlayer(): Player {
+/** A whole number from min to max; anything else is min. */
+const level = (value: unknown, min: number, max: number) =>
+  typeof value === 'number' && value > min ? Math.min(max, Math.floor(value)) : min;
+
+function createPlayer(gear?: Gear): Player {
   const s = HERO.startingStat;
   const maxHp = HERO.hp + HERO.hpPerVigor * s;
   return {
@@ -27,14 +31,20 @@ function createPlayer(): Player {
     attackTimer: 0,
     sucata: 0,
     cards: [],
+    slots: level(gear?.slots, CARD_SLOTS, MAX_CARD_SLOTS),
+    weapons: {
+      espadachim: level(gear?.weapons?.espadachim, 0, FORGE.maxLevel),
+      mago: level(gear?.weapons?.mago, 0, FORGE.maxLevel),
+      arqueiro: level(gear?.weapons?.arqueiro, 0, FORGE.maxLevel),
+    },
     casting: null,
   };
 }
 
-/** cards: the ones already equipped when the match starts. */
-export function createWorld(seed: number, cards: CardId[] = []): World {
-  const player = createPlayer();
-  player.cards = cards.slice(0, CARD_SLOTS);
+/** cards: the ones already equipped when the match starts. gear: what was bought; none is a new game. */
+export function createWorld(seed: number, cards: CardId[] = [], gear?: Gear): World {
+  const player = createPlayer(gear);
+  player.cards = cards.slice(0, player.slots);
   player.hp = player.maxHp += cardBonus(player, 'maxHp');
   const w: World = {
     time: 0,

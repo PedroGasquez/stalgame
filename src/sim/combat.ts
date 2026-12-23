@@ -1,15 +1,18 @@
 import { cardBonus } from './cards';
-import { BASIC_ATTACK, CALM, CLASSES, DAMAGE, ENEMIES, KING, SKILLS } from './data';
+import { BASIC_ATTACK, CALM, CLASSES, DAMAGE, ENEMIES, FORGE, KING, SKILLS } from './data';
 import { spawnDrops } from './drops';
 import { defeatKing } from './king';
 import type { Enemy, Stat, Vec, World } from './types';
 
 export function damageRoll(w: World, mult: number, stat: Stat): { amount: number; crit: boolean } {
-  const { baseLevel, stats } = w.player;
+  const { baseLevel, stats, classId, weapons } = w.player;
+  // The weapon of the class in play; the Aprendiz has none.
+  const weapon = classId === 'aprendiz' ? 0 : weapons[classId];
   const base = Math.round(
     DAMAGE.base *
       mult *
       (1 + cardBonus(w.player, 'damage')) *
+      (1 + FORGE.damagePerLevel * weapon) *
       DAMAGE.perBaseLevel ** (baseLevel - 1) *
       (1 + DAMAGE.perStat * (stats[stat] - 1)) *
       (DAMAGE.minSpread + DAMAGE.spread * w.rng()),

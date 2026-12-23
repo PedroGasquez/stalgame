@@ -1,4 +1,4 @@
-import { CARD_SLOTS, CARDS } from './data';
+import { CARDS } from './data';
 import type { CardEffect, CardId, EnemyKind, Player, World } from './types';
 
 /** What the equipped cards add to one effect. */
@@ -15,7 +15,7 @@ export function cardOf(kind: EnemyKind, golden: boolean): CardId {
 /** The hero takes a card: with a free slot it counts from now on. */
 export function findCard(w: World, card: CardId): void {
   const { player } = w;
-  const equipped = player.cards.length < CARD_SLOTS;
+  const equipped = player.cards.length < player.slots;
   if (equipped) {
     player.cards.push(card);
     const hp = CARDS[card].effect.maxHp ?? 0;
