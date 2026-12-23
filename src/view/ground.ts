@@ -123,15 +123,18 @@ function shadeMap(triangles: number[][], plants: Plant[]): Float32Array {
 function landTexture(shade: Float32Array): THREE.DataTexture {
   const texels = new Uint8Array(LAND_TEXELS * LAND_TEXELS * 4);
   const wild = noiseField(LAND_TEXELS / 4, 9, 3, 91);
+  const last = LAND_TEXELS - 1;
   for (let row = 0; row < LAND_TEXELS; row++) {
+    const up = (row ? -1 : 0) * LAND_TEXELS;
+    const down = (row < last ? 1 : 0) * LAND_TEXELS;
     for (let col = 0; col < LAND_TEXELS; col++) {
       const at = row * LAND_TEXELS + col;
-      const value = wild[(row >> 2) * (LAND_TEXELS / 4) + (col >> 2)];
       // The edges of the shadows are soft.
-      const near = (shade[at] * 2 + (shade[at - 1] ?? 0) + (shade[at + 1] ?? 0) + (shade[at - LAND_TEXELS] ?? 0) + (shade[at + LAND_TEXELS] ?? 0)) / 6;
+      const dark = (shade[at] * 2 + shade[col ? at - 1 : at] + shade[col < last ? at + 1 : at] + shade[at + up] + shade[at + down]) / 6;
+      const value = (wild[(row >> 2) * (LAND_TEXELS / 4) + (col >> 2)] - 0.42) * 3.2;
       texels[at * 4] = texels[at * 4 + 1] = 1;
-      texels[at * 4 + 2] = 255 * (1 - near);
-      texels[at * 4 + 3] = 255 * Math.min(1, Math.max(0, (value - 0.42) * 3.2));
+      texels[at * 4 + 2] = 255 * (1 - dark);
+      texels[at * 4 + 3] = value < 0 ? 0 : value > 1 ? 255 : value * 255;
     }
   }
   for (const path of PATHS) drawWay(texels, 0, path);
@@ -220,15 +223,20 @@ export function createField(scene: THREE.Scene, isPhone: boolean) {
   const ground = new THREE.Mesh(made.ground, groundMaterial(shared, grass.texture, earth));
   // The ground is the first one to be drawn, or the first ones of the others would miss the frame.
   ground.renderOrder = -1;
+  let shapeOfView = 0;
   ground.onBeforeRender = (_renderer, _scene, camera) => {
     const { fov, aspect, position: { x, y, z } } = camera as THREE.PerspectiveCamera;
     const half = (fov * Math.PI) / 360;
-    const far = y / Math.tan(TILT - half) + 1;
-    const near = y / Math.tan(TILT + half) - 1.5;
-    const wide = 2 * (y / Math.sin(TILT - half)) * Math.sin(half) * aspect + 2;
-    view.middle.value.set(x, z - (far + near) / 2);
-    view.tile.value.set(wide, far - near);
-    tufts.instanceCount = Math.min(MOST_TUFTS, Math.round(wide * (far - near) * (isPhone ? TUFTS.phone : TUFTS.pc)));
+    const far = y / Math.tan(TILT - half);
+    const near = y / Math.tan(TILT + half);
+    const wide = 2 * (y / Math.sin(TILT - half)) * Math.sin(half) * aspect;
+    const { middle: { value: middle }, tile: { value: tile } } = view;
+    middle.set(x, z - (far + near) / 2);
+    // Another tile would move every tuft: it stays the same while the camera comes closer or trembles.
+    if (aspect === shapeOfView && wide + 1 < tile.x && far - near + 2 < tile.y) return;
+    shapeOfView = aspect;
+    tile.set(wide * 1.08 + 2, (far - near) * 1.08 + 3);
+    tufts.instanceCount = Math.min(MOST_TUFTS, Math.round(tile.x * tile.y * (isPhone ? TUFTS.phone : TUFTS.pc)));
   };
   scene.add(
     ground, carpet, planted, butterflies,

@@ -138,12 +138,15 @@ export function drawWay(texels: Uint8Array, channel: number, points: Way): void 
   const column = (value: number) => Math.min(LAND_TEXELS - 1, Math.max(0, Math.round((value / LAND_SIZE + 0.5) * LAND_TEXELS - 0.5)));
   for (const { x, z, half } of points) {
     const reach = half + EDGE_REACH;
+    const [left, right] = [column(x - reach), column(x + reach)];
     for (let row = column(z - reach); row <= column(z + reach); row++) {
       const dz = (row + 0.5) * perTexel - LAND_SIZE / 2 - z;
-      for (let col = column(x - reach); col <= column(x + reach); col++) {
+      for (let col = left; col <= right; col++) {
         const dx = (col + 0.5) * perTexel - LAND_SIZE / 2 - x;
-        const depth = half - Math.sqrt(dx * dx + dz * dz);
-        const value = Math.round(128 + (127 * Math.max(-EDGE_REACH, Math.min(EDGE_REACH, depth))) / EDGE_REACH);
+        const away = dx * dx + dz * dz;
+        if (away > reach * reach) continue;
+        const depth = half - Math.sqrt(away);
+        const value = 128 + Math.round((127 * Math.min(EDGE_REACH, depth)) / EDGE_REACH);
         const at = (row * LAND_TEXELS + col) * 4 + channel;
         if (value > texels[at]) texels[at] = value;
       }

@@ -8,7 +8,7 @@ import { SKY, SOIL, SUN, SUNLIGHT } from './light';
 // a few forgotten things, as big as houses. Nothing here moves, so the light is already in the
 // colours, and each side of the field is a single mesh.
 
-type Paint = (at: THREE.Vector3, normal: THREE.Vector3) => THREE.Color;
+type Paint = (x: number, y: number, z: number) => THREE.Color;
 /** x and z of its three corners. */
 type Triangle = number[];
 
@@ -23,11 +23,9 @@ const plain = (hex: number): Paint => {
 const rooted = (hex: number, height: number, low = 0.55): Paint => {
   const one = new THREE.Color(hex);
   const out = new THREE.Color();
-  return ({ y }) => out.copy(one).multiplyScalar(low + (1 - low) * Math.min(1, Math.max(0, y / height)));
+  return (_x, y) => out.copy(one).multiplyScalar(low + (1 - low) * Math.min(1, Math.max(0, y / height)));
 };
 
-const point = new THREE.Vector3();
-const normal = new THREE.Vector3();
 const turned = new THREE.Matrix3();
 
 /** Shapes gathered in one mesh. */
@@ -38,36 +36,38 @@ class Pile {
   /** Shadows of what is big, on the land. */
   readonly shadow: Triangle[] = [];
 
-  /** paint gets each point as it was in the shape, and its normal in the world. floor is where its shadow falls. */
+  /** paint gets each point as it was in the shape. floor is where its shadow falls. */
   add(shape: THREE.BufferGeometry, place: THREE.Matrix4, paint: Paint, floor?: number): void {
-    const at = shape.getAttribute('position');
-    const normals = shape.getAttribute('normal');
-    const { positions, colors } = this;
+    const at = shape.getAttribute('position').array;
+    const normals = shape.getAttribute('normal').array;
+    const { positions, colors, index } = this;
     const base = positions.length / 3;
-    turned.getNormalMatrix(place);
-    for (let i = 0; i < at.count; i++) {
-      point.fromBufferAttribute(at, i);
-      normal.fromBufferAttribute(normals, i).applyMatrix3(turned).normalize();
-      const own = paint(point, normal);
-      const sun = Math.max(0, normal.dot(SUN));
-      const sky = normal.y * 0.5 + 0.5;
+    const m = place.elements;
+    const n = turned.getNormalMatrix(place).elements;
+    for (let i = 0; i < at.length; i += 3) {
+      const [x, y, z, a, b, c] = [at[i], at[i + 1], at[i + 2], normals[i], normals[i + 1], normals[i + 2]];
+      const [nx, ny, nz] = [n[0] * a + n[3] * b + n[6] * c, n[1] * a + n[4] * b + n[7] * c, n[2] * a + n[5] * b + n[8] * c];
+      const long = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      const own = paint(x, y, z);
+      const sun = Math.max(0, (nx * SUN.x + ny * SUN.y + nz * SUN.z) / long);
+      const sky = (ny / long) * 0.5 + 0.5;
       colors.push(
         own.r * (BOUNCE.r + (SKY.r - BOUNCE.r) * sky + SUNLIGHT.r * sun),
         own.g * (BOUNCE.g + (SKY.g - BOUNCE.g) * sky + SUNLIGHT.g * sun),
         own.b * (BOUNCE.b + (SKY.b - BOUNCE.b) * sky + SUNLIGHT.b * sun),
       );
-      point.applyMatrix4(place);
-      positions.push(point.x, point.y, point.z);
+      positions.push(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]);
     }
-    const count = shape.index?.count ?? at.count;
-    for (let i = 0; i < count; i++) this.index.push(base + (shape.index?.getX(i) ?? i));
+    const order = shape.index?.array;
+    const count = order?.length ?? at.length / 3;
+    for (let i = 0; i < count; i++) index.push(base + (order ? order[i] : i));
     if (floor === undefined) return;
     const fallen = (i: number) => {
-      const n = this.index[i] * 3;
-      const high = Math.max(0, positions[n + 1] - floor) / SUN.y;
-      return [positions[n] - SUN.x * high, positions[n + 2] - SUN.z * high];
+      const from = index[i] * 3;
+      const high = Math.max(0, positions[from + 1] - floor) / SUN.y;
+      return [positions[from] - SUN.x * high, positions[from + 2] - SUN.z * high];
     };
-    for (let i = this.index.length - count; i < this.index.length; i += 3) this.shadow.push([...fallen(i), ...fallen(i + 1), ...fallen(i + 2)]);
+    for (let i = index.length - count; i < index.length; i += 3) this.shadow.push([...fallen(i), ...fallen(i + 1), ...fallen(i + 2)]);
   }
 
   shape(): THREE.BufferGeometry {
@@ -103,7 +103,7 @@ function spool(pile: Pile, place: THREE.Matrix4, thread: number, floor: number):
   });
   const [wood, yarn, dark] = [0xcf9f66, thread, 0x5a3b28].map((hex) => new THREE.Color(hex));
   const out = new THREE.Color();
-  pile.add(lathe([...rim(0), ...windings, ...rim(2.1), [0.26, 2.3], [0.22, 2.0]], 26), place, ({ x, y, z }) => {
+  pile.add(lathe([...rim(0), ...windings, ...rim(2.1), [0.26, 2.3], [0.22, 2.0]], 26), place, (x, y, z) => {
     const r = Math.hypot(x, z);
     if (y > 0.21 && y < 2.09 && r > 0.6) return out.copy(yarn).multiplyScalar(r < belly(y) - 0.02 ? 0.6 : 1.08);
     if (r < 0.24) return dark;
@@ -120,7 +120,7 @@ function button(pile: Pile, place: THREE.Matrix4, tint: number, thread?: number,
   }
   const own = new THREE.Color(tint);
   const out = new THREE.Color();
-  pile.add(new THREE.ShapeGeometry(face, 9).rotateX(-Math.PI / 2).translate(0, 0.13, 0), place, ({ x, z }) => out.copy(own).multiplyScalar(0.8 + 0.2 * Math.hypot(x, z)));
+  pile.add(new THREE.ShapeGeometry(face, 9).rotateX(-Math.PI / 2).translate(0, 0.13, 0), place, (x, _y, z) => out.copy(own).multiplyScalar(0.8 + 0.2 * Math.hypot(x, z)));
   pile.add(lathe([[0.98, 0], [1, 0.1], [0.96, 0.2], [0.88, 0.22], [0.82, 0.17], [0.78, 0.13]], 30), place, () => own, floor);
   pile.add(new THREE.CircleGeometry(0.5, 12).rotateX(-Math.PI / 2).translate(0, 0.03, 0), place, plain(0x3a2c2a));
   if (thread === undefined) return;
@@ -149,7 +149,7 @@ function openBook(pile: Pile, place: THREE.Matrix4, cover: number, floor: number
   const out = new THREE.Color();
   for (const side of [-1, 1]) {
     pile.add(new THREE.BoxGeometry(1.46, 0.07, 2.08).translate(side * 0.73, 0.035, 0), place, plain(cover), floor);
-    pile.add(strip(side, 0, 1, 0.96, -0.96, 0, 12), place, ({ x }) => out.copy(shade).lerp(paper, Math.min(1, Math.abs(x) * 3.2)), floor);
+    pile.add(strip(side, 0, 1, 0.96, -0.96, 0, 12), place, (x) => out.copy(shade).lerp(paper, Math.min(1, Math.abs(x) * 3.2)), floor);
     // The edge of the pages, in layers.
     for (let layer = 0; layer < 4; layer++) {
       const edge = new THREE.PlaneGeometry(1, 1, 12, 1);
@@ -250,7 +250,7 @@ const GATES = [PATHS[0], [...PATHS[0]].reverse(), PATHS[1], PATHS[2]].map((path)
 }).sort((one, other) => one.a - other.a);
 
 const WOODS = [0xcfa470, 0xc09060, 0xdab583, 0xb58657];
-const SIDES = 8;
+const SIDES = 16;
 
 /** One mesh for what lies in the arena, one for each side of what is around it, and the shadows of the giants. */
 export function buildProps() {

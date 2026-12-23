@@ -22,6 +22,9 @@ export function shadeOf(ramp: Rgb[], light: number): Rgb {
   return mix(ramp[i], ramp[i + 1], at - i);
 }
 
+/** Light from -1 to 1 on a ball, at u and v (down) from its middle. It comes from the left and above, as in light.ts. */
+export const onBall = (u: number, v: number) => u * -0.5 - v * 0.52 + Math.sqrt(Math.max(0, 1 - u * u - v * v)) * 0.69;
+
 /** Paint on a sheet, in the numbers the screen shows (sRGB, 0 to 255). */
 export class Sheet {
   readonly data: Uint8ClampedArray<ArrayBuffer>;
@@ -98,6 +101,33 @@ export class Sheet {
   }
 
   /**
+   * A ball in the light, that is itself part of a larger round thing, around cx and cy. light is
+   * what each of them adds, from its dark side to its bright one; the first is for both.
+   */
+  ball(x: number, y: number, r: number, ramp: Rgb[], cx: number, cy: number, rx: number, ry: number, light: [base: number, own: number, whole: number]): void {
+    const { data, width } = this;
+    const [base, own, whole] = light;
+    const tones = new Uint8Array(256 * 3);
+    for (let i = 0; i < 256; i++) tones.set(shadeOf(ramp, i / 255), i * 3);
+    for (let row = Math.ceil(y - r); row <= y + r; row++) {
+      const v = (row - y) / r;
+      const v2 = (row - cy) / ry;
+      const half = Math.sqrt(Math.max(0, r * r - (row - y) * (row - y)));
+      for (let col = Math.ceil(x - half); col <= x + half; col++) {
+        const u = (col - x) / r;
+        const u2 = (col - cx) / rx;
+        const lit = base + own * onBall(u, v) + whole * onBall(u2, v2);
+        const tone = lit <= 0 ? 0 : lit >= 1 ? 765 : Math.floor(lit * 255) * 3;
+        const at = (row * width + col) * 4;
+        data[at] = tones[tone];
+        data[at + 1] = tones[tone + 1];
+        data[at + 2] = tones[tone + 2];
+        data[at + 3] = 255;
+      }
+    }
+  }
+
+  /**
    * An oval whose light is decided point by point. of gets u and v, from -1 to 1, and says the
    * light, from 0 to 1 in ramp, and how far inside the edge the point is, in halves of the oval.
    */
@@ -146,7 +176,7 @@ export class Sheet {
   average(): THREE.Color {
     const sum = [0, 0, 0];
     const color = new THREE.Color();
-    const jump = 4 * 31;
+    const jump = 4 * 101;
     let count = 0;
     for (let at = 0; at < this.data.length; at += jump, count++) {
       color.setRGB(this.data[at] / 255, this.data[at + 1] / 255, this.data[at + 2] / 255, THREE.SRGBColorSpace);

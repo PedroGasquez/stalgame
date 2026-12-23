@@ -32,10 +32,10 @@ const LAND = /* glsl */ `
   /** Units inside a path or the stream. */
   float insideOf(float channel) { return (channel * 255.0 - 128.0) / 127.0 * ${glsl(EDGE_REACH)}; }
 
-  /** stroke, around 0, lets the brush break the border between two tones. */
-  vec3 lawnTone(vec2 p, float stroke) {
+  /** near is the noise there, nearAt(p). stroke, around 0, lets the brush break the border between two tones. */
+  vec4 nearAt(vec2 p) { return texture2D(noise, p / 31.0 + 0.37); }
+  vec3 lawnTone(vec2 p, vec4 near, float stroke) {
     vec4 wide = texture2D(noise, p / 83.0);
-    vec4 near = texture2D(noise, p / 31.0 + 0.37);
     float a = wide.r * 0.6 + near.r * 0.4 + stroke;
     vec3 tone = mix(${tone(0x689f4b)}, ${tone(0x8bb654)}, smoothstep(0.34, 0.48, a));
     tone = mix(tone, ${tone(0xaecb62)}, smoothstep(0.52, 0.66, a));
@@ -104,8 +104,7 @@ export function groundMaterial(shared: FieldUniforms, strokes: THREE.Texture, ea
        * The strokes repeat every 16 units, but which part of them is used changes from place to
        * place. Two parts are mixed, and one only jumps to another place while it is not seen.
        */
-      vec3 strokesAt(vec2 p) {
-        float place = texture2D(noise, p / 47.0).b * 9.0;
+      vec3 strokesAt(vec2 p, float place) {
         float even = 2.0 * floor((place + 1.0) * 0.5);
         float odd = 2.0 * floor(place * 0.5) + 1.0;
         vec3 a = texture2D(strokes, p / 16.0 + fract(sin(vec2(3.1, 7.3) * even) * 9.0)).rgb;
@@ -117,35 +116,38 @@ export function groundMaterial(shared: FieldUniforms, strokes: THREE.Texture, ea
       void main() {
         vec2 p = vAt;
         vec4 here = landAt(p);
-        vec3 stroke = strokesAt(p) / mean;
+        // The land a little closer to the sun and to the camera.
+        vec4 front = landAt(p + vec2(-0.22, 0.32));
+        vec4 near = nearAt(p);
+        vec3 stroke = strokesAt(p, near.b * 6.0) / mean;
         float tall = stroke.g - 1.0;
         vec4 small = texture2D(noise, p / 13.0) - 0.5;
-        vec3 color = lawnTone(p, tall * 0.12) * stroke;
+        vec3 color = lawnTone(p, near, tall * 0.12) * stroke;
 
         // Grass grows over the border of the path, and shades it on the side of the sun.
         vec3 dust = texture2D(earth, p / 8.0).rgb;
         float ragged = small.r * 1.0 + small.a * 0.25 - tall * 0.75;
         float path = insideOf(here.r) + ragged;
-        float sunny = insideOf(landAt(p + vec2(-0.26, 0.18)).r) + ragged;
+        float sunny = insideOf(front.r) + ragged;
         vec3 worn = dust * mix(vec3(0.84, 0.80, 0.70), vec3(1.10, 1.08, 1.04), smoothstep(-0.1, 1.1, path));
         worn *= mix(vec3(0.60, 0.66, 0.64), vec3(1.0), smoothstep(-0.1, 0.22, sunny));
         color = mix(color, worn, smoothstep(-0.05, 0.05, path));
 
         // The water runs lower than the land, so the bank that faces the camera shows its earth.
         float stream = insideOf(here.g);
-        float faces = smoothstep(0.05, 0.4, insideOf(landAt(p + vec2(0.0, 0.45)).g) - stream);
+        float faces = smoothstep(0.03, 0.28, insideOf(front.g) - stream);
         float bank = stream + mix(0.12, 0.5, faces) + small.r * 0.8 + small.a * 0.4 - tall * 0.5;
         vec3 wall = dust * mix(vec3(0.52, 0.50, 0.44), vec3(0.92, 0.86, 0.74), smoothstep(0.0, 0.16, bank) * smoothstep(0.75, 0.2, bank));
         color = mix(color, wall, smoothstep(-0.04, 0.04, bank));
 
         // Where the land steps up, grass hangs over a face of earth and stones.
         float face = vStep.x;
-        float hangs = 1.0 - 0.42 * texture2D(noise, vec2(vStep.z * 0.8, 0.2)).a - 0.22 * texture2D(noise, vec2(vStep.z * 2.7, 0.6)).a - 0.2 * max(0.0, tall) - face;
-        float cliff = smoothstep(-0.03, 0.03, min(hangs, face - 0.02 - 0.12 * max(0.0, tall))) * smoothstep(0.35, 0.6, vStep.y + small.r);
-        if (cliff > 0.0) {
+        if (vStep.y > 0.1 && face > -0.3 && face < 1.2) {
+          float hangs = 1.0 - 0.42 * texture2D(noise, vec2(vStep.z * 0.8, 0.2)).a - 0.22 * texture2D(noise, vec2(vStep.z * 2.7, 0.6)).a - 0.2 * max(0.0, tall) - face;
+          float cliff = smoothstep(-0.03, 0.03, min(hangs, face - 0.02 - 0.12 * max(0.0, tall))) * smoothstep(0.35, 0.6, vStep.y + small.r);
           // Columns of stone and earth, light where they come forward.
           float column = texture2D(noise, vec2(vStep.z * 0.62, vHigh / 26.0)).a * 0.65 + texture2D(noise, vec2(vStep.z * 1.7 + 0.3, vHigh / 11.0)).a * 0.35;
-          vec3 rock = mix(${tone(0x8a6d4e)}, ${tone(0xd9bd8e)}, smoothstep(0.38, 0.62, column)) * mix(vec3(0.8), vec3(1.15), texture2D(earth, vec2(vStep.z, vHigh / 5.5)).g);
+          vec3 rock = mix(${tone(0x8a6d4e)}, ${tone(0xd9bd8e)}, smoothstep(0.38, 0.62, column)) * mix(0.8, 1.15, textureLod(earth, vec2(vStep.z, vHigh / 5.5), 0.0).g);
           rock *= mix(vec3(0.42, 0.50, 0.46), vec3(1.0), smoothstep(0.0, 0.2, hangs)) * mix(0.66, 1.0, smoothstep(0.0, 0.4, face));
           color = mix(color, rock, cliff);
         }
@@ -309,7 +311,7 @@ export function cardMaterial(shared: FieldUniforms, cards: THREE.Texture): THREE
         float near = max(0.0, -corner.y) * ${glsl(1 / Math.tan(TILT))};
         vec4 depth = projectionMatrix * vec4(mvPosition.xy, near + mix(mvPosition.z * ${glsl(FARTHER.cards)}, mvPosition.z + high * ${glsl(Math.tan(TILT))}, outside), 1.0);
         gl_Position.z = depth.z / depth.w * gl_Position.w;
-        vTint = look.rgb * mix(vec3(1.0), lawnTone(p, 0.0) / mean * shadeOf(landAt(p).b), look.a) * cloudsAt(p);
+        vTint = look.rgb * mix(vec3(1.0), lawnTone(p, nearAt(p), 0.0) / mean * shadeOf(landAt(p).b), look.a) * cloudsAt(p);
         #include <fog_vertex>
       }
     `,
@@ -370,7 +372,7 @@ export function carpetMaterial(shared: FieldUniforms, cards: THREE.Texture, view
         vec4 mvPosition = viewMatrix * vec4(p.x, 0.0, p.y, 1.0);
         mvPosition.xy += corner * size;
         gl_Position = projectionMatrix * vec4(mvPosition.xyz * ${glsl(FARTHER.cards)}, 1.0);
-        vec3 lawn = lawnTone(p, 0.0) / mean;
+        vec3 lawn = lawnTone(p, nearAt(p), 0.0) / mean;
         vTint = (flower ? mix(vec3(1.0), lawn, 0.35) : lawn * mix(0.98, 1.1, luck.x)) * shadeOf(here.b) * cloudsAt(p);
         #include <fog_vertex>
       }

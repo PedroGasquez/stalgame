@@ -93,28 +93,48 @@ describe('o que fica no campo', () => {
 });
 
 describe('o desenho do campo', () => {
-  /** What is drawn from a camera like the one of the game. */
-  const draw = (isPhone: boolean) => {
+  /** What is drawn when the hero is at z, from a camera like the one of the game. */
+  const draw = (isPhone: boolean, z: number) => {
     const scene = new THREE.Scene();
-    createField(scene, isPhone).update(0.016, START);
-    const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.5, 200);
-    camera.position.set(0, 17, 14.5);
-    const meshes = scene.children as THREE.Mesh[];
-    for (const mesh of meshes) mesh.onBeforeRender(null!, scene, camera, mesh.geometry, mesh.material as THREE.Material, null!);
-    const triangles = meshes.reduce((sum, { geometry }) => sum + ((geometry.index?.count ?? 0) / 3) * ((geometry as THREE.InstancedBufferGeometry).instanceCount ?? 1), 0);
-    return { meshes, triangles: Math.round(triangles) };
+    createField(scene, isPhone).update(0.016, { x: 0, z });
+    const camera = new THREE.PerspectiveCamera(40, 16 / 9, 1, 160);
+    camera.position.set(0, 17.2, z + 14.5);
+    camera.lookAt(0, 0, z);
+    camera.updateMatrixWorld();
+    const sight = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const seen = (scene.children as THREE.Mesh[]).filter((mesh) => !mesh.frustumCulled || sight.intersectsObject(mesh));
+    for (const mesh of seen) mesh.onBeforeRender(null!, scene, camera, mesh.geometry, mesh.material as THREE.Material, null!);
+    const triangles = seen.map(({ geometry }) => ((geometry.index?.count ?? 0) / 3) * ((geometry as THREE.InstancedBufferGeometry).instanceCount ?? 1));
+    return { seen, triangles: triangles.reduce((sum, count) => sum + count, 0) };
   };
 
-  it('cabe em poucas chamadas e poucos triângulos, e no celular tem menos mato', () => {
-    const [pc, phone] = [draw(false), draw(true)];
-    expect(pc.meshes.length).toBeLessThanOrEqual(14);
-    expect(pc.triangles).toBeLessThan(60000);
-    expect(phone.triangles).toBeLessThan(pc.triangles);
+  it('cabe em poucas chamadas e poucos triângulos, no meio e na beira, e no celular tem menos mato', () => {
+    for (const z of [0, -58]) {
+      const { seen, triangles } = draw(false, z);
+      expect(seen.length).toBeLessThanOrEqual(10);
+      expect(triangles).toBeLessThan(30000);
+      expect(draw(true, z).triangles).toBeLessThan(triangles - 500);
+    }
+  });
+
+  it('o mato não sai do lugar quando a câmera chega perto ou treme', () => {
+    const scene = new THREE.Scene();
+    createField(scene, false);
+    const [ground] = scene.children as THREE.Mesh[];
+    const { uniforms } = (scene.children[1] as THREE.Mesh).material as THREE.ShaderMaterial;
+    const camera = new THREE.PerspectiveCamera(40, 16 / 9, 1, 160);
+    const tileFrom = (height: number) => {
+      camera.position.set(0, height, height * 0.84);
+      ground.onBeforeRender(null!, scene, camera, ground.geometry, ground.material as THREE.Material, null!);
+      return uniforms.tile.value.toArray();
+    };
+    const tile = tileFrom(17);
+    expect(tile[0]).toBeGreaterThan(40);
+    for (const height of [17.2, 13, 16.9, 17]) expect(tileFrom(height)).toEqual(tile);
   });
 
   it('é pintado uma vez só, mesmo que a cena seja feita de novo', () => {
-    const [one, other] = [draw(false), draw(false)];
-    const land = ({ meshes }: typeof one) => (meshes[0].material as THREE.ShaderMaterial).uniforms.land.value;
-    expect(land(one)).toBe(land(other));
+    const land = () => (draw(false, 0).seen[0].material as THREE.ShaderMaterial).uniforms.land.value;
+    expect(land()).toBe(land());
   });
 });

@@ -1,6 +1,6 @@
 import { createRng } from '../sim/rng';
 import type { Rng } from '../sim/types';
-import { around, between, clamp01, hex, LAWN, mix, type Rgb, shadeOf, Sheet } from './fieldpaint';
+import { around, between, clamp01, hex, LAWN, mix, onBall, type Rgb, shadeOf, Sheet } from './fieldpaint';
 
 // What stands on the ground, painted on one sheet of cards and shown facing the camera, like the
 // hero and the creatures. Light comes from the left and from above, as in light.ts.
@@ -36,11 +36,6 @@ export const CARDS = {
   slabs: row(944, 2, 128, 80, 84, 30).map((cell) => ({ ...cell, x: cell.x + 768 })),
 };
 
-type Light = { x: number; y: number; z: number };
-const FROM: Light = { x: -0.5, y: 0.52, z: 0.69 };
-/** Light from -1 to 1 on a ball, at u and v (down) from its middle. */
-const onBall = (u: number, v: number) => u * FROM.x - v * FROM.y + Math.sqrt(Math.max(0, 1 - u * u - v * v)) * FROM.z;
-
 const LEAVES = {
   round: ['#2f6b4c', '#41834c', '#62a24c', '#89bd52', '#b2d565', '#d6e78a'],
   tall: ['#265a4a', '#357349', '#4f9049', '#76ae50', '#9dc85e', '#c4dc7c'],
@@ -60,14 +55,10 @@ function foliage(sheet: Sheet, rng: Rng, puffs: Puff[], ramp: Rgb[], leaf: numbe
   const right = Math.max(...puffs.map(({ x, r }) => x + r));
   const top = Math.min(...puffs.map(({ y, r }) => y - r));
   const low = Math.max(...puffs.map(({ y, r }) => y + r));
-  const [cx, cy, rx, ry] = [(left + right) / 2, (top + low) / 2, (right - left) / 2, (low - top) / 2];
+  const [cx, cy, rx, ry] = [(left + right) / 2, (top + low) / 2, ((right - left) / 2) * 1.05, ((low - top) / 2) * 1.05];
   for (const { x, y, r } of puffs) {
-    const lightAt = (u: number, v: number) =>
-      0.2 + 0.42 * onBall(u * 0.97, v * 0.97) + 0.34 * onBall(((x + u * r - cx) / rx) * 0.95, ((y + v * r - cy) / ry) * 0.95);
-    sheet.shape(x, y, r, r, ramp, (u, v, out) => {
-      out.inside = 1 - Math.sqrt(u * u + v * v);
-      out.light = lightAt(u, v) - 0.06;
-    });
+    const lightAt = (u: number, v: number) => 0.2 + 0.42 * onBall(u, v) + 0.34 * onBall((x + u * r - cx) / rx, (y + v * r - cy) / ry);
+    sheet.ball(x, y, r, ramp, cx, cy, rx, ry, [0.14, 0.42, 0.34]);
     const bunch = (u: number, v: number, count: number, spread: number) => {
       const light = lightAt(u, v) + around(rng) * 0.16;
       const turn = Math.atan2(v, u);
@@ -398,8 +389,15 @@ function paintWater(sheet: Sheet): void {
   CARDS.slabs.forEach((cell) => {
     sheet.fill(ROCK[2], 0, cell.x, cell.y, cell.width, cell.height);
     const [cx, cy] = [cell.x + cell.width / 2, cell.y + cell.height - cell.foot];
-    const corners = Array.from({ length: 8 }, (_, i) => ({ turn: ((i + rng() * 0.6) / 8) * Math.PI * 2, away: between(rng, 0.8, 0.96) }));
-    const cut = (u: number, v: number) => Math.min(...corners.map(({ turn, away }) => away - u * Math.cos(turn) - v * Math.sin(turn)));
+    const corners = Array.from({ length: 8 }, (_, i) => {
+      const turn = ((i + rng() * 0.6) / 8) * Math.PI * 2;
+      return { u: Math.cos(turn), v: Math.sin(turn), away: between(rng, 0.8, 0.96) };
+    });
+    const cut = (u: number, v: number) => {
+      let least = 1;
+      for (const side of corners) least = Math.min(least, side.away - u * side.u - v * side.v);
+      return least;
+    };
     // The side of the stone, wet, and then its top.
     sheet.shape(cx, cy + 9, 52, 27, [hex(0x4b5a5e), hex(0x8a8f84)], (u, v, out) => { out.inside = cut(u, v); out.light = 0.5 - u * 0.5; });
     sheet.shape(cx, cy, 52, 27, ROCK, (u, v, out) => {
