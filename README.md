@@ -193,15 +193,24 @@ Todos os números ficam em `src/sim/data.ts`. Valores finais desta etapa:
 | Vagalumes | alcançam 1,4 un além do corpo da criatura |
 | Círculo de Velas | empurra 0,4 un por golpe |
 
-O jogador automático mantém distância das criaturas (o Espadachim chega perto o bastante para cortar), recolhe itens quando está livre, escolhe cartas ao acaso e usa as skills assim que ficam prontas:
+O jogador automático mantém distância das criaturas (o Espadachim chega perto o bastante para cortar), recolhe itens quando está livre, escolhe os reforços ao acaso e usa as skills assim que ficam prontas. Sem cartas encaixadas, em 80 partidas com sementes que não serviram ao ajuste (801 a 840 e 901 a 940):
 
-| Classe | Vitórias, sementes 41 a 80 | Vitórias, sementes 81 a 120 | Tempo médio | Maior golpe |
-|---|---|---|---|---|
-| Espadachim | 14 de 40 (35%) | 19 de 40 (48%) | 9:08 | 8.762 |
-| Mago | 20 de 40 (50%) | 24 de 40 (60%) | 7:54 | 2.820 |
-| Arqueiro | 13 de 40 (33%) | 18 de 40 (45%) | 9:01 | 5.398 |
+| Classe | Vitórias | Faixa entre lotes de 40 partidas |
+|---|---|---|
+| Espadachim | 44 de 80 (55%) | 48% a 63% |
+| Mago | 29 de 80 (36%) | 28% a 45% |
+| Arqueiro | 38 de 80 (48%) | 33% a 63% |
 
-As metas são de 20% a 60% de vitórias em cada classe, com no máximo 20 pontos entre a melhor e a pior. O nível de classe 10 chega entre 1:59 e 2:44, e o 15, por volta de 4 minutos.
+As metas são de 20% a 60% de vitórias em cada classe, sem cartas, com no máximo 20 pontos entre a melhor e a pior. Entre um lote e outro o resultado varia uns 15 pontos: um lote passou do teto (63%) e outros passaram dos 20 pontos entre classes por 3. O nível de classe 10 chega entre 1:56 e 2:56, e o 15, por volta de 4:10.
+
+As cartas tornam o jogo mais fácil, e as douradas muito mais. Com 2 cartas já encaixadas (40 partidas, sementes 1 a 40):
+
+| Cartas | Espadachim | Mago | Arqueiro |
+|---|---|---|---|
+| Bulim e Relojim | 63% | 53% | 43% |
+| Bulim Dourado e Novelo Dourado | 100% | 75% | 95% |
+
+Para repetir: `npm run balance -- 801 840`, ou com cartas, `npm run balance -- 1 40 cartas=bulim,relojim`.
 
 Uma pessoa joga diferente do jogador automático, então a dificuldade ainda precisa ser sentida jogando.
 
