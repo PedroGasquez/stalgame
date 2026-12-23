@@ -72,6 +72,7 @@ describe('perto de alguém', () => {
     t.key(code);
     expect([t.window_(), t.hud.busy(), t.hud.state().talking]).toEqual(['conversa', true, 'botao']);
     expect(t.q('.v-title').textContent).toBe('Botão');
+    expect(t.q('.v-face img')).not.toBeNull();
     expect(t.q('.v-line').textContent!.length).toBeGreaterThan(5);
     t.key('Escape');
     expect([t.window_(), t.hud.busy(), t.hud.state().talking]).toEqual(['none', false, null]);

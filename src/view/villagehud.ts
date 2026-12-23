@@ -9,6 +9,7 @@ import type { Village } from '../village/village';
 import { cardArt } from './cardart';
 import { NUT_ICON, PAUSE_ICON, RETALHO_ICON, svg } from './icons';
 import { formatNumber } from './numbers';
+import { loadPortraits, portrait } from './portraits';
 import { BLOWS, FORGE_TIME, type ForgeAct, type VillageState } from './villagestate';
 
 // Everything written over Vila Retalho: who is near, what they say and the windows of their services.
@@ -163,7 +164,7 @@ export function createVillageHud(
         : button('close', 'Tchau', 'v-main');
     const bye = more || SERVICE_BUTTON[service] ? button('close', 'Tchau') : '';
     return `${head(NAMES[speaker!])}
-      <div class="v-speech"><span class="v-face" aria-hidden="true"></span><p class="v-line">${lines[lineAt]}</p></div>
+      <div class="v-speech"><span class="v-face" aria-hidden="true">${portrait(speaker!)}</span><p class="v-line">${lines[lineAt]}</p></div>
       ${actions(main, bye)}`;
   }
 
@@ -176,7 +177,10 @@ export function createVillageHud(
         ? `Falhou. ${weapon} voltou para +${level}, inteira.`
         : `Falhou. ${weapon} continua em +${level}, inteira.`;
     return `${head('Forja')}
-      <p class="v-outcome ${ok ? 'success' : 'failure'}">${text}</p>
+      <div class="v-speech">
+        <span class="v-face" aria-hidden="true">${portrait('dedal', ok ? 'alegre' : 'triste')}</span>
+        <p class="v-outcome ${ok ? 'success' : 'failure'}">${text}</p>
+      </div>
       ${actions(button('again', 'Continuar', 'v-main'))}`;
   }
 
@@ -502,6 +506,7 @@ export function createVillageHud(
       if (played !== 'aprendiz') classId = played;
       near = wanted = null;
       purse = '';
+      loadPortraits(); // before the first window asks for a face
       ui.hidden = false;
       close();
       save.visit();
