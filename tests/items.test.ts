@@ -38,6 +38,9 @@ const hurt = (w: World, contact = false) => {
   return w.player.maxHp - w.player.hp;
 };
 
+/** A number of an item at a level, from the table of the balance. */
+const of = (id: ItemId, level: number) => ITEMS[id].levels[level - 1];
+
 const roll = (w: World, value: number) => {
   w.rng = () => value;
   return damageRoll(w, 1, 'forca');
@@ -50,9 +53,9 @@ describe('o que cada item faz', () => {
   });
 
   it('Chapéu de Dedal poupa dano, Meias Grossas só o de contato', () => {
-    expect(hurt(wearing('chapeuDeDedal', 2))).toBeCloseTo(10 * (1 - 0.1));
+    expect(hurt(wearing('chapeuDeDedal', 2))).toBeCloseTo(10 * (1 - of('chapeuDeDedal', 2).guard!));
     const socks = wearing('meiasGrossas', 3);
-    expect(hurt(socks, true)).toBeCloseTo(10 * (1 - 0.24));
+    expect(hurt(socks, true)).toBeCloseTo(10 * (1 - of('meiasGrossas', 3).contactGuard!));
     expect(hurt(socks)).toBeCloseTo(10);
   });
 
@@ -60,14 +63,14 @@ describe('o que cada item faz', () => {
     const w = wearing('meiasGrossas', 3);
     dummy(w, 0.8);
     step(w, STILL, DT);
-    expect(w.player.maxHp - w.player.hp).toBeCloseTo(4 * (1 - 0.24));
+    expect(w.player.maxHp - w.player.hp).toBeCloseTo(4 * (1 - of('meiasGrossas', 3).contactGuard!));
   });
 
   it('Touca de Dormir cura aos poucos, até a vida máxima', () => {
     const w = wearing('toucaDeDormir', 2);
     w.player.hp = 50;
     for (let i = 0; i < 60; i++) step(w, STILL, DT);
-    expect(w.player.hp).toBeCloseTo(50.8);
+    expect(w.player.hp).toBeCloseTo(50 + of('toucaDeDormir', 2).regen!);
     w.player.hp = w.player.maxHp;
     step(w, STILL, DT);
     expect(w.player.hp).toBe(w.player.maxHp);
@@ -76,10 +79,11 @@ describe('o que cada item faz', () => {
   it('Colete Acolchoado aumenta a vida máxima, e trocar tira exatamente o que deu, sem matar', () => {
     const w = createWorld();
     const before = w.player.maxHp;
+    const [one, three] = [of('coleteAcolchoado', 1).maxHp!, of('coleteAcolchoado', 3).maxHp!];
     wearing('coleteAcolchoado', 1, w);
-    expect([w.player.maxHp, w.player.hp]).toEqual([before + 30, before + 30]);
+    expect([w.player.maxHp, w.player.hp]).toEqual([before + one, before + one]);
     wearing('coleteAcolchoado', 3, w);
-    expect([w.player.maxHp, w.player.hp]).toEqual([before + 80, before + 80]);
+    expect([w.player.maxHp, w.player.hp]).toEqual([before + three, before + three]);
     w.player.hp = 5;
     equip(w, 'capaDeCortina', 1);
     expect([w.player.maxHp, w.player.hp]).toEqual([before, 1]);
@@ -92,17 +96,17 @@ describe('o que cada item faz', () => {
       return w.player.pos.x;
     };
     const base = walked(createWorld());
-    expect(walked(wearing('capaDeCortina', 1))).toBeCloseTo(base * 1.07);
-    expect(walked(wearing('botasDeFeltro', 3))).toBeCloseTo(base * 1.14);
+    expect(walked(wearing('capaDeCortina', 1))).toBeCloseTo(base * (1 + of('capaDeCortina', 1).moveSpeed!));
+    expect(walked(wearing('botasDeFeltro', 3))).toBeCloseTo(base * (1 + of('botasDeFeltro', 3).moveSpeed!));
   });
 
   it('Luvas de Forno somam dano, Botão da Sorte e Óculos somam chance de crítico', () => {
     const base = roll(createWorld(), 0.5).amount;
-    expect(roll(wearing('luvasDeForno', 3), 0.5).amount).toBe(Math.round(12 * 1.17));
+    expect(roll(wearing('luvasDeForno', 3), 0.5).amount).toBe(Math.round(12 * (1 + of('luvasDeForno', 3).damage!)));
     expect(base).toBe(12);
-    expect(roll(createWorld(), 0.1).crit).toBe(false);
-    expect(roll(wearing('botaoDaSorte', 1), 0.1).crit).toBe(true);
-    expect(roll(wearing('oculosDeLupa', 1), 0.1).crit).toBe(true);
+    expect(roll(createWorld(), 0.09).crit).toBe(false);
+    expect(roll(wearing('botaoDaSorte', 1), 0.09).crit).toBe(true);
+    expect(roll(wearing('oculosDeLupa', 1), 0.09).crit).toBe(true);
   });
 
   it('Dedeiras atacam mais depressa', () => {
@@ -116,7 +120,7 @@ describe('o que cada item faz', () => {
       }
       return count;
     };
-    expect(attacks(wearing('dedeiras', 3)) / attacks(createWorld())).toBeCloseTo(1.22, 1);
+    expect(attacks(wearing('dedeiras', 3)) / attacks(createWorld())).toBeCloseTo(1 + of('dedeiras', 3).attackSpeed!, 1);
   });
 
   it('Luva de Ímã puxa de mais longe', () => {
@@ -130,13 +134,13 @@ describe('o que cada item faz', () => {
   it('Relógio de Bolso encurta a espera das skills, também a das Fagulhas', () => {
     const w = wearing('relogioDeBolso', 3);
     announce(w, 'redemoinho', w.player.pos);
-    expect(w.player.cooldowns.redemoinho).toBeCloseTo(SKILLS.redemoinho.cooldown * 0.8);
+    expect(w.player.cooldowns.redemoinho).toBeCloseTo(SKILLS.redemoinho.cooldown * (1 - of('relogioDeBolso', 3).haste!));
     expect(cooldownOf(w.player, 'redemoinho')).toBeCloseTo(w.player.cooldowns.redemoinho!);
     w.player.classId = 'mago';
     w.player.skills = { fagulhas: 1 };
     dummy(w, 3);
     step(w, STILL, DT);
-    expect(w.player.cooldowns.fagulhas).toBeCloseTo(SKILLS.fagulhas.cooldown * 0.8);
+    expect(w.player.cooldowns.fagulhas).toBeCloseTo(SKILLS.fagulhas.cooldown * (1 - of('relogioDeBolso', 3).haste!));
   });
 
   it('Avental de Bolsos: a poção recarrega as skills', () => {
@@ -164,7 +168,7 @@ describe('Óculos de Lupa', () => {
     crit(w);
     const [a, b, c] = [dummy(w, 5), dummy(w, 6.5), dummy(w, 8)];
     const amount = hitEnemy(w, a, 1, 'forca');
-    expect(damages(w)).toEqual([[a.id, amount], [b.id, Math.round(amount * 0.4)]]);
+    expect(damages(w)).toEqual([[a.id, amount], [b.id, Math.round(amount * of('oculosDeLupa', 1).lupa!.share)]]);
     expect(c.hp).toBe(c.maxHp);
     expect(w.events).toContainEqual({ type: 'lupa', pos: a.pos, radius: 2 });
   });
