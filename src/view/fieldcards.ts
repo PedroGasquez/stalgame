@@ -190,7 +190,7 @@ function skirt(sheet: Sheet, rng: Rng, x: number, y: number, half: number, tall:
 
 /** A fan of blades. Its greens are around the average of the lawn: the shader gives them its tone. */
 function fan(sheet: Sheet, rng: Rng, x: number, y: number, blades: number, tall: number, wide: number, width: number): void {
-  const list = Array.from({ length: blades }, () => around(rng)).sort((a, b) => Math.abs(b) - Math.abs(a));
+  const list = Array.from({ length: blades }, () => around(rng) * 0.85).sort((a, b) => Math.abs(b) - Math.abs(a));
   for (const side of list) {
     const light = clamp01(0.5 - side * 0.35 + around(rng) * 0.35);
     sheet.blade(
@@ -235,6 +235,34 @@ const BLOOMS: { bloom: Bloom; count: number; size: number }[] = [
   { bloom: cup(0xb23a34, 0xe2574a, 0xff9478), count: 3, size: 10 }, { bloom: cup(0xb23a34, 0xe2574a, 0xff9478), count: 2, size: 11 },
 ];
 
+/** Broad leaves open on the ground, the far ones first. */
+function rosette(sheet: Sheet, rng: Rng, x: number, y: number): void {
+  const leaves = Array.from({ length: 9 }, (_, i) => (i / 9) * Math.PI * 2 + around(rng) * 0.25).sort((a, b) => Math.sin(a) - Math.sin(b));
+  for (const a of leaves) {
+    const [u, v] = [Math.cos(a), Math.sin(a) * 0.55];
+    const light = clamp01(0.5 - Math.cos(a) * 0.25 - Math.sin(a) * 0.2 + around(rng) * 0.15);
+    const [cx, cy, turn] = [x + u * 19, y - 13 + v * 17, Math.atan2(v, u)];
+    sheet.dab(cx + 1, cy + 2.5, 17, 6.8, turn, mix(LAWN.root, LAWN.low, 0.2));
+    sheet.dab(cx, cy, 16.5, 6.2, turn, mix(LAWN.low, LAWN.tip, light));
+    sheet.dab(cx, cy, 13, 1.1, turn, LAWN.sun, 0.7);
+  }
+}
+
+/** Clover: three round leaves on each stalk. */
+function clover(sheet: Sheet, rng: Rng, x: number, y: number): void {
+  const stalks = Array.from({ length: 11 }, () => ({ u: around(rng), v: rng() })).sort((a, b) => a.v - b.v);
+  for (const { u, v } of stalks) {
+    const [cx, cy, light] = [x + u * 40, y - 22 + v * 18, clamp01(0.55 - u * 0.3 + around(rng) * 0.3)];
+    const turn = rng() * 2;
+    for (let i = 0; i < 3; i++) {
+      const a = turn + (i / 3) * Math.PI * 2;
+      const [px, py] = [cx + Math.cos(a) * 5.4, cy + Math.sin(a) * 3.8];
+      sheet.dab(px + 0.6, py + 1.6, 5.4, 4.2, 0, LAWN.root);
+      sheet.dab(px, py, 5.2, 3.9, 0, mix(LAWN.low, LAWN.sun, light * 0.8));
+    }
+  }
+}
+
 function paintSmall(sheet: Sheet): void {
   const rng = createRng(47);
   const { width, height, foot } = SMALL;
@@ -242,7 +270,9 @@ function paintSmall(sheet: Sheet): void {
   for (let i = 0; i < 8; i++) {
     const x = (i + 0.5) * width;
     const y = SMALL.tufts + height - foot;
-    fan(sheet, rng, x, y, 9 + i, between(rng, 40, 56) + i, 34 + i * 3, 6.4);
+    if (i === 5) rosette(sheet, rng, x, y);
+    else if (i === 2) clover(sheet, rng, x, y);
+    else fan(sheet, rng, x, y, 9 + i, between(rng, 40, 56) + i, 34 + i * 3, 6.4);
   }
   BLOOMS.forEach(({ bloom, count, size }, i) => {
     const x = (i + 0.5) * width;

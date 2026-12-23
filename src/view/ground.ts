@@ -148,6 +148,7 @@ const square = () => {
 
 function plantShape(plants: Plant[]): THREE.InstancedBufferGeometry {
   const shape = square();
+  shape.instanceCount = plants.length;
   const values = (name: string, of: (plant: Plant) => number[]) =>
     shape.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(plants.flatMap(of)), 4));
   values('place', ({ x, y, z, sway }) => [x, y, z, sway]);
