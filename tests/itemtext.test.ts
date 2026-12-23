@@ -43,9 +43,17 @@ describe('o que cada item faz', () => {
         }
       }
     }
-    expect(describeItem('chapeuDeDedal', 2, 1)).toBe('Recebe de 6% para 10% menos dano');
-    expect(describeItem('coleteAcolchoado', 3, 2)).toBe('De +55 para +80 de vida máxima');
+    const { chapeuDeDedal, coleteAcolchoado, dedeiras } = ITEMS;
+    const percent = (share: number) => `${decimal(share * 100)}%`;
+    expect(describeItem('chapeuDeDedal', 2, 1)).toBe(
+      `Recebe de ${percent(chapeuDeDedal.levels[0].guard!)} para ${percent(chapeuDeDedal.levels[1].guard!)} menos dano`,
+    );
+    expect(describeItem('coleteAcolchoado', 3, 2)).toBe(
+      `De +${coleteAcolchoado.levels[1].maxHp} para +${coleteAcolchoado.levels[2].maxHp} de vida máxima`,
+    );
     // The Rei's parcel may jump two levels.
-    expect(describeItem('dedeiras', 3, 1)).toBe('Ataca de 9% para 22% mais rápido');
+    expect(describeItem('dedeiras', 3, 1)).toBe(
+      `Ataca de ${percent(dedeiras.levels[0].attackSpeed!)} para ${percent(dedeiras.levels[2].attackSpeed!)} mais rápido`,
+    );
   });
 });

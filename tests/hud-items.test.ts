@@ -27,6 +27,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+const percent = (share: number) => `${Math.round(share * 100)}%`;
 const press = (code: string) => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
 const cards = () => [...root.querySelectorAll<HTMLButtonElement>('.card')];
 const overlay = () => root.querySelector<HTMLElement>('.overlay')!;
@@ -67,7 +68,9 @@ describe('a escolha do embrulho', () => {
     three();
     const hat = cards()[1];
     expect(hat.classList.contains('better')).toBe(true);
-    expect(hat.querySelector('.does')!.textContent).toBe('Recebe de 6% para 10% menos dano');
+    expect(hat.querySelector('.does')!.textContent).toBe(
+      `Recebe de ${percent(ITEMS.chapeuDeDedal.levels[0].guard!)} para ${percent(ITEMS.chapeuDeDedal.levels[1].guard!)} menos dano`,
+    );
     expect(hat.querySelector('.rise')!.textContent).toContain('Melhora: nv. 1');
   });
 
