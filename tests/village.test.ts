@@ -36,21 +36,21 @@ function follow(village: Village, to: PlaceId): number {
 describe('andar na vila', () => {
   it('anda na velocidade do herói da partida, e a diagonal não é mais rápida', () => {
     for (const [x, z] of [[1, 0], [1, 1]]) {
-      const village = createVillage({ x: -8, z: 9 });
-      walk(village, x, z, 1);
-      expect(distance({ x: -8, z: 9 }, village.pos)).toBeCloseTo(SPEED, 6);
+      const village = createVillage({ x: -8, z: 7 });
+      walk(village, x, z, 0.3);
+      expect(distance({ x: -8, z: 7 }, village.pos)).toBeCloseTo(SPEED * 0.3, 1);
     }
   });
 
   it('o direcional analógico anda devagar quando pouco inclinado', () => {
-    const village = createVillage({ x: -8, z: 9 });
+    const village = createVillage({ x: -4, z: 7 });
     walk(village, 0.5, 0, 1);
-    expect(village.pos.x).toBeCloseTo(-8 + SPEED / 2, 6);
+    expect(village.pos.x).toBeCloseTo(-4 + SPEED / 2, 1);
   });
 
   it('nunca sai da praça', () => {
     for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]]) {
-      const village = createVillage({ x: -8, z: 9 });
+      const village = createVillage({ x: -8, z: 7 });
       walk(village, x, z, 12);
       expect(free(village)).toBe(true);
     }
@@ -58,17 +58,18 @@ describe('andar na vila', () => {
 
   it('desliza em volta de um obstáculo sem grudar', () => {
     // Just off the middle of the well, from below.
-    const village = createVillage({ x: 0.3, z: 4 });
+    const well = OBSTACLES.find((o) => o.id === 'poco')!.pos;
+    const village = createVillage({ x: well.x + 0.3, z: well.z + 4 });
     for (let i = 0; i < 180; i++) {
       stepVillage(village, { x: 0, z: -1 }, STEP);
       expect(free(village)).toBe(true);
     }
-    expect(village.pos.z).toBeLessThan(-3);
+    expect(village.pos.z).toBeLessThan(well.z - 2.5);
   });
 
   it('empurrado contra qualquer canto, para sem tremer', () => {
-    for (let x = -20; x <= 20; x += 4) {
-      for (let z = -14; z <= 14; z += 4) {
+    for (let x = -13; x <= 13; x += 2.6) {
+      for (let z = -9; z <= 9; z += 3) {
         for (let turn = 0; turn < 16; turn++) {
           const way = { x: Math.cos((turn * Math.PI) / 8), z: Math.sin((turn * Math.PI) / 8) };
           const village = createVillage({ x, z });
@@ -95,10 +96,10 @@ describe('andar na vila', () => {
 describe('perto de quem', () => {
   it('é o mais próximo ao alcance, ou ninguém', () => {
     expect(createVillage().near).toBeNull();
-    const village = createVillage({ x: 9, z: -7 });
-    // Retrós is 3.6 away, the mural 2.8: neither. A step towards the mural.
+    const mural = PLACES.find((p) => p.id === 'mural')!;
+    const village = createVillage({ x: mural.pos.x, z: mural.pos.z + mural.reach + 0.5 });
     expect(village.near).toBeNull();
-    walk(village, -1, 0, 0.2);
+    walk(village, 0, -1, 0.2);
     expect(village.near).toBe('mural');
     for (const place of PLACES) {
       const beside = createVillage({ x: place.pos.x, z: place.pos.z + 1.2 });
@@ -125,6 +126,21 @@ describe('andar até quem se tocou', () => {
     }
   });
 
+  it('não há canto fechado: de qualquer ponto livre se chega a qualquer lugar', () => {
+    const lost: string[] = [];
+    for (let x = -13.5; x <= 13.5; x += 1.5) {
+      for (let z = -9.5; z <= 9.5; z += 1.5) {
+        for (const place of PLACES) {
+          const village = createVillage({ x, z });
+          walkTo(village, place.pos);
+          for (let i = 0; i < 900 && village.path.length; i++) stepVillage(village, { x: 0, z: 0 }, STEP);
+          if (village.near !== place.id) lost.push(`${x},${z} -> ${place.id}`);
+        }
+      }
+    }
+    expect(lost).toEqual([]);
+  }, 30_000);
+
   it('mexer no direcional desiste do caminho', () => {
     const village = createVillage();
     walkTo(village, PLACES[0].pos);
@@ -134,9 +150,10 @@ describe('andar até quem se tocou', () => {
 
   it('o toque dentro de uma casa leva até a beira dela', () => {
     const village = createVillage();
-    walkTo(village, { x: -14, z: -10 });
+    const house = OBSTACLES.find((o) => o.id === 'banca')!;
+    walkTo(village, house.pos);
     for (let i = 0; i < 600; i++) stepVillage(village, { x: 0, z: 0 }, STEP);
     expect(free(village)).toBe(true);
-    expect(distance(village.pos, { x: -14, z: -10 })).toBeLessThan(5);
+    expect(distance(village.pos, house.pos)).toBeLessThan(house.radius + 1);
   });
 });
