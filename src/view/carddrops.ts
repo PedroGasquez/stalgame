@@ -78,6 +78,8 @@ const FRAGMENT = /* glsl */ `
   void main() {
     vec4 art;
     if (gl_FrontFacing) {
+      // A card fills its cell to the edge, and a line of it would show around a parcel.
+      if (vCard.x >= ${PARCEL}.0 && max(abs(vAt.x - 0.5), vAt.y - 0.5) > 0.47) discard;
       vec2 cell = vec2(mod(vCard.x, ${COLUMNS}.0), floor(vCard.x / ${COLUMNS}.0));
       art = texture2D(map, (cell + vec2(vAt.x, 1.0 - vAt.y)) / vec2(${COLUMNS}.0, ${ROWS}.0));
       float band = vAt.x * 0.6 + vAt.y - vCard.y;

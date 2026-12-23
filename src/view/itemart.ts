@@ -32,11 +32,13 @@ const HAT = 'M-17.5 9L-14-13Q-12.5-26 0-26Q12.5-26 14-13L17.5 9Q0 15-17.5 9z';
 const BRIM = 'M-29 9.5C-27 5.5-21 7-18 10.5Q0 16.5 18 10.5C21 7 27 5.5 29 9.5C31 18 15 25 0 25C-15 25-31 18-29 9.5z';
 const CAP = 'M-24 12C-24-11-10-27 7-27C21-27 30-15 28 3L20 4C20-5 16-9 13.5-6C11-2 14 6 17 12z';
 const VEST = 'M-8-26L-20.5-27C-17-19-17-12-20-6C-27-5-28 3-24.5 5.5C-29 8-29 15.5-25 17.5C-28 21-25 27-20 27H20C25 27 28 21 25 17.5C29 15.5 29 8 24.5 5.5C28 3 27-5 20-6C17-12 17-19 20.5-27L8-26L0-12z';
-const CAPE = 'M-14-18C-15-4-20 10-29 19C-23 24-19 20-14 24C-9 28-5 23 0 26C6 29 10 23 15 25C20 27 23 22 26 20C19 8 15-5 14-18z';
-const SKIRT = 'M-11-16H11V-3C19-3 22 0 22.5 5L24 21Q24 27 18 27H-18Q-24 27-24 21L-22.5 5C-22 0-19-3-11-3z';
 const MITT = 'M-12 15C-18 6-19-4-17-13C-14-27 7-29 10-13C10.6-10 10.6-7 10.4-4C14-11 21-15 25.5-11C30-6 22 4 13 15z';
-const BOOT = 'M-13-25H8C8-14 7-7 9-3C14 3 22 1 26-5C28-8 31-5 30-1C28 12 21 18 13 18H-12Q-17 18-16 12C-13 1-13-12-13-25z';
+const BOOT = 'M-12-22H10C9-12 9-6 12-2C16 3 20 1 22-7C23-12 30-11 29.5-5C29 10 22 19 12 19H-11Q-17 19-16 13C-12 2-12-12-12-22z';
 const SOCK = 'M-1-19H12V4C12 7 14 8 18 9C27 11 28 23 18 24H5C-1 24-3 20-2.4 14C-1.6 6-1-6-1-19z';
+const CLOAK = 'M-3-15C-9-20-17-19-20-12C-25 0-28 11-30.5 22C-27 27-22 23-17.5 27C-13 25-10 22-8 18C-7 6-5-5-3-15z';
+const COLLAR = 'M-1-11C-9-13-14.5-19-16-30C-9-30-3-26 0-20z';
+const APRON = 'M-10-22H10C10-14 12-8 17-3L22.6 18Q22 28 12 28H-12Q-22 28-22.6 18L-17-3C-12-8-10-14-10-22z';
+const FIST = 'M-14 9C-14 3-9 1.6-7 4.4C-6 1-1.4.6 0 4C1.4.6 6 1 7 4.4C9 1.6 14 3 14 9V15Q14 23 6 23H-6Q-14 23-14 15z';
 const CLOVER = 'M0-2C-9-7-14-15-9-21C-6-25-2-24 0-20C2-24 6-25 9-21C14-15 9-7 0-2z';
 
 const DRAWINGS: Record<ItemId, (id: string) => string> = {
@@ -79,24 +81,24 @@ const DRAWINGS: Record<ItemId, (id: string) => string> = {
     ${[-3, 8.4, 20].map((y) => dot(4.6, y, 2.1, 2.1, '#ffe08a', `stroke="${INK}" stroke-width="1.8"`)).join('')}
     ${shape('M-12.4-3C-18-7.4-17-12.4-14-12.4C-12.6-12.4-12.4-11-12.4-10.4C-12.4-11-12.2-12.4-10.8-12.4C-7.8-12.4-6.8-7.4-12.4-3z', '#e2304a', `stroke="${INK}" stroke-width="2.2"`)}`,
 
-  // A cape that is still on its curtain rod.
-  capaDeCortina: (id) => `<defs>${down(`${id}a`, ['#ff8fa6', '#dc4a72', '#8f2450'])}${across(`${id}b`, GOLD)}</defs>
-    ${shape(CAPE, `url(#${id}a)`)}
-    ${within(`${id}c`, CAPE, `${line('M-8-18C-9-2-14 12-20 26M1-18C1 0-1 14-3 28M9-18C10-2 14 14 21 28', '#7d1c44', 3.4, 'opacity=".75"')}
-      ${line('M-12-18C-13-4-18 10-26 21M-3.4-18C-4 0-8 12-11 25M5-18C5.6-2 7 14 9 26', '#ffc1cd', 2.6, 'opacity=".9"')}
-      ${line('M-31 14C-25 19-20 15-15 19C-10 23-5 18 0 21C6 24 10 18 15 20C20 22 24 17 29 15', '#ffe9c4', 4.4)}`)}
-    ${inked(shape(CAPE, 'none'), EDGE)}
-    ${cord('M-24-25H24', '#ffce45', 3.4)}${inked('<circle cx="-26" cy="-25" r="4.4" fill="#ffce45"/><circle cx="26" cy="-25" r="4.4" fill="#ffce45"/>', 3)}
-    ${[-11, -3.6, 3.6, 11].map((x) => cord(`M${x}-28.6a3.4 3.6 0 0 1 0 8.4a3.4 3.6 0 0 1 0-8.4`, '#fff3b0', 1.6, 1.8)).join('')}`,
+  // A cloak made of a curtain, tied with the cord of the curtain.
+  capaDeCortina: (id) => `<defs>${down(`${id}a`, ['#ff8fa6', '#dc4a72', '#8f2450'])}</defs>
+    ${inked(shape('M-9-14H9L13 24C8 27 5 22 0 25C-5 22-8 27-13 24z', '#5e1737'), EDGE)}
+    ${[-1, 1].map((side) => `<g transform="scale(${side} 1)">${shape(CLOAK, `url(#${id}a)`)}
+      ${within(`${id}${side}`, CLOAK, `${line('M-10-20C-13-4-17 10-20 28M-6-14C-8 0-11 12-14 27', '#8a1f4c', 3, 'opacity=".8"')}${line('M-16-15C-20-4-23 8-26 21', '#ffc1cd', 3)}
+        ${line('M-32 19.6C-27 25-22 20.6-17.5 24.6C-13 22.6-9.6 20-7 14', '#ffe9c4', 4.6)}`)}
+      ${inked(shape(CLOAK, 'none') + shape(COLLAR, '#ffb7c5'), EDGE)}</g>`).join('')}
+    ${cord('M-1-13C-6-8-6-4-5 0M1-13C5-8 6-2 5.4 4', '#ffce45', 2.4, 2.2)}
+    ${inked([[-5, 0], [5.4, 4]].map(([x, y]) => shape(`M${x - 2} ${y}h4l1.8 8h-7.6z`, '#ffce45')).join('') + '<circle cy="-14" r="4.6" fill="#ffce45"/>', 2.6)}${dot(-1.4, -15.4, 1.5, 1.2, '#fffbe0')}`,
 
-  // An apron whose pockets are full.
+  // An apron tied with a bow behind, whose pockets are full.
   aventalDeBolsos: (id) => `<defs>${down(`${id}a`, ['#7fb4e8', '#4a86cb', '#28559a'])}</defs>
-    ${cord('M-8-15C-13-31 13-31 8-15', '#fff0cf', 3.2)}
-    ${inked(shape('M-20 1C-26-1-30 2-31 8L-27 7L-25 12C-24 8-22 6-19 6zM20 1C26-1 30 2 31 8L27 7L25 12C24 8 22 6 19 6z', '#fff0cf'), 2.8)}
-    ${inked(shape(SKIRT, `url(#${id}a)`), EDGE)}${seam('M-7.6-12.6H7.6M-19.6 4L-20.6 20')}
-    ${inked(shape('M-14 3h6v4h-6z', '#fff4da') + shape('M-16 7h10v7h-10z', '#ef4f6e') + shape('M6.4 1.4h2.6l1 11h-5zM11.4 0.4h2.8l-1.4 12h-3z', '#dfe8ee'), 2.4)}
-    ${inked(shape('M-19 10H-3V19Q-3 23-7 23H-15Q-19 23-19 19zM3 10H19V19Q19 23 15 23H7Q3 23 3 19z', '#ffd98a'), 3)}
-    ${seam('M-16 13.4H-6M6 13.4H16', '#b4682a', 2)}`,
+    ${cord('M-7.4-21C-7.4-31 7.4-31 7.4-21', '#fff0cf', 3)}
+    ${[-1, 1].map((side) => `<g transform="scale(${side} 1)">${inked(shape('M-15 1C-20 5-23 10-29 13L-23 17.6C-19 14-16 9-13 6z', '#e8d2a2') + shape('M-14-1C-19-10-30-11-31-4C-31 3-21 4-14 2z', '#fff0cf'), 2.8)}</g>`).join('')}
+    ${inked(shape(APRON, `url(#${id}a)`), EDGE)}${line('M-17.4-2.4Q0 2 17.4-2.4', '#fff0cf', 3.2)}${seam('M-6.6-18H6.6M-18.6 22Q-17 24.6-12 24.6H12Q17 24.6 18.6 22')}
+    ${inked(shape('M-13 .6h6v4h-6z', '#fff4da') + shape('M-15 4.4h10v7h-10z', '#ef4f6e') + shape('M5.4-1h3l1 12h-5zM11-1.6h3l-1.4 12h-3z', '#dfe8ee'), 2.4)}
+    ${inked(shape('M-18 8H-2.4V17Q-2.4 21-6.4 21H-14Q-18 21-18 17zM2.4 8H18V17Q18 21 14 21H6.4Q2.4 21 2.4 17z', '#ffd98a'), 3)}
+    ${seam('M-15 11.6H-5.4M5.4 11.6H15', '#b4682a', 2)}`,
 
   // Two thick mitts, and the fire they are not afraid of.
   luvasDeForno: (id) => `<defs>${down(`${id}a`, ['#ff8a72', '#e2402f', '#9a1f1c'])}</defs>
@@ -117,21 +119,22 @@ const DRAWINGS: Record<ItemId, (id: string) => string> = {
     ${inked(shape('M-13 18Q0 22 14 18L15 27Q0 31-14 27z', '#fff0cf'), EDGE)}${seam('M-9 24.4Q0 26.6 10 24.4', '#1f8f92', 2)}${line('M-9 5C-4 2 4 2 9 5', '#f3c48e', 2.4)}`;
   },
 
-  // A glove that holds a magnet as large as itself.
-  luvaDeIma: (id) => `<defs>${across(`${id}a`, ['#b0261e', '#ff7a62', '#e03c2c', '#96180f'])}${down(`${id}b`, ['#ffe08a', '#eaa632', '#a8650f'])}</defs>
-    ${inked(shape('M-17-14V-4C-17 18 17 18 17-4V-14H7V-4C7 4-7 4-7-4V-14z', `url(#${id}a)`) + shape('M-17-22H-7V-13H-17zM7-22H17V-13H7z', '#eef4f7'), EDGE)}
-    ${line('M-13.4-10V-3C-13.4 3-11 7-7 9', '#ffc4b4', 2.6)}
-    ${line('M-3.4-22l3.4-3.4l-1.4-2.6l4.6-3.4M-2-14l3-2.6l-1.6-2.4l4-2.4', '#fff6a8', 2.4)}
-    ${inked(shape('M-11 16C-15 9-15 4-10.6 3.4C-7 3-6 6-6 8C-6 3-1 1.6 .8 5.4C2.4 1.8 7.4 2.6 7.4 7.4C9 4 14.4 4.4 13.6 9.6C13.2 12.6 12 15 11 17z', `url(#${id}b)`), EDGE)}
-    ${inked(shape('M-12 15Q0 19 12 15L14 27Q0 31-14 27z', '#2b9aa2'), EDGE)}${seam('M-9 23.4Q0 26 9.6 23.4', '#e6fbf6', 2)}`,
+  // A fist with a magnet, and the crystal that comes to it.
+  luvaDeIma: (id) => `<defs>${across(`${id}a`, ['#b0261e', '#ff7a62', '#e03c2c', '#96180f'])}${down(`${id}b`, ['#6fdcd6', '#2b9aa2', '#135f6e'])}</defs>
+    ${inked(shape('M-19-18V-4C-19 20 19 20 19-4V-18H9V-4C9 7-9 7-9-4V-18z', `url(#${id}a)`) + shape('M-19-28H-9V-17H-19zM9-28H19V-17H9z', '#eef4f7'), EDGE)}
+    ${line('M-15.2-14V-5C-15.2 0-14 3-12 5M12.6-14V-5', '#ffc4b4', 2.6)}
+    ${inked(shape('M0-24.6L5-18L0-9.6L-5-18z', '#59e0e8'), 2.8)}${shape('M0-21.4L-2.6-18L0-14z', '#eaffff')}
+    ${inked(shape(FIST, `url(#${id}b)`) + line('M-7 5V12.6M0 4.6V12.6M7 5V12.6', INK, 2.4), EDGE)}${line('M-10.6 7.4V10M-3.6 6.6V9.4M3.4 6.6V9.4M10.4 7.4V10', '#d8fffa', 2)}
+    ${inked(shape('M-14 14C-8 11.6 2 12 5.4 15C8 18.4 4 21.4 0 20.6C-6 19.6-10 21-14 19.6z', '#4fc0c0'), 2.8)}
+    ${inked(shape('M-11 22Q0 25.6 11 22L13 30Q0 33.4-13 30z', '#fff0cf'), 3)}${seam('M-8 27.4Q0 29.4 8 27.4', '#e0762c', 2)}`,
 
-  // Felt boots with the tip curled up.
+  // A felt boot with a bell on its curled tip, and a wing.
   botasDeFeltro: (id) => `<defs>${down(`${id}a`, ['#a4d06a', '#639c39', '#35621f'])}</defs>
-    ${at(-7, -3, inked(shape(BOOT, '#35621f') + shape('M-16-30H9L8-20L3-23L-2-19.6L-7-23L-13-19.6z', '#d9c08a'), EDGE), 0, 0.94)}
-    ${at(3, 4, `${shape(BOOT, `url(#${id}a)`)}${within(`${id}b`, BOOT, line('M-16 20H16C24 20 30 12 32 0', '#24491a', 6) + line('M-9-14C-9-4-10 4-12 10', '#d8f0a4', 3.4))}
-    ${inked(shape(BOOT, 'none'), EDGE)}${seam('M4-13C3-4 4 2 8 5.6C4 9 2 12 1 15', '#fff4da', 2)}
-    ${inked(shape('M-17-31H11L10-19L5-22.6L.4-18.6L-4.4-22.6L-9-18.6L-15-22z', '#fff4da'), EDGE)}
-    ${inked(shape('M-14-3C-20-6-26-5-29-9C-29-2-25 0-22 1C-25 2-27 1-28.4 0C-27 6-21 8-13 6z', '#fff4da'), 2.8)}`)}`,
+    ${at(1, 5, `${shape(BOOT, `url(#${id}a)`)}${within(`${id}b`, BOOT, line('M-17 21H14C24 19 31 8 31-6', '#24491a', 6) + line('M-8-12C-8-4-9 4-11 10', '#d8f0a4', 3.4))}
+    ${inked(shape(BOOT, 'none'), EDGE)}${seam('M5-11C4-3 5 3 9 6.6C5 9 3 12 2 15.4', '#fff4da', 2)}
+    ${inked('<circle cx="26" cy="-10.6" r="5" fill="#ffce45"/>', EDGE)}${dot(24.4, -12.2, 1.6, 1.4, '#fffbe0')}
+    ${inked(shape('M-16-34H13L12-19L6.6-23L1.4-18L-3.8-23L-9-18L-14.6-22z', '#fff4da'), EDGE)}
+    ${inked(shape('M-10 1C-15-10-23-16-32-16C-32-11-30-8-27-6.4C-29.6-6.4-31-6-32-5C-30.4-1-27.6 1-24 1.6C-26 2-27.4 3-28 4C-23 9-15 9-9 5z', '#fff4da'), EDGE)}${line('M-26-11.6C-21-9.6-17-6-14-1.6M-24-3C-20-2.4-17-1-14.6 1', '#d3b27a', 2.2)}`)}`,
 
   // Thick socks on a clothesline.
   meiasGrossas: (id) => `<defs>${down(`${id}a`, ['#fff8e4', '#f2ddb0', '#c79f66'])}</defs>
@@ -175,7 +178,7 @@ const DRAWINGS: Record<ItemId, (id: string) => string> = {
     ${at(-2, 1, inked(shape('M0 34C-3 22-4.8 4-4.8-18C-4.8-33 4.8-33 4.8-18C4.8 4 3 22 0 34z', `url(#${id}a)`), EDGE) +
       shape('M0-12C-2.4-15-2.4-23 0-25.4C2.4-23 2.4-15 0-12z', '#5b2410') + line('M-1.6-4C-1.8 4-1.4 12-.6 19', '#fffbe0', 2), 45)}
     ${cord('M12.4-20.6C15-21.4 17-20.6 18.4-18.6', '#e8384f', 3.4, 0)}
-    ${glint(-22, -20, 8, INK)}${glint(-22, -20, 6)}${glint(-24, 24, 5.4, '#fffbe0')}`,
+    ${inked(glint(-19, -18, 9, '#ffd24a'), 2.8)}`,
 };
 
 let drawings = 0;
