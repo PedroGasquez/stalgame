@@ -184,7 +184,8 @@ export async function buildPlace(scene: THREE.Scene, renderer: THREE.WebGLRender
     },
     /** The light of the hour on whoever stands there. */
     lightAt(x: number, z: number, out: THREE.Color): THREE.Color {
-      const warm = Math.min(1.3, warmth(lamps, x, 0.9, z, 0, 0.6, 0.8)) * (0.45 + 0.55 * shared.glow.value);
+      // He is a flat picture: a fire warms all of him, whichever side it is on.
+      const warm = Math.min(1.3, 4 * warmth(lamps, x, 0.9, z, 0, 0, 0)) * (0.45 + 0.55 * shared.glow.value);
       return out.copy(HOUR.sun).lerp(HOUR.shade, darkAt(x, z)).add(fire.copy(HOUR.fire).multiplyScalar(warm));
     },
     /** Everything it had in the graphics card. */

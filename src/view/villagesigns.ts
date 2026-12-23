@@ -122,30 +122,34 @@ export function placeBadges(wanted: Point[], { width, height, safe }: Size): Pla
   const [left, right] = [MARGIN.side + (safe?.left ?? 0), width - MARGIN.side - (safe?.right ?? 0)];
   const [top, bottom] = [MARGIN.top + (safe?.top ?? 0), height - MARGIN.bottom - (safe?.bottom ?? 0)];
   const corner = { x: width - CORNER.width - (safe?.right ?? 0), y: CORNER.height + (safe?.top ?? 0) };
-  const placed = wanted.map(({ x, y }): Placed => {
+  const inside = ({ x, y }: Point): Point => {
     const at = { x: Math.min(right, Math.max(left, x)), y: Math.min(bottom, Math.max(top, y)) };
     // Out of the corner of the purse by the shorter way.
     if (at.x > corner.x && at.y < corner.y) {
       if (corner.x < left || corner.y - at.y <= at.x - corner.x) at.y = corner.y;
       else at.x = corner.x;
     }
-    const away = Math.hypot(x - at.x, y - at.y);
+    return at;
+  };
+  const placed = wanted.map((place): Placed => {
+    const at = inside(place);
+    const away = Math.hypot(place.x - at.x, place.y - at.y);
     // While a part of the place still shows, its badge only leans on the edge.
-    return { ...at, points: away > BADGE * 0.6 ? Math.atan2(y - at.y, x - at.x) : null };
+    return { ...at, points: away > BADGE * 0.6 ? Math.atan2(place.y - at.y, place.x - at.x) : null };
   });
-  for (let round = 0; round < 4; round++) {
+  for (let round = 0; round < 8; round++) {
     placed.forEach((one, i) => {
       for (const other of placed.slice(i + 1)) {
         if (one.points === null && other.points === null) continue;
         const [dx, dy] = [other.x - one.x, other.y - one.y];
         if (Math.abs(dx) >= BADGE || Math.abs(dy) >= BADGE) continue;
-        // Along the edge where they are.
-        const beside = one.x <= left || one.x >= right;
-        const push = (BADGE + 4 - Math.abs(beside ? dy : dx)) / 2;
-        const axis = beside ? 'y' : 'x';
-        const side = (beside ? dy : dx) >= 0 ? 1 : -1;
-        if (one.points !== null) one[axis] -= push * side;
-        if (other.points !== null) other[axis] += push * side;
+        // Along the edge where they are, and never out of the page.
+        const axis = one.x <= left || one.x >= right ? 'y' : 'x';
+        const gap = axis === 'y' ? dy : dx;
+        const push = ((BADGE + 4 - Math.abs(gap)) / 2) * (gap >= 0 ? 1 : -1);
+        if (one.points !== null) one[axis] -= push;
+        if (other.points !== null) other[axis] += push;
+        for (const it of [one, other]) if (it.points !== null) Object.assign(it, inside(it));
       }
     });
   }
