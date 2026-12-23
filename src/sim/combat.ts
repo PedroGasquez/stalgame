@@ -1,4 +1,4 @@
-import { BASIC_ATTACK, DAMAGE } from './data';
+import { BASIC_ATTACK, CLASSES, DAMAGE, ENEMIES, SKILLS } from './data';
 import { spawnDrops } from './drops';
 import type { Enemy, Stat, Vec, World } from './types';
 
@@ -55,11 +55,41 @@ export function nearestEnemy(w: World, from: Vec, range: number): Enemy | null {
   return best;
 }
 
+/** Fraction of a creature's damage that reaches the hero now. */
+export function damageTaken(w: World): number {
+  const shield = (w.buffs.muralha ?? 0) > 0 ? SKILLS.muralha.damageTaken : 1;
+  return CLASSES[w.player.classId].damageTaken * shield;
+}
+
+/** Multiplies the pace of the basic attack. */
+function attackSpeed(w: World): number {
+  if (!((w.buffs.ventoAFavor ?? 0) > 0)) return 1;
+  const { attackSpeed: base, attackSpeedPerLevel } = SKILLS.ventoAFavor;
+  return base + attackSpeedPerLevel * ((w.player.skills.ventoAFavor ?? 1) - 1);
+}
+
+/** The aimed creature first, then the others inside the opening of the blow. */
+function reached(w: World, target: Enemy, range: number, arc: number): Enemy[] {
+  if (!arc) return [target];
+  const { pos } = w.player;
+  const aim = Math.atan2(target.pos.z - pos.z, target.pos.x - pos.x);
+  const others = w.enemies.filter((e) => {
+    if (e === target || e.hp <= 0) return false;
+    const x = e.pos.x - pos.x;
+    const z = e.pos.z - pos.z;
+    if (Math.hypot(x, z) > range + ENEMIES[e.kind].radius) return false;
+    const turn = Math.atan2(z, x) - aim;
+    return Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) <= arc / 2;
+  });
+  return [target, ...others];
+}
+
 export function updateBasicAttack(w: World, dt: number): void {
   const { player } = w;
   player.attackTimer -= dt;
   if (player.attackTimer > 0) return;
-  const target = nearestEnemy(w, player.pos, BASIC_ATTACK.range);
+  const { attack, stat } = CLASSES[player.classId];
+  const target = nearestEnemy(w, player.pos, attack.range);
   if (!target) {
     player.attackTimer = 0; // stay ready, without banking attacks
     return;
@@ -68,6 +98,13 @@ export function updateBasicAttack(w: World, dt: number): void {
   player.attackTimer += Math.max(
     BASIC_ATTACK.minInterval,
     BASIC_ATTACK.interval * (1 - BASIC_ATTACK.reductionPerAgilidade * player.stats.agilidade),
-  );
-  hitEnemy(w, target, BASIC_ATTACK.mult, BASIC_ATTACK.stat[player.classId]);
+  ) / attackSpeed(w);
+  const targets = reached(w, target, attack.range, attack.arc);
+  w.events.push({
+    type: 'attack',
+    classId: player.classId,
+    pos: { ...player.pos },
+    targets: targets.map((e) => ({ ...e.pos })),
+  });
+  for (const e of targets) hitEnemy(w, e, attack.mult, stat);
 }

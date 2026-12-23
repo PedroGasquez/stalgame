@@ -4,10 +4,40 @@ export type Intent = { move: Vec; cast: [boolean, boolean] };
 
 export type Stat = 'forca' | 'agilidade' | 'vigor' | 'mente' | 'sorte';
 
-export type SkillId = 'fagulhas' | 'vagalumes' | 'chuvaDeBrasas' | 'circuloDeVelas';
+export type ClassId = 'aprendiz' | 'espadachim' | 'mago' | 'arqueiro';
 
-/** Skills cast by button, which leave a zone on the ground. */
-export type ZoneSkillId = Extract<SkillId, 'chuvaDeBrasas' | 'circuloDeVelas'>;
+export type SkillId =
+  | 'lampejo'
+  | 'redemoinho' | 'corteDeVento' | 'pancada' | 'muralha'
+  | 'fagulhas' | 'vagalumes' | 'chuvaDeBrasas' | 'circuloDeVelas'
+  | 'flechaPerfurante' | 'lequeDeFlechas' | 'tempestadeDeFlechas' | 'ventoAFavor';
+
+/** Skills cast by button. */
+export type ButtonSkillId = Extract<
+  SkillId,
+  'pancada' | 'muralha' | 'chuvaDeBrasas' | 'circuloDeVelas' | 'tempestadeDeFlechas' | 'ventoAFavor'
+>;
+
+/** Button skills that leave a zone on the ground. */
+export type ZoneSkillId = Extract<ButtonSkillId, 'chuvaDeBrasas' | 'circuloDeVelas' | 'tempestadeDeFlechas'>;
+
+/** Button skills that change the hero for some seconds. */
+export type BuffSkillId = Extract<ButtonSkillId, 'muralha' | 'ventoAFavor'>;
+
+/** Skills that throw something that flies and goes through creatures. */
+export type ProjectileSkillId = Extract<SkillId, 'corteDeVento' | 'flechaPerfurante' | 'lequeDeFlechas'>;
+
+export type Projectile = {
+  id: number;
+  skill: ProjectileSkillId;
+  pos: Vec;
+  /** Unit vector. */
+  dir: Vec;
+  /** Units it can still fly. */
+  left: number;
+  /** Creatures it already went through, each hit once. */
+  hit: number[];
+};
 
 export type Zone = {
   skill: ZoneSkillId;
@@ -35,7 +65,7 @@ export type Player = {
   pos: Vec;
   hp: number;
   maxHp: number;
-  classId: 'aprendiz' | 'acendedora';
+  classId: ClassId;
   baseLevel: number;
   baseXp: number;
   classLevel: number;
@@ -78,7 +108,10 @@ export type GameEvent =
   | { type: 'levelUp'; track: 'base' | 'class' }
   | { type: 'pickup'; kind: Drop['kind']; value: number }
   | { type: 'playerHit'; amount: number }
-  | { type: 'cast'; skill: SkillId; pos: Vec };
+  /** A basic attack went out. targets are the creatures it reached, the aimed one first. */
+  | { type: 'attack'; classId: ClassId; pos: Vec; targets: Vec[] }
+  /** A skill went off, automatic or by button. dir only for the ones that are aimed. */
+  | { type: 'cast'; skill: SkillId; pos: Vec; dir?: Vec };
 
 /** Seeded random source returning values in [0,1). */
 export type Rng = () => number;
@@ -91,10 +124,13 @@ export type World = {
   enemies: Enemy[];
   drops: Drop[];
   pending: Choice[][];
-  /** What each entry of pending came from, in the same order. */
-  pendingKinds: ('attribute' | 'class' | 'classLevel')[];
+  /** What each entry of pending came from, in the same order. classSkill is the first automatic skill of a new class. */
+  pendingKinds: ('attribute' | 'class' | 'classSkill' | 'classLevel')[];
   events: GameEvent[];
   zones: Zone[];
+  projectiles: Projectile[];
+  /** Seconds left of each effect on the hero. Absent or 0 when it is off. */
+  buffs: Partial<Record<BuffSkillId, number>>;
   fagulhas: Burst | null;
   /** Orbit angle, and seconds until each creature (by id) can be touched again. */
   vagalumes: { angle: number; hitTimers: Record<number, number> };

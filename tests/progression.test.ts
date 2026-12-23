@@ -17,10 +17,10 @@ function chooseAll(w: World): void {
   while (w.pending.length) choose(w, 0);
 }
 
-/** An Acendedora at the given class level, with nothing left to choose. */
-function acendedora(seed: number, classLevel = 1): World {
+/** A Mago at the given class level, with nothing left to choose. */
+function mago(seed: number, classLevel = 1): World {
   const w = createWorld(seed);
-  w.player.classId = 'acendedora';
+  w.player.classId = 'mago';
   w.player.classLevel = classLevel;
   w.player.skills = { chuvaDeBrasas: 1 };
   w.player.baseLevel = 30; // out of the way: only class levels are gained
@@ -121,16 +121,16 @@ describe('classe', () => {
     ]);
     for (let i = 0; i < 3; i++) choose(w, 0);
     expect(w.pending[0]).toEqual([
-      { id: 'class:acendedora', kind: 'class', label: 'Virar Acendedora' },
+      { id: 'class:mago', kind: 'class', label: 'Virar Mago' },
     ]);
     choose(w, 0);
-    expect(w.player.classId).toBe('acendedora');
+    expect(w.player.classId).toBe('mago');
     expect(w.player.skills).toEqual({ chuvaDeBrasas: 1 });
     expect(w.pending).toHaveLength(8); // 2 attributes and 6 class levels
   });
 
   it('depois da troca, cada nível de classe dá uma escolha de 3', () => {
-    const w = acendedora(1);
+    const w = mago(1);
     classLevelUp(w);
     expect(w.pending).toHaveLength(1);
     expect(w.pending[0]).toHaveLength(3);
@@ -138,7 +138,7 @@ describe('classe', () => {
   });
 
   it('classe 10 dá circuloDeVelas', () => {
-    const w = acendedora(1, 9);
+    const w = mago(1, 9);
     classLevelUp(w);
     expect(w.player.skills.circuloDeVelas).toBe(1);
     expect(w.pending).toHaveLength(1); // on top of the normal choice
@@ -197,7 +197,7 @@ describe('classe', () => {
   });
 
   it('aprender e melhorar uma skill', () => {
-    const w = acendedora(1);
+    const w = mago(1);
     const pick = (id: string) => {
       while (!w.pending.length || !ids(w).includes(id)) {
         chooseAll(w);
@@ -215,16 +215,16 @@ describe('classe', () => {
   });
 
   it('sem skills para melhorar, oferece 3 atributos', () => {
-    const w = acendedora(1);
+    const w = mago(1);
     w.player.skills = { fagulhas: 5, vagalumes: 5, chuvaDeBrasas: 5, circuloDeVelas: 5 };
     classLevelUp(w);
     expect(w.pending[0].map((c) => c.kind)).toEqual(['stat', 'stat', 'stat']);
   });
 });
 
-describe('Força e a Acendedora', () => {
-  it('o Aprendiz recebe Força; a Acendedora não, em nenhum tipo de escolha', () => {
-    const offered = { aprendiz: new Set<string>(), acendedora: new Set<string>() };
+describe('Força e o Mago', () => {
+  it('o Aprendiz recebe Força; o Mago não, em nenhum tipo de escolha', () => {
+    const offered = { aprendiz: new Set<string>(), espadachim: new Set<string>(), mago: new Set<string>(), arqueiro: new Set<string>() };
     for (let seed = 0; seed < 50; seed++) {
       const w = createWorld(seed);
       // Past the class change, with attributes and class levels already queued behind it.
@@ -237,15 +237,15 @@ describe('Força e a Acendedora', () => {
         choose(w, 0);
         if (!w.pending.length && w.player.baseLevel < 14) gainXp(w, 3000); // new entries too
       }
-      const skilled = acendedora(seed);
+      const skilled = mago(seed);
       skilled.player.skills = { fagulhas: 5, vagalumes: 5, chuvaDeBrasas: 5, circuloDeVelas: 5 };
       classLevelUp(skilled); // only attributes are left to offer
-      for (const id of ids(skilled)) offered.acendedora.add(`classLevel ${id}`);
+      for (const id of ids(skilled)) offered.mago.add(`classLevel ${id}`);
     }
     expect(offered.aprendiz).toContain('attribute stat:forca');
-    expect([...offered.acendedora].filter((id) => id.includes('forca'))).toEqual([]);
+    expect([...offered.mago].filter((id) => id.includes('forca'))).toEqual([]);
     for (const id of ['attribute stat:mente', 'classLevel stat:mente']) {
-      expect(offered.acendedora).toContain(id);
+      expect(offered.mago).toContain(id);
     }
   });
 
@@ -257,7 +257,7 @@ describe('Força e a Acendedora', () => {
     choose(w, 3); // Mente
     expect(w.player.stats).toMatchObject({ forca: 3, mente: 2 });
     choose(w, 0);
-    expect(w.player.classId).toBe('acendedora');
+    expect(w.player.classId).toBe('mago');
     expect(w.player.stats).toEqual({ forca: 1, agilidade: 1, vigor: 1, mente: 4, sorte: 1 });
   });
 });

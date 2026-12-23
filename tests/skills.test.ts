@@ -11,9 +11,10 @@ const still: Intent = { move: { x: 0, z: 0 }, cast: [false, false] };
 const pressQ: Intent = { move: { x: 0, z: 0 }, cast: [true, false] };
 const pressE: Intent = { move: { x: 0, z: 0 }, cast: [false, true] };
 
-/** A world whose hero knows exactly the given skills. */
+/** A Mago who knows exactly the given skills. */
 function world(skills: Partial<Record<SkillId, number>>): World {
   const w = createWorld(1);
+  w.player.classId = 'mago';
   w.player.skills = skills;
   return w;
 }

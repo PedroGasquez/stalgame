@@ -106,7 +106,7 @@ describe('ataque básico', () => {
     expect(count(100)).toBe(27); // floor of 0.3 s
 
     const w = createWorld(1);
-    w.player.classId = 'acendedora';
+    w.player.classId = 'mago';
     w.player.stats.mente = 100;
     sturdy(w, 'bulim', 5);
     step(w, still, DT);

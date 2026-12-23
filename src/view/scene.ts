@@ -131,9 +131,11 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   heroArt.enabled = true;
   creatureArt.bulim!.enabled = true;
 
-  const heroShapes = {
+  const heroShapes: Record<Player['classId'], THREE.BufferGeometry> = {
     aprendiz: mergeGeometries(heroParts(COLORS.cream, COLORS.petrol, COLORS.brass)),
-    acendedora: mergeGeometries(heroParts(COLORS.ember, COLORS.wine, COLORS.cream)),
+    espadachim: mergeGeometries(heroParts(COLORS.cream, COLORS.wine, COLORS.brass)),
+    mago: mergeGeometries(heroParts(COLORS.ember, COLORS.wine, COLORS.cream)),
+    arqueiro: mergeGeometries(heroParts(COLORS.cream, COLORS.moss, COLORS.brass)),
   };
   // Drawn after everything else over a clean depth buffer: a crowd never hides the hero.
   const heroMaterial = solid.clone();
@@ -263,7 +265,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   function afterStep(w: World): void {
     // The basic attack restarts its timer, and its hit is the first one of the step.
     let basicAttack = w.player.attackTimer > attackTimerBefore;
-    const isMage = w.player.classId === 'acendedora';
+    const isMage = w.player.classId === 'mago';
     for (const e of w.events) {
       switch (e.type) {
         case 'damage':

@@ -1,4 +1,5 @@
 // Every balance number of the game lives in this file.
+import type { ButtonSkillId, ClassId, SkillId, Stat } from './types';
 
 export const HERO = {
   /** Units per second. */
@@ -55,10 +56,45 @@ export const BASIC_ATTACK = {
   interval: 0.8,
   minInterval: 0.3,
   reductionPerAgilidade: 0.02,
-  range: 7,
-  mult: 1,
-  stat: { aprendiz: 'forca', acendedora: 'mente' },
-} as const;
+};
+
+type ClassData = {
+  /** Scales the damage of the basic attack and of every skill. */
+  stat: Stat;
+  /** arc is the opening of the blow, in radians; 0 reaches only the aimed creature. */
+  attack: { range: number; mult: number; arc: number };
+  /** Fraction of the contact damage the hero takes. */
+  damageTaken: number;
+  /** Learned by class levels. */
+  autos: SkillId[];
+  /** Q, given with the class, and E, given at LEVELING.secondButtonAtClassLevel. */
+  buttons: ButtonSkillId[];
+};
+
+export const CLASSES: Record<ClassId, ClassData> = {
+  aprendiz: { stat: 'forca', attack: { range: 7, mult: 1, arc: 0 }, damageTaken: 1, autos: ['lampejo'], buttons: [] },
+  espadachim: {
+    stat: 'forca',
+    attack: { range: 3, mult: 1.1, arc: 2.4 },
+    damageTaken: 0.7,
+    autos: ['redemoinho', 'corteDeVento'],
+    buttons: ['pancada', 'muralha'],
+  },
+  mago: {
+    stat: 'mente',
+    attack: { range: 7, mult: 1, arc: 0 },
+    damageTaken: 1,
+    autos: ['fagulhas', 'vagalumes'],
+    buttons: ['chuvaDeBrasas', 'circuloDeVelas'],
+  },
+  arqueiro: {
+    stat: 'agilidade',
+    attack: { range: 10, mult: 1, arc: 0 },
+    damageTaken: 1,
+    autos: ['flechaPerfurante', 'lequeDeFlechas'],
+    buttons: ['tempestadeDeFlechas', 'ventoAFavor'],
+  },
+};
 
 export const LEVELING = {
   /** XP to leave level 1, and how much the requirement grows per level. */
@@ -68,23 +104,50 @@ export const LEVELING = {
   classGrowth: 1.3,
   /** Fraction of maximum HP healed by each base level. */
   baseHeal: 0.2,
-  /** Base level that offers the class change. */
-  classAtBaseLevel: 5,
-  /** Class level that grants Círculo de Velas. */
-  circleAtClassLevel: 10,
+  /** Class level that offers the three classes. */
+  changeAtClassLevel: 10,
+  /** Class level that gives the second button skill. */
+  secondButtonAtClassLevel: 15,
   /** Options offered by a class level. */
   classChoices: 3,
   maxSkillLevel: 5,
 };
 
-/** Stat that scales the damage of every skill. */
-export const SKILL_STAT = 'mente';
-
 /** Cooldowns and intervals are in seconds, distances in units. */
 export const SKILLS = {
+  // ---- Aprendiz
+  lampejo: { cooldown: 4, radius: 3, mult: 0.8, multPerLevel: 0.3 },
+  // ---- Espadachim
+  redemoinho: { cooldown: 3, radius: 3.2, mult: 0.9, multPerLevel: 0.25, push: 0.5 },
+  corteDeVento: { cooldown: 2.5, range: 9, speed: 14, radius: 1.1, mult: 1, multPerLevel: 0.3 },
+  pancada: { cooldown: 11, range: 6, radius: 5, mult: 4, multPerLevel: 1, push: 2.5 },
+  muralha: {
+    cooldown: 18, duration: 6,
+    /** Fraction of the damage that still gets through, on top of the class's own. */
+    damageTaken: 0.3,
+    /** Hurts what is this close, every interval. */
+    radius: 1.8, interval: 0.5, mult: 0.8, multPerLevel: 0.25,
+  },
+  // ---- Arqueiro
+  flechaPerfurante: { cooldown: 2.2, range: 14, speed: 24, radius: 0.5, mult: 1.6, multPerLevel: 0.4 },
+  lequeDeFlechas: {
+    cooldown: 3, range: 9, speed: 20, radius: 0.4, mult: 0.7, multPerLevel: 0.1,
+    count: 5, countPerLevel: 1,
+    /** Opening of the fan, in radians. */
+    arc: 1,
+  },
+  tempestadeDeFlechas: {
+    cooldown: 13, range: 14, radius: 5.5, duration: 4.5, interval: 0.45, mult: 0.8, multPerLevel: 0.2, push: 0,
+  },
+  ventoAFavor: {
+    cooldown: 20, duration: 6,
+    /** Walking and attack speed are multiplied by these. */
+    speed: 1.4, attackSpeed: 1.8, attackSpeedPerLevel: 0.15,
+  },
+  // ---- Mago
   fagulhas: {
     cooldown: 2.5,
-    range: BASIC_ATTACK.range,
+    range: 7,
     hits: 3,
     hitsPerLevel: 1,
     /** Between the hits of one burst. */

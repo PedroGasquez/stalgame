@@ -1,20 +1,6 @@
 import { HERO, LEVELING } from './data';
+import { SKILL_NAMES, STAT_NAMES } from './names';
 import type { Choice, Player, SkillId, Stat, World } from './types';
-
-const STAT_NAMES: Record<Stat, string> = {
-  forca: 'Força',
-  agilidade: 'Agilidade',
-  vigor: 'Vigor',
-  mente: 'Mente',
-  sorte: 'Sorte',
-};
-
-const SKILL_NAMES: Record<SkillId, string> = {
-  fagulhas: 'Fagulhas',
-  vagalumes: 'Vagalumes',
-  chuvaDeBrasas: 'Chuva de Brasas',
-  circuloDeVelas: 'Círculo de Velas',
-};
 
 type PendingKind = World['pendingKinds'][number];
 
@@ -29,10 +15,10 @@ export function classXpToNext(level: number): number {
   return Math.round(LEVELING.classXp * LEVELING.classGrowth ** (level - 1));
 }
 
-/** One option per attribute the class uses: Força does nothing for an Acendedora. */
+/** One option per attribute the class uses: Força does nothing for a Mago. */
 const statChoices = ({ classId }: Player): Choice[] =>
   (Object.keys(STAT_NAMES) as Stat[])
-    .filter((stat) => stat !== 'forca' || classId !== 'acendedora')
+    .filter((stat) => stat !== 'forca' || classId !== 'mago')
     .map((stat) => ({ id: `stat:${stat}`, kind: 'stat', label: `${STAT_NAMES[stat]} +1` }));
 
 /** Distinct random options among new skills, upgrades and attributes. */
@@ -61,7 +47,7 @@ function classLevelChoices(w: World): Choice[] {
 function choicesFor(w: World, kind: PendingKind): Choice[] {
   if (kind === 'attribute') return statChoices(w.player);
   if (kind === 'classLevel') return classLevelChoices(w);
-  return [{ id: 'class:acendedora', kind: 'class', label: 'Virar Acendedora' }];
+  return [{ id: 'class:mago', kind: 'class', label: 'Virar Mago' }];
 }
 
 function queue(w: World, kind: PendingKind): void {
@@ -71,7 +57,7 @@ function queue(w: World, kind: PendingKind): void {
 
 function grantCircle(w: World): void {
   const { player } = w;
-  if (player.classId !== 'acendedora' || player.classLevel < LEVELING.circleAtClassLevel) return;
+  if (player.classId !== 'mago' || player.classLevel < LEVELING.secondButtonAtClassLevel) return;
   player.skills.circuloDeVelas ??= 1;
 }
 
@@ -82,7 +68,7 @@ function gainBaseLevels(w: World): void {
     player.baseLevel++;
     player.hp = Math.min(player.maxHp, player.hp + player.maxHp * LEVELING.baseHeal);
     w.events.push({ type: 'levelUp', track: 'base' });
-    if (player.baseLevel === LEVELING.classAtBaseLevel) queue(w, 'class');
+    if (player.baseLevel === 5) queue(w, 'class');
     queue(w, 'attribute');
   }
 }
@@ -109,9 +95,9 @@ export function gainXp(w: World, amount: number): void {
   if (w.pending.length) w.status = 'choosing';
 }
 
-function becomeAcendedora(w: World): void {
+function becomeMago(w: World): void {
   const { player } = w;
-  player.classId = 'acendedora';
+  player.classId = 'mago';
   player.stats.mente += player.stats.forca - HERO.startingStat;
   player.stats.forca = HERO.startingStat;
   player.skills.chuvaDeBrasas = 1;
@@ -123,7 +109,7 @@ function apply(w: World, { id }: Choice): void {
   const { player } = w;
   const [type, key] = id.split(':');
   if (type === 'class') {
-    becomeAcendedora(w);
+    becomeMago(w);
   } else if (type === 'stat') {
     player.stats[key as Stat]++;
     if (key === 'vigor') {

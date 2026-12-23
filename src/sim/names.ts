@@ -1,0 +1,34 @@
+import type { ClassId, SkillId, Stat } from './types';
+
+// Names the player reads, the same everywhere.
+
+export const CLASS_NAMES: Record<ClassId, string> = {
+  aprendiz: 'Aprendiz',
+  espadachim: 'Espadachim',
+  mago: 'Mago',
+  arqueiro: 'Arqueiro',
+};
+
+export const STAT_NAMES: Record<Stat, string> = {
+  forca: 'Força',
+  agilidade: 'Agilidade',
+  vigor: 'Vigor',
+  mente: 'Mente',
+  sorte: 'Sorte',
+};
+
+export const SKILL_NAMES: Record<SkillId, string> = {
+  lampejo: 'Lampejo',
+  redemoinho: 'Redemoinho',
+  corteDeVento: 'Corte de Vento',
+  pancada: 'Pancada no Chão',
+  muralha: 'Muralha de Pano',
+  fagulhas: 'Fagulhas',
+  vagalumes: 'Vagalumes',
+  chuvaDeBrasas: 'Chuva de Brasas',
+  circuloDeVelas: 'Círculo de Velas',
+  flechaPerfurante: 'Flecha Perfurante',
+  lequeDeFlechas: 'Leque de Flechas',
+  tempestadeDeFlechas: 'Tempestade de Flechas',
+  ventoAFavor: 'Vento a Favor',
+};

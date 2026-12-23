@@ -36,14 +36,14 @@ const SKILL_BUTTONS: { skill: ZoneSkillId; name: string; key: string; lock: stri
     skill: 'chuvaDeBrasas',
     name: 'Chuva de Brasas',
     key: 'Q',
-    lock: `Base ${LEVELING.classAtBaseLevel}`,
+    lock: `Classe ${LEVELING.changeAtClassLevel}`,
     icon: '<path d="M10 4c4 6 5 8 5 11a5 5 0 0 1-10 0c0-3 2-6 5-11zM27 2c3 5 4 7 4 9a4 4 0 0 1-8 0c0-2 1-5 4-9zM24 19c4 6 6 9 6 12a6 6 0 0 1-12 0c0-4 3-7 6-12z"/>',
   },
   {
     skill: 'circuloDeVelas',
     name: 'Círculo de Velas',
     key: 'E',
-    lock: `Classe ${LEVELING.circleAtClassLevel}`,
+    lock: `Classe ${LEVELING.secondButtonAtClassLevel}`,
     icon: '<path d="M18 2c3 3 3 6 0 8-3-2-3-5 0-8zM16 12h4v9h-4zM6 11c3 3 3 6 0 8-3-2-3-5 0-8zM4 21h4v9H4zM30 11c3 3 3 6 0 8-3-2-3-5 0-8zM28 21h4v9h-4zM18 22c3 3 3 5 0 7-3-2-3-4 0-7zM16 30h4v5h-4z"/>',
   },
 ];
@@ -93,12 +93,12 @@ const plus = (count: number, noun: string) => `+${count} ${noun}${count === 1 ? 
 
 /** What each point does now, for the current class and level. */
 function describeStat(w: World, stat: Stat): string {
-  const mage = w.player.classId === 'acendedora';
+  const mage = w.player.classId === 'mago';
   const effect: Record<Stat, string> = {
     forca: 'Seu ataque básico bate mais forte',
     agilidade: 'Anda e ataca mais rápido',
     vigor: `+${HERO.hpPerVigor} de vida máxima`,
-    mente: mage ? 'Ataque e skills batem mais forte' : 'Skills da Acendedora batem mais forte',
+    mente: mage ? 'Ataque e skills batem mais forte' : 'Skills do Mago batem mais forte',
     sorte: `+${formatPercent(DAMAGE.critPerSorte)} de chance de crítico`,
   };
   return `${effect[stat]}. Agora:\u00a0${w.player.stats[stat]}`;
@@ -264,6 +264,7 @@ export function createHud(
     const [title, subtitle] = {
       attribute: [`Base ${baseLevel}!`, 'Ganhe 1 ponto de atributo'],
       class: ['Chegou a sua hora', 'O Aprendiz encontra um caminho'],
+      classSkill: ['Primeira skill', 'Escolha 1'],
       classLevel: [`Classe ${classLevel}!`, 'Escolha 1 reforço'],
     }[w.pendingKinds[0]];
     const more = w.pending.length - 1;

@@ -249,12 +249,12 @@ describe('HeroSprite', () => {
     expect(drawn()).toBe(pictures[0]);
   });
 
-  it('a Acendedora troca o gorro para vinho e o cachecol para brasa, em todas as folhas', () => {
+  it('o Mago troca o gorro para vinho e o cachecol para brasa, em todas as folhas', () => {
     const { sprite, pictures } = build();
     const dressed = () => pictures.map(({ material }) => material.uniforms.dressed.value);
     sprite.draw(0, hero);
     expect(dressed()).toEqual([false, false, false]);
-    sprite.draw(0, { ...hero, classId: 'acendedora' });
+    sprite.draw(0, { ...hero, classId: 'mago' });
     expect(dressed()).toEqual([true, true, true]);
     for (const [name, color] of [['cap', COLORS.wine], ['scarf', COLORS.ember]] as const) {
       const shown = pictures[0].material.uniforms[name].value as THREE.Color;

@@ -1,3 +1,4 @@
+import { damageTaken } from './combat';
 import {
   ARENA_RADIUS,
   CONTACT_COOLDOWN,
@@ -116,8 +117,9 @@ function touch(w: World, e: Enemy, dt: number): void {
   const distance = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
   if (distance > radius + HERO_RADIUS + CONTACT_SLACK) return;
   e.contactTimer = CONTACT_COOLDOWN;
-  player.hp = Math.max(0, player.hp - damage);
-  w.events.push({ type: 'playerHit', amount: damage });
+  const amount = damage * damageTaken(w);
+  player.hp = Math.max(0, player.hp - amount);
+  w.events.push({ type: 'playerHit', amount });
 }
 
 /** Spawns, moves and separates the creatures, then applies contact damage. */

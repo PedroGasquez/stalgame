@@ -247,7 +247,7 @@ async function play(browser, url, device) {
       cards++;
       await sleep(CARD_GUARD);
     }
-    const skilled = await read("player.classId === 'acendedora' && 'chuvaDeBrasas' in player.skills");
+    const skilled = await read("player.classId === 'mago' && 'chuvaDeBrasas' in player.skills");
     check('todas as escolhas seguidas aparecem e o jogo volta', skilled, `${cards} escolhas`);
 
     await page.evaluate(() => {

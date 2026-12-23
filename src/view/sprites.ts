@@ -465,7 +465,7 @@ export class HeroSprite {
       : this.motion.update(dt, hero.speed);
     this.look.tint.value.setRGB(1 + flash * 3, 1 - flash * 0.5, 1 - flash * 0.5);
     this.look.roll.value = fallen ? FALLEN_ROLL : 0;
-    this.look.dressed.value = hero.classId === 'acendedora';
+    this.look.dressed.value = hero.classId === 'mago';
     const batch = this.batches[sheet];
     batch.add(fallen ? { x: pos.x + FALLEN_SHIFT, z: pos.z } : pos, this.direction, frame, 0, 1);
     batch.end();

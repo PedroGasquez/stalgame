@@ -1,5 +1,5 @@
 import { updateBasicAttack } from './combat';
-import { ARENA_RADIUS, HERO, MATCH_DURATION } from './data';
+import { ARENA_RADIUS, HERO, MATCH_DURATION, SKILLS } from './data';
 import { updateDrops } from './drops';
 import { updateEnemies } from './enemies';
 import { createRng } from './rng';
@@ -38,6 +38,8 @@ export function createWorld(seed: number): World {
     pendingKinds: [],
     events: [],
     zones: [],
+    projectiles: [],
+    buffs: {},
     fagulhas: null,
     vagalumes: { angle: 0, hitTimers: {} },
     nextId: 1,
@@ -47,9 +49,10 @@ export function createWorld(seed: number): World {
 }
 
 /** Intent longer than 1 is normalised; shorter vectors (analog stick) keep their magnitude. */
-function movePlayer(player: Player, { move }: Intent, dt: number): void {
+function movePlayer({ player, buffs }: World, { move }: Intent, dt: number): void {
+  const wind = (buffs.ventoAFavor ?? 0) > 0 ? SKILLS.ventoAFavor.speed : 1;
   const length = Math.max(1, Math.hypot(move.x, move.z));
-  const distance = HERO.speed * (1 + HERO.speedPerAgilidade * player.stats.agilidade) * dt;
+  const distance = HERO.speed * (1 + HERO.speedPerAgilidade * player.stats.agilidade) * wind * dt;
   const x = player.pos.x + (move.x / length) * distance;
   const z = player.pos.z + (move.z / length) * distance;
   const outside = Math.max(1, Math.hypot(x, z) / ARENA_RADIUS);
@@ -62,7 +65,7 @@ export function step(w: World, intent: Intent, dt: number): void {
   w.events.length = 0;
   if (w.status !== 'playing') return;
   w.time += dt;
-  movePlayer(w.player, intent, dt);
+  movePlayer(w, intent, dt);
   updateEnemies(w, dt);
   if (w.player.hp <= 0) {
     w.status = 'lost';
