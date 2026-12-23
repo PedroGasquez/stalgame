@@ -9,6 +9,8 @@ import { SKY, SOIL, SUN, SUNLIGHT } from './light';
 // colours, and each side of the field is a single mesh.
 
 type Paint = (x: number, y: number, z: number) => THREE.Color;
+/** Whatever gathers shapes: the forgotten things below also stand in the village (villagebuild.ts). */
+type Gathers = { add(shape: THREE.BufferGeometry, place: THREE.Matrix4, paint: Paint, floor?: number): void };
 /** x and z of its three corners. */
 type Triangle = number[];
 
@@ -94,7 +96,7 @@ const CORAL = 0xc8434d;
 const PAPER = 0xf6ead0;
 
 /** A spool of thread, standing on 0, 2 wide and 2.3 tall. */
-function spool(pile: Pile, place: THREE.Matrix4, thread: number, floor: number): void {
+export function spool(pile: Gathers, place: THREE.Matrix4, thread: number, floor: number): void {
   const belly = (y: number) => 0.74 + 0.1 * Math.sin(((y - 0.2) / 1.9) * Math.PI);
   const rim = (y: number): [number, number][] => [[0.55, y], [1, y], [1.03, y + 0.1], [1, y + 0.2], [0.5, y + 0.2]];
   const windings = Array.from({ length: 27 }, (_, i): [number, number] => {
@@ -112,7 +114,7 @@ function spool(pile: Pile, place: THREE.Matrix4, thread: number, floor: number):
 }
 
 /** A button lying on 0, 2 wide, with four holes. */
-function button(pile: Pile, place: THREE.Matrix4, tint: number, thread?: number, floor?: number): void {
+export function button(pile: Gathers, place: THREE.Matrix4, tint: number, thread?: number, floor?: number): void {
   const face = new THREE.Shape().absarc(0, 0, 0.8, 0, TAU);
   for (let i = 0; i < 4; i++) {
     const a = ((i + 0.5) * TAU) / 4;
@@ -130,7 +132,7 @@ function button(pile: Pile, place: THREE.Matrix4, tint: number, thread?: number,
 }
 
 /** An open book lying on 0, 2.9 wide and 2 deep, whose lines are read from +z. */
-function openBook(pile: Pile, place: THREE.Matrix4, cover: number, floor: number): void {
+export function openBook(pile: Gathers, place: THREE.Matrix4, cover: number, floor: number): void {
   const page = (u: number) => 0.13 + 0.17 * Math.sin(Math.PI * u ** 0.55) + 0.03 * (1 - u);
   /** A strip that follows the page, between two distances from the spine. */
   const strip = (side: number, from: number, to: number, front: number, back: number, lift: number, pieces: number) => {
@@ -185,7 +187,7 @@ function openBook(pile: Pile, place: THREE.Matrix4, cover: number, floor: number
 }
 
 /** A closed book lying on 0, 1.5 wide, 0.42 thick and 2 deep, with its spine on the left. */
-function closedBook(pile: Pile, place: THREE.Matrix4, cover: number, floor: number): void {
+export function closedBook(pile: Gathers, place: THREE.Matrix4, cover: number, floor: number): void {
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number, casts = false) =>
     pile.add(new THREE.BoxGeometry(w, h, d).translate(x, y, z), place, plain(hex), casts ? floor : undefined);
   for (let layer = 0; layer < 5; layer++) box(1.36, 0.066, 1.88, 0.02, 0.078 + layer * 0.066, 0, layer % 2 ? 0xcbb68c : 0xf0e2c2);
@@ -200,7 +202,7 @@ function closedBook(pile: Pile, place: THREE.Matrix4, cover: number, floor: numb
 }
 
 /** A pencil standing on 0, 0.32 wide, with its eraser up. */
-function pencil(pile: Pile, place: THREE.Matrix4, tall: number, tint: number): void {
+export function pencil(pile: Gathers, place: THREE.Matrix4, tall: number, tint: number): void {
   const body = new THREE.CylinderGeometry(0.16, 0.16, tall - 0.36, 6).translate(0, (tall - 0.36) / 2, 0).toNonIndexed();
   body.computeVertexNormals(); // six flat sides
   pile.add(body, place, rooted(tint, tall * 0.4));

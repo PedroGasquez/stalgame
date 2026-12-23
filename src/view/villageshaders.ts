@@ -216,6 +216,7 @@ export const quiltMaterial = (shared: VillageUniforms) => material(
       ${FINISH}
     }
   `,
+  { side: THREE.DoubleSide },
 );
 
 /** Everything that is only light: halos, dust in the sun and the embers of the forge. */

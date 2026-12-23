@@ -19,7 +19,7 @@ type Bend = [x: number, z: number, half: number];
 const PACE = 0.5;
 
 /** A smooth curve through every bend. */
-function way(bends: Bend[]): Way {
+export function way(bends: Bend[]): Way {
   const points: Way = [];
   let along = 0;
   for (let i = 0; i + 1 < bends.length; i++) {

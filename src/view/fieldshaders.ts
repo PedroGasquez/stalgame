@@ -321,8 +321,11 @@ const CUT: THREE.ShaderMaterialParameters = {
   blendDstAlpha: THREE.OneFactor,
 };
 
-/** Cards that stay where they were put: trees, bushes, stones. position goes from 0 to 1 in the card. */
-export function cardMaterial(shared: FieldUniforms, cards: THREE.Texture): THREE.ShaderMaterial {
+/**
+ * Cards that stay where they were put: trees, bushes, stones. position goes from 0 to 1 in the card.
+ * Outside a circle of this size, the arena, they have the depth of something standing.
+ */
+export function cardMaterial(shared: FieldUniforms, cards: THREE.Texture, low = ARENA_RADIUS + 0.5): THREE.ShaderMaterial {
   return material(
     { ...shared, cards: { value: cards } },
     /* glsl */ `
@@ -346,7 +349,7 @@ export function cardMaterial(shared: FieldUniforms, cards: THREE.Texture): THREE
         // Flat to the camera. Outside the arena it has the depth of something standing, and hides
         // what is behind it; inside, it never hides anything.
         vec2 p = place.xz;
-        float outside = step(${glsl(ARENA_RADIUS + 0.5)}, length(p));
+        float outside = step(${glsl(low)}, length(p));
         // What is painted below its foot lies on the ground, nearer than the foot.
         float near = max(0.0, -corner.y) * ${glsl(1 / Math.tan(TILT))};
         vec4 depth = projectionMatrix * vec4(mvPosition.xy, near + mix(lowDepth(mvPosition.z, high), mvPosition.z + high * ${glsl(Math.tan(TILT))}, outside), 1.0);
