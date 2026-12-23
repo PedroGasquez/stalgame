@@ -766,6 +766,8 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
 
   resize();
   return {
+    /** The village draws with it too: a page has one graphics context. */
+    renderer,
     render,
     resize,
     beforeStep,
