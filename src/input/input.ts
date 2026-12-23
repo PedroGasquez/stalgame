@@ -91,7 +91,7 @@ export function createInput(
       return;
     }
     if (e.pointerType === 'mouse' || stick.pointer >= 0) return;
-    if (e.clientX > target.innerWidth / 2 || element.closest('button, .overlay, .found-card')) return;
+    if (e.clientX > target.innerWidth / 2 || element.closest('button, .overlay, .found-card, .v-layer')) return;
     stick.pointer = e.pointerId;
     stick.startX = e.clientX;
     stick.startY = e.clientY;

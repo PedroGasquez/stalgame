@@ -1,4 +1,5 @@
-import { CLASSES, KING } from '../sim/data';
+import { createSave, SAVE_KEY, type Save } from '../save';
+import { CARDS, CLASSES, KING } from '../sim/data';
 import { baseXpToNext, choose, classXpToNext, gainXp } from '../sim/progression';
 import type { ClassId, World } from '../sim/types';
 import type { SpriteSource } from './sprites';
@@ -17,6 +18,37 @@ const DRAWN: Record<SpriteSource<unknown>['state'], string> = {
 const KING_LEVEL = 20;
 /** Seconds before the warning where the jump lands. */
 const LEAD = 1;
+
+/** What the rich village hands out, to try everything at once. */
+const RICH = { sucata: 20_000, retalhos: 100, copies: 4 };
+
+/**
+ * The save of the page, which "Vila rica" can trade for a rich copy of it, kept only in memory:
+ * what is bought or found from then on is never written over the real one.
+ */
+export function createSwitchableSave(storage: () => Storage = () => window.localStorage): Save & { makeRich(): void } {
+  let current = createSave(storage);
+  function makeRich(): void {
+    let data: { sucata?: number; retalhos?: number; album?: Record<string, number> } = {};
+    try {
+      data = JSON.parse(storage().getItem(SAVE_KEY) ?? '{}') ?? {};
+    } catch {
+      // Nothing to copy.
+    }
+    const album = Object.fromEntries(Object.keys(CARDS).map((card) => [card, (data.album?.[card] ?? 0) + RICH.copies]));
+    let kept = JSON.stringify({
+      ...data,
+      album,
+      sucata: (data.sucata ?? 0) + RICH.sucata,
+      retalhos: (data.retalhos ?? 0) + RICH.retalhos,
+    });
+    const memory = { getItem: () => kept, setItem: (_: string, value: string) => void (kept = value) } as unknown as Storage;
+    current = createSave(() => memory);
+  }
+  return new Proxy({} as Save & { makeRich(): void }, {
+    get: (_, key) => (key === 'makeRich' ? makeRich : Reflect.get(current, key)),
+  });
+}
 
 /** XP from one level of a track to another. */
 const xpBetween = (from: number, to: number, next: (level: number) => number) => {
@@ -56,6 +88,7 @@ export function createTestPanel(
     read(): { fps: number; creatures: number };
     addCrowd(): void;
     callKing(): void;
+    richVillage?(): void;
     sprites: { heroi: SpriteSource<unknown>; bulim: SpriteSource<unknown> };
   },
 ): { update(now: number): void } {
@@ -86,6 +119,15 @@ export function createTestPanel(
   });
   // Last, so that the others keep their places.
   addButton(() => on.callKing()).textContent = 'Chamar o Rei';
+  if (on.richVillage) {
+    const rich = addButton(() => {
+      on.richVillage!();
+      rich.textContent = 'Vila rica ligada (não grava)';
+      rich.disabled = true;
+    });
+    rich.textContent = 'Vila rica';
+    rich.className = 'rich';
+  }
   root.prepend(panel); // first, so that the cards and the pause cover it
 
   let shownAt = -Infinity;

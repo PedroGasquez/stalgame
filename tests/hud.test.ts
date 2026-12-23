@@ -671,3 +671,102 @@ describe('texto das cartas', () => {
     expect(describeCard('relojimDourado')).toBe('O golpe crítico vale o triplo em vez do dobro');
   });
 });
+
+describe('a vila e o jogo', () => {
+  const handlers = () => ({ choose: vi.fn(), restart: vi.fn(), pause: vi.fn(), play: vi.fn(), village: vi.fn() });
+  let on: ReturnType<typeof handlers>;
+  let page: HTMLElement;
+  let screen: ReturnType<typeof createHud>;
+  let save: ReturnType<typeof createSave>;
+  const q = <T extends HTMLElement = HTMLButtonElement>(selector: string) => page.querySelector<T>(selector)!;
+  const shown = () => (q('.overlay').hidden ? 'none' : q('.overlay').dataset.screen);
+  const click = (selector: string) => {
+    vi.advanceTimersByTime(310);
+    q(selector).click();
+  };
+  const build = (data: Record<string, unknown> = {}) => {
+    localStorage.clear();
+    localStorage.setItem('stalgame.save', JSON.stringify(data));
+    on = handlers();
+    page = document.createElement('div');
+    document.body.replaceChildren(page);
+    save = createSave();
+    screen = createHud(page, on, save);
+  };
+
+  it('o título leva à vila', () => {
+    build();
+    screen.title();
+    screen.update(w, false);
+    click('[data-action="village"]');
+    expect(on.village).toHaveBeenCalledOnce();
+  });
+
+  it('o fim da partida leva de volta à vila, e Jogar de novo segue direto', () => {
+    build();
+    w.status = 'lost';
+    screen.update(w, false);
+    click('[data-action="village"]');
+    expect(on.village).toHaveBeenCalledOnce();
+    expect(on.restart).not.toHaveBeenCalled();
+  });
+
+  it('na vila a tela fica livre, e Esc não pausa a partida', () => {
+    build();
+    screen.title();
+    screen.update(w, false);
+    screen.enterVillage();
+    expect([shown(), page.classList.contains('in-village'), screen.inMenu()]).toEqual(['none', true, false]);
+    press('Escape');
+    expect(on.pause).not.toHaveBeenCalled();
+    screen.leaveVillage();
+    expect(page.classList.contains('in-village')).toBe(false);
+  });
+
+  it.each(['album', 'ranking', 'options'] as const)('%s abre por cima da vila e volta com o botão ou Esc', (name) => {
+    build();
+    screen.update(w, false);
+    screen.enterVillage();
+    const closed = vi.fn();
+    screen.open(name, closed);
+    expect(shown()).toBe(name);
+    click('[data-action="back"]');
+    expect([shown(), closed.mock.calls.length]).toEqual(['none', 1]);
+    screen.open(name, closed);
+    vi.advanceTimersByTime(310);
+    press('Escape');
+    expect([shown(), closed.mock.calls.length]).toEqual(['none', 2]);
+    expect(on.pause).not.toHaveBeenCalled();
+  });
+
+  it('o álbum mostra os lugares costurados, e os outros trancados', () => {
+    build({ slots: 3, album: { bulim: 3 }, equipped: ['bulim', 'bulim'] });
+    screen.title();
+    screen.update(w, false);
+    click('[data-action="album"]');
+    expect(page.querySelectorAll('.slot')).toHaveLength(4);
+    expect(page.querySelectorAll('.slot.locked')).toHaveLength(1);
+    click('[data-tile="bulim"] [data-equip]');
+    expect(save.equipped).toHaveLength(3);
+  });
+
+  it('o título mostra os retalhos guardados, se houver', () => {
+    build({ retalhos: 7, sucata: 12 });
+    screen.title();
+    screen.update(w, false);
+    expect(q('.note').textContent).toBe('Sucata guardada: 12 · Retalhos: 7');
+  });
+
+  it('na partida o nome ganha o nível da arma, e a janela e a pausa mostram 4 lugares', () => {
+    build();
+    const armed = createWorld(1, ['bulim'], { slots: 4, weapons: { espadachim: 7, mago: 0, arqueiro: 0 } });
+    screen.update(armed, false);
+    expect(q<HTMLElement>('.weapon-level').hidden).toBe(true);
+    armed.player.classId = 'espadachim';
+    screen.update(armed, false);
+    expect(q<HTMLElement>('.weapon-level').textContent).toBe('+7');
+    expect(page.querySelectorAll('.status .equip-slot')).toHaveLength(4);
+    screen.update(armed, true);
+    expect(page.querySelectorAll('.panel .equip-slot')).toHaveLength(4);
+  });
+});

@@ -229,7 +229,7 @@ describe('os sons da vila', () => {
     const node = ctx.createOscillator;
     ctx.createOscillator = () => {
       const osc = node();
-      osc.frequency.setValueAtTime = (value: number) => void heard.push(value);
+      osc.frequency.setValueAtTime = ((value: number) => void heard.push(value)) as unknown as () => void;
       return osc;
     };
     const sound = createSound(() => ctx as unknown as AudioContext);

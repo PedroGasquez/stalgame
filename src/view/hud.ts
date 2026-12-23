@@ -1,8 +1,8 @@
 import { createSave, type Placing, type Run, type Save } from '../save';
-import { CARD_SLOTS, CARDS, CLASSES, KING, LEVELING, MATCH_DURATION, SKILLS } from '../sim/data';
-import { CARD_NAMES, CLASS_NAMES, KING_NAME, SKILL_NAMES } from '../sim/names';
+import { CARDS, CLASSES, KING, LEVELING, MATCH_DURATION, MAX_CARD_SLOTS, SKILLS } from '../sim/data';
+import { CARD_NAMES, CLASS_NAMES, KING_NAME, SKILL_NAMES, WEAPON_NAMES } from '../sim/names';
 import { baseXpToNext, classXpToNext } from '../sim/progression';
-import type { ButtonSkillId, CardId, Choice, ClassId, GameEvent, World } from '../sim/types';
+import type { ButtonSkillId, CardId, Choice, ClassId, Fighter, GameEvent, World } from '../sim/types';
 import { cardArt, cardFace } from './cardart';
 import { classFace, classPortrait, crownIcon, kingFace, noticeIcon } from './hudart';
 import { describe, describeCard, describeClass, describePoints, hintCard, type Path } from './cardtext';
@@ -20,19 +20,28 @@ type Handlers = {
   restart(): void;
   /** "Jogar" on the title screen. */
   play?(): void;
+  /** "Vila" on the title screen, "Voltar para a vila" on the end screen. */
+  village?(): void;
   /** Pauses or resumes. */
   pause(): void;
   /** Called with the saved options at once, and again whenever one changes. */
   options?(o: Options): void;
 };
 
-type Screen = 'none' | 'title' | 'album' | 'ranking' | 'cards' | 'pause' | 'end';
+type Screen = 'none' | 'title' | 'album' | 'ranking' | 'options' | 'cards' | 'pause' | 'end';
+/** The panels the village borrows. */
+type Panel = 'album' | 'ranking' | 'options';
 
 export type Hud = {
   /** celebrating: the class change scene is playing, and the cards wait. */
   update(w: World, paused: boolean, celebrating?: boolean): void;
   /** Shows the title screen, until "Jogar". */
   title(): void;
+  /** Takes the match off the screen: the village is there. */
+  enterVillage(): void;
+  leaveVillage(): void;
+  /** One of the panels over the village. closed: it was shut. */
+  open(panel: Panel, closed: () => void): void;
   /** True on the title, in the album and in the ranking: there is no match being played. */
   inMenu(): boolean;
   /** Shows a card just picked up, large, without stopping the match. */
@@ -82,7 +91,7 @@ const MARKUP = `
   <div class="top">
     <div class="status">
       <span class="avatar"></span>
-      <div class="who"><strong class="class-name"></strong><span class="equipped"></span></div>
+      <div class="who"><strong class="class-name"></strong><em class="weapon-level" hidden></em><span class="equipped"></span></div>
       <div class="bars">
         <div class="bar hp"><i></i><b></b></div>
         <div class="bar base"><i></i><b></b><em></em></div>
@@ -205,7 +214,8 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
   const className = text('.class-name');
   const status = find('.status');
   const avatar = find('.avatar');
-  const equippedBox = find('.equipped');
+  const equippedBox = find('.status .equipped');
+  const weaponLevel = find('.weapon-level');
   const noticeList = find('.notices');
   let portraitOf = '';
   let slotsShown: string | null = null;
@@ -248,7 +258,10 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
   let lastSucata = 0;
   /** Button skills won and not announced yet. */
   let news: string[] = [];
-  let menu: 'title' | 'album' | 'ranking' | null = null;
+  let menu: 'title' | Panel | null = null;
+  /** In the village there is no match to show, only the panels asked for. */
+  let away = false;
+  let panelClosed: (() => void) | undefined;
   /** Where "Voltar" leads: the title, or else the end of the match. */
   let fromTitle = false;
   let celebrating = false;
@@ -286,6 +299,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     else if (remove) changeSlot(remove as CardId, false);
     else if (action === 'resume') on.pause();
     else if (action === 'restart') on.restart();
+    else if (action === 'village') on.village?.();
     else if (action === 'play') {
       menu = null;
       on.play?.();
@@ -311,7 +325,10 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
       return;
     }
     if (e.code === 'Escape') {
-      if (screen === 'album' || screen === 'ranking') closeMenu();
+      if (screen === 'album' || screen === 'ranking' || screen === 'options') {
+        e.preventDefault(); // the village must not open its menu with the same key
+        closeMenu();
+      } else if (away) return;
       else if (foundShown()) dropFound();
       else if (!menu && screen !== 'end' && !celebrating) on.pause();
     }
@@ -359,15 +376,24 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
       <div class="${kind === 'class' ? 'paths' : 'cards'}">${items.join('')}</div>${waiting}`;
   }
 
-  const pausePanel = () => `
-    <h2 id="panel-title">Pausa</h2><p>A lanterna espera por você</p>
+  const toggles = () => `
     <div class="options">${OPTION_LABELS.map(
       ([name, label, about]) => `
       <label><input type="checkbox" name="${name}" ${options[name] ? 'checked' : ''} />
         <span><strong>${label}</strong>${about}</span></label>`,
     ).join('')}</div>
-    ${soundPanel()}
+    ${soundPanel()}`;
+
+  const pausePanel = (w: World) => `
+    <h2 id="panel-title">Pausa</h2><p>A lanterna espera por você</p>
+    <div class="equipped">${equipSlots(w)}</div>
+    ${toggles()}
     <button type="button" class="main" data-action="resume">Continuar</button>`;
+
+  const optionsPanel = () => `
+    <h2 id="panel-title">Opções</h2>
+    ${toggles()}
+    <button type="button" class="main" data-action="back">Voltar</button>`;
 
   /** The line under the title: the Rei changes it, if the match met him. */
   function endLine({ status, kingStage }: World): string {
@@ -386,6 +412,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
       <div><dt>Maior golpe</dt><dd>${formatNumber(w.stats.maxHit)}</dd></div>
     </dl>${resultPart()}
     <button type="button" class="main" data-action="restart">Jogar de novo</button>
+    <button type="button" class="second" data-action="village">Voltar para a vila</button>
     <button type="button" class="second" data-action="album">Álbum</button>`;
 
   const soundRow = (name: 'sound' | 'music', label: string, level: 'volume' | 'musicVolume') => `
@@ -411,9 +438,10 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     <h1 class="game-title" id="panel-title" aria-label="Stalgame">${titleArt()}</h1>
     <p class="tagline">Mantenha a lanterna acesa no Vale do Sótão</p>
     <button type="button" class="main" data-action="play">Jogar</button>
+    <button type="button" class="second" data-action="village">Vila</button>
     <button type="button" class="second" data-action="album">Álbum</button>
     <button type="button" class="second" data-action="ranking">Ranking</button>
-    <p class="note">Sucata guardada: ${formatNumber(save.sucata)}</p>
+    <p class="note">Sucata guardada: ${formatNumber(save.sucata)}${save.retalhos ? ` · Retalhos: ${formatNumber(save.retalhos)}` : ''}</p>
     <button type="button" class="mute" data-action="mute" aria-pressed="${soundIsOn()}">${soundLabel()}</button>`;
 
   /**
@@ -469,7 +497,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     const count = save.count(card);
     const equipped = copiesEquipped(card);
     const name = CARD_NAMES[card];
-    const full = save.equipped.length >= CARD_SLOTS;
+    const full = save.equipped.length >= save.slots;
     const action = (kind: 'equip' | 'remove', label: string, disabled = false) =>
       `<button type="button" class="equip" data-${kind}="${card}" aria-label="${label} ${name}"${disabled ? ' disabled' : ''}>${label}</button>`;
     // Another copy can only go in with a free slot; a card with none in use always says why not.
@@ -493,8 +521,11 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     const warning = save.persistent
       ? ''
       : '<p class="warning">Este navegador não deixa guardar nada: o álbum dura até a página ser fechada.</p>';
-    const slots = Array.from({ length: CARD_SLOTS }, (_, i) => {
+    const slots = Array.from({ length: MAX_CARD_SLOTS }, (_, i) => {
       const card = save.equipped[i];
+      if (i >= save.slots) {
+        return `<button type="button" class="slot empty locked" data-slot="${i}" disabled><span>${i + 1}º lugar: costure no Ateliê da vila</span></button>`;
+      }
       return card
         ? `<button type="button" class="slot filled" data-slot="${i}" data-remove="${card}" aria-label="Espaço ${i + 1}: ${CARD_NAMES[card]}. Tirar">${cardArt(card, true)}<span>${CARD_NAMES[card]}</span></button>`
         : `<button type="button" class="slot empty" data-slot="${i}" disabled><span>Espaço ${i + 1} vazio</span></button>`;
@@ -508,7 +539,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
       <button type="button" class="main" data-action="back">Voltar</button>`;
   }
 
-  function openMenu(name: 'album' | 'ranking'): void {
+  function openMenu(name: Panel): void {
     fromTitle = menu === 'title';
     menu = name;
     tab = undefined;
@@ -516,8 +547,12 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
   }
 
   function closeMenu(): void {
-    menu = fromTitle ? 'title' : null;
+    menu = fromTitle && !away ? 'title' : null;
     refresh();
+    if (!away) return;
+    const closed = panelClosed;
+    panelClosed = undefined;
+    closed?.();
   }
 
   function changeSlot(card: CardId, put: boolean): void {
@@ -598,6 +633,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
   /** A match won while leveling keeps entries in pending, so only status decides. */
   function currentScreen(w: World, paused: boolean): Screen {
     if (menu) return menu;
+    if (away) return 'none';
     if (w.status === 'won' || w.status === 'lost') return 'end';
     if (paused) return 'pause';
     return w.status === 'choosing' && !celebrating ? 'cards' : 'none';
@@ -626,8 +662,9 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
       title: titlePanel,
       album: albumPanel,
       ranking: rankingPanel,
+      options: optionsPanel,
       cards: () => cardsPanel(w),
-      pause: pausePanel,
+      pause: () => pausePanel(w),
       end: () => endPanel(w),
     };
     panel.innerHTML = panels[next]();
@@ -700,22 +737,33 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     element.classList.add(name);
   }
 
-  function updateStatus(w: World): void {
-    const { classId, cards: equipped } = w.player;
-    if (classId !== portraitOf) {
-      portraitOf = classId;
-      avatar.innerHTML = classFace(classId);
-      className(CLASS_NAMES[classId]);
-    }
-    const slots = equipped.join();
-    if (slots === slotsShown) return;
-    slotsShown = slots;
-    equippedBox.innerHTML = Array.from({ length: CARD_SLOTS }, (_, i) => {
+  function equipSlots({ player: { cards: equipped, slots } }: World): string {
+    return Array.from({ length: slots }, (_, i) => {
       const card = equipped[i];
       return card
         ? `<span class="equip-slot filled" role="img" aria-label="${CARD_NAMES[card]}" title="${CARD_NAMES[card]}: ${describeCard(card)}">${cardFace(card)}</span>`
         : '<span class="equip-slot empty" role="img" aria-label="Espaço de carta vazio"></span>';
     }).join('');
+  }
+
+  function updateStatus(w: World): void {
+    const { classId, cards: equipped } = w.player;
+    const level = classId === 'aprendiz' ? 0 : w.player.weapons[classId];
+    const armed = level ? `+${level}` : '';
+    if (armed !== weaponLevel.textContent) {
+      weaponLevel.textContent = armed;
+      weaponLevel.hidden = !armed;
+      if (armed) weaponLevel.title = `${WEAPON_NAMES[classId as Fighter]} ${armed}`;
+    }
+    if (classId !== portraitOf) {
+      portraitOf = classId;
+      avatar.innerHTML = classFace(classId);
+      className(CLASS_NAMES[classId]);
+    }
+    const key = `${w.player.slots}:${equipped.join()}`;
+    if (key === slotsShown) return;
+    slotsShown = key;
+    equippedBox.innerHTML = equipSlots(w);
   }
 
   /** A short line about what was picked up, the newest first. Lines of the same kind add up. */
@@ -815,8 +863,29 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
   return {
     update,
     title() {
+      away = false;
+      root.classList.remove('in-village');
       menu = 'title';
       refresh();
+    },
+    enterVillage() {
+      away = true;
+      menu = null;
+      root.classList.add('in-village');
+      finds.length = 0;
+      foundBox.classList.remove('show');
+      fillFound();
+      refresh();
+    },
+    leaveVillage() {
+      away = false;
+      menu = null;
+      panelClosed = undefined;
+      root.classList.remove('in-village');
+    },
+    open(name, closed) {
+      panelClosed = closed;
+      openMenu(name);
     },
     inMenu: () => menu !== null,
     events(events) {

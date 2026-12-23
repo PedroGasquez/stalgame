@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { expect, it, vi } from 'vitest';
-import { KING, LEVELING } from '../src/sim/data';
+import { describe, expect, it, vi } from 'vitest';
+import { CARDS, KING, LEVELING } from '../src/sim/data';
+import { SAVE_KEY } from '../src/save';
+import type { CardId } from '../src/sim/types';
 import { createWorld, step } from '../src/sim/world';
 import { SpriteSource } from '../src/view/sprites';
-import { createTestPanel, jumpToKing } from '../src/view/testpanel';
+import { createSwitchableSave, createTestPanel, jumpToKing } from '../src/view/testpanel';
 
 it('mostra fps e criaturas, e o botão pede mais', () => {
   const root = document.createElement('div');
@@ -75,4 +77,34 @@ it.each(['espadachim', 'mago', 'arqueiro'] as const)('salta para antes do aviso 
   expect(w.time).toBeLessThan(KING.warnAt);
   step(w, { move: { x: 0, z: 0 }, cast: [false, false] }, 1 / 60);
   expect(w.status).toBe('playing');
+});
+
+describe('Vila rica', () => {
+  const memory = () => {
+    const kept = new Map<string, string>();
+    return { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), kept } as unknown as Storage & { kept: Map<string, string> };
+  };
+
+  it('dá sucata, retalhos e cartas numa cópia, e o que está guardado não muda', () => {
+    const real = memory();
+    real.setItem(SAVE_KEY, JSON.stringify({ sucata: 30, album: { novelo: 1 }, weapons: { mago: 2 } }));
+    const save = createSwitchableSave(() => real);
+    const before = real.getItem(SAVE_KEY);
+    save.makeRich();
+    expect(save.sucata).toBeGreaterThanOrEqual(20000);
+    expect(save.retalhos).toBeGreaterThanOrEqual(100);
+    expect(save.weapons.mago).toBe(2);
+    for (const card of Object.keys(CARDS) as CardId[]) expect(save.spare(card)).toBeGreaterThan(0);
+    save.forge('mago');
+    save.addSucata(5);
+    expect(save.weapons.mago).toBe(3);
+    expect(real.getItem(SAVE_KEY)).toBe(before);
+  });
+
+  it('sem apertar o botão, tudo vai para o que é guardado', () => {
+    const real = memory();
+    const save = createSwitchableSave(() => real);
+    save.addSucata(9);
+    expect(JSON.parse(real.getItem(SAVE_KEY)!).sucata).toBe(9);
+  });
 });
