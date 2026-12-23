@@ -70,8 +70,8 @@ kbd {
 .fatal { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; background: var(--linen); }
 
 /* Behind a menu there is no match, and nothing competes with the change of class. */
-.top, .skills { transition: opacity 0.25s, visibility 0.25s; }
-.in-menu :is(.top, .skills, .hint, .toast, .notices, .test-panel), .celebrating :is(.top, .skills, .hint, .toast, .notices) {
+.top, .skills, .king-bar { transition: opacity 0.25s, visibility 0.25s; }
+.in-menu :is(.top, .skills, .hint, .toast, .notices, .king-bar, .test-panel), .celebrating :is(.top, .skills, .hint, .toast, .notices, .king-bar) {
   opacity: 0;
   visibility: hidden;
 }
@@ -260,6 +260,95 @@ kbd {
 }
 .pause-button:active { transform: translateY(3px); box-shadow: none; }
 .pause-button svg { display: block; fill: var(--ink); }
+
+/* ---- the Rei: a plank of his wood with two feet, and his life on a tape like the band of his crown ---- */
+
+.king-bar {
+  --fill: linear-gradient(#c873ea, #8530b3);
+  position: absolute;
+  top: calc(var(--edge) + 67px + env(safe-area-inset-top));
+  left: 50%;
+  display: grid;
+  grid-template: 'face title' auto 'face life' auto / 50px minmax(0, 1fr);
+  gap: 1px 9px;
+  width: min(440px, 100vw - 24px);
+  padding: 3px 11px 8px 7px;
+  border: 2px solid var(--ink);
+  border-radius: 11px;
+  background:
+    linear-gradient(rgb(255 226 170 / 45%) 0 2px, transparent 3px),
+    repeating-linear-gradient(178.6deg, rgb(60 20 5 / 20%) 0 1px, transparent 1px 6px),
+    linear-gradient(#ad6a35, #7a4020);
+  box-shadow: 0 3px 0 rgb(69 34 15 / 55%);
+  translate: -50%;
+  animation: king-in 0.5s both;
+}
+/* The feet. */
+.king-bar::before, .king-bar::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 22px;
+  width: 22px;
+  height: 8px;
+  border: 2px solid var(--ink);
+  border-radius: 2px 2px 8px 8px;
+  background: #6a361b;
+}
+.king-bar::after { right: 22px; left: auto; }
+.king-face { position: relative; grid-area: face; }
+.king-art { position: absolute; bottom: -7px; left: -8px; width: 62px; height: auto; overflow: visible; filter: drop-shadow(0 2px 0 rgb(40 15 5 / 45%)); }
+.king-title { grid-area: title; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 23px; margin: 0; }
+.king-title strong { overflow: hidden; color: #fff; font-size: 17px; line-height: 1.2; text-overflow: ellipsis; text-shadow: 0 1px 1px var(--ink), 0 0 3px var(--ink), 0 0 3px var(--ink); white-space: nowrap; }
+.king-state { flex: none; padding: 0 8px 1px; border: 2px solid var(--ink); border-radius: 8px; background: #ff8a6b; font-size: 13px; line-height: 1.15; animation: bump 0.22s; }
+.king-state:empty { display: none; }
+.king-life { position: relative; grid-area: life; height: 19px; border: 2px solid var(--ink); border-radius: 6px; background: #4a2433; }
+.king-life i, .king-life::before {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  clip-path: inset(0 calc((1 - var(--share, 1)) * 100%) 0 0);
+}
+.king-life i {
+  background:
+    linear-gradient(rgb(255 255 255 / 45%) 0 26%, transparent 30%),
+    repeating-linear-gradient(90deg, transparent 0 calc(5% - 1.5px), rgb(40 5 50 / 45%) 0 5%) 0 100% / 100% 6px no-repeat,
+    var(--fill);
+  animation: king-fill 0.9s 0.35s backwards ease-out;
+}
+/* What was just lost stays lit for a moment. */
+.king-life::before { content: ''; background: #ffe3a8; transition: clip-path 0.45s 0.3s; }
+/* A pin where he loses his temper. */
+.king-half {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  left: calc(var(--half, 0.5) * 100%);
+  width: 8px;
+  margin-left: -4px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: linear-gradient(#ff6a55 0 9px, #eef4f8 0);
+}
+@keyframes king-in { from { opacity: 0; transform: translateY(-46px) rotate(-3deg); } 65% { transform: translateY(5px) rotate(1deg); } }
+@keyframes king-fill { from { clip-path: inset(0 100% 0 0); } }
+
+/* His moods. Dizzy wins: it is the time to hit him. */
+.king-bar.rage { --fill: linear-gradient(#ff7d63, #c4213f); animation: king-in 0.5s both, king-rage 0.5s 2; }
+.king-bar.rage .king-calm { display: none; }
+.king-bar.rage .king-mad { display: inline; }
+.king-bar.rage .king-half { background: #a5835f; }
+.king-bar.dizzy { --fill: linear-gradient(#ffe27a, #f5a21f); }
+.king-bar.dizzy .king-state { background: var(--sun); }
+.king-bar.dizzy .king-life { animation: king-now 0.32s infinite alternate; }
+.king-bar.dizzy :is(.king-calm, .king-mad) { display: none; }
+.king-bar.dizzy .king-dizzy { display: inline; }
+@keyframes king-rage { 25% { transform: translateX(-4px) rotate(-0.6deg); } 75% { transform: translateX(4px) rotate(0.6deg); } }
+@keyframes king-now { to { box-shadow: 0 0 0 2px #fff3b0, 0 0 14px 5px #ffc93f; } }
+
+/* The messages of the middle go below him. */
+.king-fight .toast { top: max(20%, calc(var(--edge) + 132px + env(safe-area-inset-top))); }
+.king-fight .found-card { margin-top: 62px; }
 
 /* ---- fps label and crowd button, only with ?teste ---- */
 
@@ -700,6 +789,18 @@ input[type='checkbox']:checked {
 /* A tall hat may leave its square; the shoulders may not. */
 .ranking .portrait svg, .tabs svg { overflow: visible; clip-path: inset(-6px 0 2px); }
 .ranking .name { margin-left: 8px; vertical-align: middle; }
+/* Who beat the Rei. */
+.crown { display: inline-block; width: 31px; margin-left: 8px; vertical-align: middle; }
+.crown-art { display: block; width: 100%; height: auto; overflow: visible; }
+.panel .king-end { font-size: 17px; }
+.panel .king-end.beaten {
+  padding: 5px 34px 7px;
+  background: linear-gradient(#a94fd0, #6d2596);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 11px) 50%, 100% 100%, 0 100%, 11px 50%);
+  color: #fff;
+  text-shadow: 0 1px 1px #3a0d55, 0 0 3px #3a0d55;
+}
+.panel:not(.wide) .king-end.beaten { width: max-content; max-width: 100%; margin-inline: auto; }
 /* A felt rosette with two ribbons for the first three. */
 .ranking tbody tr:nth-child(-n + 3):not(.out) .pos {
   position: relative;
@@ -829,7 +930,8 @@ input[type='checkbox']:checked {
 .slot.empty::after { background: #a9865a; }
 .slot.empty span { text-shadow: 0 1px 2px #5a3b1c, 0 0 3px #5a3b1c; }
 
-.album { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px 12px; margin: 0 0 18px; padding: 0; list-style: none; }
+[data-screen='album'] .panel.wide { width: min(100%, 1210px); }
+.album { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 14px 12px; margin: 0 0 18px; padding: 0; list-style: none; }
 .tile { position: relative; display: grid; grid-template-rows: auto auto 1fr auto; justify-items: center; gap: 4px; }
 .art { position: relative; display: block; }
 .card-art { display: block; width: 100%; height: auto; }
@@ -1040,7 +1142,7 @@ input[type='checkbox']:checked {
 
 .overlay.big { background: radial-gradient(ellipse at 50% 40%, rgb(38 128 130 / 66%), rgb(8 44 52 / 88%)); }
 /* Nothing competes with the title. */
-#hud:has(.big) .top, #hud:has(.big) .skills { visibility: hidden; }
+#hud:has(.big) :is(.top, .skills, .king-bar) { visibility: hidden; }
 .big .panel { width: min(100%, 1060px) !important; }
 .overlay.big[data-screen='cards'] h2 { font-size: 34px; }
 .paths { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; padding: 8px 4px; }
@@ -1103,6 +1205,7 @@ input[type='checkbox']:checked {
 
 .less-glow .ready .face::after { box-shadow: 0 0 0 3px var(--light); animation: none; }
 .less-glow .vignette { background: radial-gradient(ellipse at center, transparent 62%, rgb(214 40 40 / 45%) 110%); }
+.less-glow .king-bar.dizzy .king-life { animation: none; }
 .less-glow .found-card::after { opacity: 0.4; animation: none; }
 .less-glow .golden .art::after { opacity: 0.45; }
 
@@ -1114,6 +1217,14 @@ input[type='checkbox']:checked {
   .for-keys, .face kbd, .card kbd, .path kbd { display: none; }
   .cast { --size: 80px; width: 104px; }
   .pause-button { width: 50px; height: 50px; }
+}
+
+/* The window of the hero would touch the bar of the Rei: it goes below. */
+@media (max-width: 1090px) and (min-height: 481px) {
+  .king-bar { top: calc(var(--edge) + 124px + env(safe-area-inset-top)); }
+  .king-fight .toast { top: max(20%, calc(var(--edge) + 190px + env(safe-area-inset-top))); }
+  .king-fight .found-card { margin-top: 116px; }
+  .album { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 @media (max-width: 700px) {
@@ -1132,6 +1243,9 @@ input[type='checkbox']:checked {
   .ranking td { padding: 2px 4px; font-size: 15px; }
   .ranking td.time { font-size: 18px; }
   .ranking :is(.name, .long) { display: none; }
+  /* On the shoulder of the portrait: there is no room beside it. */
+  .ranking .cls { position: relative; }
+  .ranking .crown { position: absolute; bottom: 1px; left: 26px; width: 22px; margin: 0; }
   .ranking th { text-transform: capitalize; }
   .ranking .date { padding-right: 9px; }
   .panel { padding: 0 16px 18px; }
@@ -1172,6 +1286,7 @@ input[type='checkbox']:checked {
   .card span { align-self: start; line-height: 1.25; }
 
   .album { grid-template-columns: 1fr 1fr; gap: 18px 12px; }
+  .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .slot { width: 124px; }
 }
 
@@ -1186,7 +1301,23 @@ input[type='checkbox']:checked {
   .side { display: contents; }
   .sucata { grid-area: sucata; place-self: start end; }
   .pause-button { grid-area: pause; }
-  /* The cards hang from the window. */
+  /* The cards hang from the window, and beside them the Rei. */
+  .king-bar {
+    top: calc(var(--edge) + 111px + env(safe-area-inset-top));
+    right: calc(var(--edge) + env(safe-area-inset-right));
+    left: calc(var(--edge) + 83px + env(safe-area-inset-left));
+    grid-template-columns: 37px minmax(0, 1fr);
+    width: auto;
+    padding: 1px 9px 6px 6px;
+    translate: none;
+  }
+  .king-art { bottom: -5px; left: -7px; width: 48px; }
+  .king-title { gap: 5px; }
+  .king-title strong { font-size: 15px; }
+  .king-state { padding-inline: 6px; font-size: 12px; }
+  .king-life { height: 17px; }
+  .king-fight .toast { top: max(20%, calc(var(--edge) + 166px + env(safe-area-inset-top))); }
+  .king-fight .found-card { margin-top: 56px; }
   .who .equipped { position: absolute; top: calc(100% + 7px); left: 1px; }
   .equip-slot { width: 32px; height: 32px; box-shadow: 0 2px 0 rgb(69 34 15 / 45%); }
   .notices { top: calc(var(--edge) + 142px + env(safe-area-inset-top)); }
@@ -1225,6 +1356,21 @@ input[type='checkbox']:checked {
   .class-name { font-size: 15px; }
   .equip-slot { width: 24px; height: 24px; }
   .hint { bottom: 7%; max-width: 350px; font-size: 14px; }
+  /* Between the two windows, a little more to the right when a notch pushes the first one. */
+  .king-bar {
+    top: calc(var(--edge) + 62px + env(safe-area-inset-top));
+    left: calc(50% + env(safe-area-inset-left) / 2);
+    width: min(286px, 100vw - 2 * (var(--edge) + 276px));
+    min-width: 212px;
+    padding: 1px 9px 6px 4px;
+  }
+  .king-title { min-height: 19px; }
+  .king-title strong { font-size: 14px; }
+  .king-state { font-size: 11px; }
+  .king-life { height: 15px; }
+  .king-art { bottom: -5px; width: 54px; }
+  .king-fight .toast { top: calc(var(--edge) + 112px + env(safe-area-inset-top)); }
+  .king-fight .found-card { margin-top: 0; }
   .notices { top: calc(var(--edge) + 107px + env(safe-area-inset-top)); }
   .notices li:nth-child(n + 3) { display: none; }
 
@@ -1280,6 +1426,7 @@ input[type='checkbox']:checked {
 
   /* The picture on the left, the words on the right. */
   .album { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tile:last-child:nth-child(3n + 1) { grid-column: 2; }
   .tile { grid-template: auto 1fr auto auto / 88px 1fr; justify-items: start; align-items: start; gap: 2px 10px; text-align: left; }
   .tile .art { grid-area: 1 / 1 / 5 / 1; }
   .tile > :not(.art) { grid-column: 2; }
@@ -1353,6 +1500,8 @@ input[type='checkbox']:checked {
 
 /* The album is longer than a phone: the way back waits in the bar of its window. */
 @media (max-width: 700px), (max-height: 480px) {
+  .panel .king-end { font-size: 15px; }
+  .panel .king-end.beaten { padding-inline: 20px; }
   [data-screen='album'] .panel { display: flex; flex-direction: column; }
   [data-screen='album'] h2 { position: sticky; top: 0; z-index: 2; flex: none; }
   [data-screen='album'] .main {
@@ -1372,6 +1521,7 @@ input[type='checkbox']:checked {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .king-bar, .king-bar * { animation: none !important; }
   .hung, .lit, .ready .face::after, .golden .art::after, .found-card.show::after, .status *, .avatar { animation: none !important; }
   .panel .record, .ranking .new, .notices li { animation: fade-in 0.3s both; }
   .panel.enter, .found-card.show > *, .found-card.show::before { animation: fade-in 0.3s both; }
