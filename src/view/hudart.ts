@@ -160,6 +160,41 @@ export function classPortrait(classId: ClassId): string {
   return `<svg class="hero-art" viewBox="-72 -100 200 160" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><g class="hero"><g class="carried">${DRESS[classId].carries(id)}</g>${bust(classId, id)}</g></svg>`;
 }
 
+// ---------------------------------------------------------------- the Rei
+
+/** Pins with a round head stuck in a band of measuring tape. 0 is the middle of its foot; it is 64 wide and 40 tall. */
+const CROWN = `${[[-24, -25, -9], [24, -25, 9], [-12.5, -31, -4], [12.5, -31, 4], [0, -34, 0]].map(([x, y, turn]) => at(x, 0, line(`M0-6V${y}`, INK, 6.4) + line(`M0-6V${y}`, '#e8eef2', 2.8), turn)).join('')}
+  ${inked(shape('M-31-15L-24-27L-15-17L-8-29L0-17L8-29L15-17L24-27L31-15L29-3H-29z', '#ffc93f'), 3)}
+  ${inked(shape('M-32-10C-12-5 12-5 32-10V1C12 6-12 6-32 1z', '#fff1c4'), 3)}${line('M-25-5.5v5M-17-4v3M-9-3v5M0-2.5v3M9-3v5M17-4v3M25-5.5v5', INK, 1.8)}
+  ${[[-28, -26, '#3fb4b8'], [28, -26, '#3fb4b8'], [-14.5, -34, '#f08a2c'], [14.5, -34, '#f08a2c'], [0, -39, '#e2473a']].map(([x, y, color]) => inked(`<circle cx="${x}" cy="${y}" r="5.6" fill="${color}"/>`, 2.4) + dot(Number(x) - 1.7, Number(y) - 1.9, 1.6, 1.3, '#fff')).join('')}`;
+
+/** The crown of who defeated the Rei. */
+export const crownIcon = () => `<svg class="crown-art" viewBox="-37 -48 74 58" aria-hidden="true">${CROWN}</svg>`;
+
+/** An eye that is a brass knob on a door. */
+const knob = (x: number, look: string) => inked(`<circle cx="${x}" cy="0" r="11.5" fill="#ffd65c"/>`, 2.8) + at(x, 0, look);
+const GLARE = dot(0, 1.5, 5.4, 6.4, '#2c1713') + dot(-1.8, -1.4, 1.9, 2, '#fff');
+const SWIRL = line('M0 .5C2-2.5-3.5-4-4.5 0C-5.5 5 3 7.5 6 3C9-2.5 3-8.5-3-7.5', '#5b1f6b', 2.8);
+
+/**
+ * The face of the Rei, a wardrobe: his doors are cheeks and mouth, his knobs the eyes. It has three
+ * moods, king-calm, king-mad and king-dizzy; hud.css shows one at a time.
+ */
+export function kingFace(): string {
+  const id = `face${++drawings}`;
+  const mood = (name: string, inside: string, hidden = true) => `<g class="king-${name}"${hidden ? ' display="none"' : ''}>${inside}</g>`;
+  return `<svg class="king-art" viewBox="-50 -82 100 122" aria-hidden="true">
+    <defs>${down(`${id}wood`, ['#b8763f', '#8b4f29', '#5f3018'])}${down(`${id}door`, ['#d79a58', '#b0703a', '#8a4d26'])}</defs>
+    ${inked(shape('M-34-24H34V34H-34z', `url(#${id}wood)`), 3.4)}
+    ${inked(shape('M-28-14H-1.5V30H-28zM1.5-14H28V30H1.5z', `url(#${id}door)`), 2.6)}
+    ${line('M-24-10V-2M24-10V-2', '#ffd9a0', 2.2, 'opacity=".5"')}
+    ${inked(shape('M-41-32C-22-39 22-39 41-32C43-28 41-23 38-22H-38C-41-23-43-28-41-32z', '#a5632f'), 3.4)}${line('M-33-31C-18-35 18-35 33-31', '#f0bd80', 2.4, 'opacity=".7"')}
+    ${mood('calm', `${knob(-14.5, GLARE)}${knob(14.5, GLARE)}${line('M-27-10L-6-5M27-10L6-5', INK, 5)}${inked(shape('M-20 18C-10 13 10 13 20 18C17 26 10 28 0 28C-10 28-17 26-20 18z', '#4a1430') + shape('M-6 21C-2 18 6 19 9 23L6 33C2 36-4 35-5 31z', '#e2564a'), 2.6)}`, false)}
+    ${mood('mad', `${knob(-14.5, GLARE)}${knob(14.5, GLARE)}${line('M-28-14L-4-2M28-14L4-2', '#c22a20', 7)}${line('M-28-14L-4-2M28-14L4-2', INK, 4)}${inked(shape('M-23 15H23C24 26 14 31 0 31C-14 31-24 26-23 15z', '#4a1430') + shape('M-17 15l4 6 4-6zM-4 15l4 6 4-6zM9 15l4 6 4-6z', '#fff4da', 'stroke-width="1.8"'), 2.6)}`)}
+    ${mood('dizzy', `${knob(-14.5, SWIRL)}${knob(14.5, SWIRL)}${inked(shape('M-12 17C-4 13 4 13 12 17C14 27 6 30 0 30C-6 30-14 27-12 17z', '#4a1430') + shape('M-3 22C1 19 8 20 11 24C15 30 14 37 9 37C4 37 2 30-3 28z', '#e2564a'), 2.6)}`)}
+    <g transform="translate(0 -33)">${CROWN}</g></svg>`;
+}
+
 // ---------------------------------------------------------------- notices
 
 type Notice = 'sucata' | 'pocao' | 'ima' | 'carta';
