@@ -38,7 +38,8 @@ const FORGING = { wide: { x: 0, y: 0.2, close: 0.56 }, tall: { x: 0, y: 0.36, cl
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-export function createVillageView(renderer: THREE.WebGLRenderer, isPhone: boolean) {
+/** keepPace is told of each frame before it is drawn, like in the match. */
+export function createVillageView(renderer: THREE.WebGLRenderer, isPhone: boolean, keepPace: () => void = () => {}) {
   const canvas = renderer.domElement;
   const camera = new THREE.PerspectiveCamera(40, 1, 1, 160);
   const options: Options = { shake: true, glow: true };
@@ -182,6 +183,7 @@ export function createVillageView(renderer: THREE.WebGLRenderer, isPhone: boolea
       placeCamera(dt, state, shake);
       box = canvas.getBoundingClientRect();
       signs.draw(dt, residents.top, toCanvas, box, near, !!state.talking || !!state.forge, !options.shake);
+      keepPace();
       renderer.render(scene, camera);
     },
     /** Who is drawn under a point of the page, or whose badge, if anyone. */

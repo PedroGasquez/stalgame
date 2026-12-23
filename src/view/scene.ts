@@ -729,9 +729,14 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     daylight.copy(WHITE).lerp(DUSK, kingFx.dusk());
     fog.color.set(HAZE).multiply(daylight);
     field.update(dt, heroNow, daylight);
-    if (pace.frame(performance.now())) resize();
+    keepPace('vale');
     renderer.render(scene, camera);
     write(w, numbers, alpha, dt);
+  }
+
+  /** Told of each frame before it is drawn, wherever it is: a slow device gets fewer points. */
+  function keepPace(place: 'vale' | 'vila'): void {
+    if (pace.frame(performance.now(), place)) resize();
   }
 
   function resize(): void {
@@ -771,8 +776,9 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
 
   resize();
   return {
-    /** The village draws with it too: a page has one graphics context. */
+    /** The village draws with it too: a page has one graphics context, and one sharpness. */
     renderer,
+    keepPace,
     render,
     resize,
     beforeStep,

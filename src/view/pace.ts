@@ -9,13 +9,16 @@ const SETTLE = 20;
 const GAIN = 0.1;
 
 /**
- * Keeps the match smooth on any device: when the frames are slow the world is drawn with fewer
+ * Keeps the game smooth on any device: when the frames are slow the world is drawn with fewer
  * points. It never goes back up during a visit, or the picture would keep changing. If drawing
  * less does not help, the drawing was not the problem: the last step is undone and it stops.
+ * The valley and the village share the sharpness, but each one is measured by itself.
  */
 export class Pace {
   private level = 0;
-  private done = false;
+  private place = '';
+  /** Where drawing less did not help. */
+  private readonly settled = new Set<string>();
   private last = 0;
   private skip = SETTLE;
   private times: number[] = [];
@@ -26,11 +29,18 @@ export class Pace {
     return SHARPNESS[this.level];
   }
 
-  /** Told of each frame that is drawn, in milliseconds. True when the sharpness has changed. */
-  frame(now: number): boolean {
+  /** Told of each frame that is drawn, in milliseconds, and where. True when the sharpness has changed. */
+  frame(now: number, place = 'vale'): boolean {
     const time = now - this.last;
     this.last = now;
-    if (this.done) return false;
+    if (place !== this.place) {
+      // What was being measured in the other place says nothing of this one.
+      this.place = place;
+      this.times = [];
+      this.before = 0;
+      this.skip = SETTLE;
+    }
+    if (this.settled.has(place)) return false;
     if (this.skip > 0) {
       this.skip--;
       return false;
@@ -41,7 +51,7 @@ export class Pace {
     const usual = this.times.sort((a, b) => a - b)[FRAMES >> 1];
     this.times = [];
     if (this.before && usual > this.before * (1 - GAIN)) {
-      this.done = true;
+      this.settled.add(place);
       this.level--;
       return true;
     }
