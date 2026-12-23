@@ -12,7 +12,7 @@ import { createTestPanel } from './view/testpanel';
 
 declare global {
   interface Window {
-    /** Only exists with ?teste in the address; scripts/smoke.mjs uses it. */
+    /** Only exists with ?teste or #teste in the address; scripts/smoke.mjs uses it. */
     __jogo?: { readonly world: World; spawn(n: number): void; fps(): number };
   }
 }
@@ -88,7 +88,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
   const frames: number[] = [];
   let testPanel: ReturnType<typeof createTestPanel> | undefined;
 
-  if (new URLSearchParams(location.search).has('teste')) {
+  if (new URLSearchParams(location.search).has('teste') || location.hash === '#teste') {
     const jogo = {
       get world() {
         return world; // each match has its own
