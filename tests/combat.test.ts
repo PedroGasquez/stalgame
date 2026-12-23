@@ -183,6 +183,31 @@ describe('ataque básico', () => {
     near(attacks(1, 1), 100 * attackSpeed);
     near(attacks(1, 5), 100 * (attackSpeed + 4 * attackSpeedPerLevel));
   });
+
+  it('Vento a Favor acelera também a espera já em andamento, e o resto volta ao ritmo normal', () => {
+    // Seconds until the second attack, with the wind on only from `from` to `to`.
+    const wait = (from: number, to: number) => {
+      const w = createWorld(1);
+      w.player.classId = 'arqueiro';
+      w.player.skills.ventoAFavor = 1;
+      sturdy(w, 'bulim', 5);
+      updateBasicAttack(w, DT);
+      w.events.length = 0;
+      let steps = 0;
+      while (!w.events.length) {
+        w.buffs.ventoAFavor = steps * DT >= from && steps * DT < to ? 1 : 0;
+        updateBasicAttack(w, DT);
+        steps++;
+      }
+      return steps * DT;
+    };
+    const { attackSpeed } = SKILLS.ventoAFavor;
+    const within = (seconds: number, expected: number) =>
+      expect(Math.abs(seconds - expected)).toBeLessThanOrEqual(2 * DT);
+    within(wait(9, 9), 0.784);
+    within(wait(0.4, 9), 0.4 + (0.784 - 0.4) / attackSpeed);
+    within(wait(0, 0.2), 0.2 + 0.784 - 0.2 * attackSpeed);
+  });
 });
 
 describe('criaturas', () => {

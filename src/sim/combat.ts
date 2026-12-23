@@ -86,7 +86,8 @@ function reached(w: World, target: Enemy, range: number, arc: number): Enemy[] {
 
 export function updateBasicAttack(w: World, dt: number): void {
   const { player } = w;
-  player.attackTimer -= dt;
+  // Faster attacks also shorten the wait already in progress.
+  player.attackTimer -= dt * attackSpeed(w);
   if (player.attackTimer > 0) return;
   const { attack, stat } = CLASSES[player.classId];
   const target = nearestEnemy(w, player.pos, attack.range);
@@ -98,7 +99,7 @@ export function updateBasicAttack(w: World, dt: number): void {
   player.attackTimer += Math.max(
     BASIC_ATTACK.minInterval,
     BASIC_ATTACK.interval * (1 - BASIC_ATTACK.reductionPerAgilidade * player.stats.agilidade),
-  ) / attackSpeed(w);
+  );
   const targets = reached(w, target, attack.range, attack.arc);
   w.events.push({
     type: 'attack',
