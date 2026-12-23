@@ -59,7 +59,11 @@ export type Pictures = {
   looks: Record<string, number>;
   /** Looks that cover whoever stands on them up to the knees, so that a crowd does not hide them. */
   wading?: number[];
-  /** Looks that stand on the ground at the middle of their square, facing the camera, like the creatures. */
+  /**
+   * Looks with the depth of something upright, down to the ground, like the creatures: whole in front of one or
+   * whole behind it. They stand at the middle of their square, or ahead of it by what their height (the scale of
+   * their y, which a flat square does not use) has over 1.
+   */
   standing?: number[];
 };
 
@@ -85,11 +89,16 @@ const vertex = ({ wading, standing }: Pictures) => /* glsl */ `
     gl_Position = projectionMatrix * seen;
     float closer = ${isOneOf(wading)} ? ${WADE.toFixed(2)} : 0.0;
     if (${isOneOf(standing)}) {
-      float up = seen.y - (modelViewMatrix * instanceMatrix[3]).y;
-      closer = up > 0.0 ? up * ${Math.tan(TILT).toFixed(4)} : -up / ${Math.tan(TILT).toFixed(4)};
+      vec3 at = (instanceMatrix * vec4(position, 1.0)).xyz;
+      vec3 side = instanceMatrix[1].xyz;
+      float high = max(length(side), 0.001);
+      float ahead = instanceMatrix[3].z + high - 1.0 - at.z;
+      // What lies on the ground already has the depth that it needs.
+      float upright = abs(side.z) / high / ${Math.cos(TILT).toFixed(4)};
+      closer = max(upright * ahead / ${Math.cos(TILT).toFixed(4)}, 0.02 - at.y / ${Math.sin(TILT).toFixed(4)});
     }
     vec4 nearer = projectionMatrix * (seen + vec4(0.0, 0.0, closer, 0.0));
-    if (closer > 0.0) gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+    if (closer != 0.0) gl_Position.z = nearer.z / nearer.w * gl_Position.w;
   }
 `;
 
@@ -512,9 +521,9 @@ export class MarkBatch {
     pictures: Pictures = { painters: COMMON, looks: LOOK },
   ) {
     const square = new THREE.BufferGeometry();
-    // Three rows: those that stand change their depth in the middle one.
-    square.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 1].flatMap((z) => [-1, 0, z, 1, 0, z]), 3));
-    square.setIndex([0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5]);
+    // In rows, because the depth of those that stand bends where they reach the ground.
+    square.setAttribute('position', new THREE.Float32BufferAttribute([-1, -0.5, 0, 0.5, 1].flatMap((z) => [-1, 0, z, 1, 0, z]), 3));
+    square.setIndex([0, 2, 4, 6].flatMap((i) => [i, i + 2, i + 1, i + 1, i + 2, i + 3]));
     this.tone = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
     this.mark = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
     square.setAttribute('tone', this.tone);

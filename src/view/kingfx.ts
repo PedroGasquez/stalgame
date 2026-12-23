@@ -124,6 +124,9 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
   const until = (left: number, alpha: number) => Math.max(0, left + (1 - alpha) * STEP);
   const progressOf = ({ left, time }: King, alpha: number) => (time > 0 ? clamp01(1 - until(left, alpha) / time) : 1);
 
+  /** Units nearer that a thing has to be drawn, right in front of him, for his slippers not to cut it. */
+  const clearOf = (x: number, z: number) => (z - now.z > 0.6 && Math.hypot(x - now.x, z - now.z) < 2.4 ? 1 : 0);
+
   // -------------------------------------------------------------- dust, clothes and buttons
 
   function puff(x: number, y: number, z: number, vx: number, vz: number, size: number, life = 0.6, tone = DUST, vy = 0.6): void {
@@ -222,21 +225,22 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
-      danger.add(pose(p.x, p.y, p.z, p.size, 1, p.size, FACING), KING_LOOK.puff, p.age / p.life, p.color, 0.95, p.seed);
+      danger.add(pose(p.x, p.y, p.z, p.size, 1 + clearOf(p.x, p.z), p.size, FACING), KING_LOOK.puff, p.age / p.life, p.color, 0.95, p.seed);
     });
   }
 
   // -------------------------------------------------------------- hangers
 
   /**
-   * Stands a hanger on the tip of one of its shoulders. lean turns it from straight down, and sunk is how
-   * much of it is under the ground, in halves of its size.
+   * Stands a hanger on the tip of one of its shoulders, in front of who is behind the tip. lean turns it from
+   * straight down, and sunk is how much of it is under the ground, in halves of its size.
    */
   function plantHanger(x: number, y: number, z: number, side: number, lean: number, sunk: number, strength: number): void {
     const up = HANGER_SIZE * (TIP.away * Math.cos(lean) - sunk);
     const across = -HANGER_SIZE * TIP.away * Math.sin(lean) * side;
+    const ahead = 1 + up * Math.sin(TILT) + clearOf(x, z);
     danger.add(
-      pose(x + across, y + up * Math.cos(TILT), z - up * Math.sin(TILT), HANGER_SIZE * side, 1, HANGER_SIZE, FACING),
+      pose(x + across, y + up * Math.cos(TILT), z - up * Math.sin(TILT), HANGER_SIZE * side, ahead, HANGER_SIZE, FACING),
       KING_LOOK.hanger, sunk > 0 ? (1 - up / HANGER_SIZE) / 2 : 0, WHITE, strength, TIP.turn - lean,
     );
   }
