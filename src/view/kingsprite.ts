@@ -53,7 +53,7 @@ const RADIAN = Math.PI / 180;
 const FLOOR = -0.8;
 const HEIGHT = 3.4;
 /** Units nearer than he is: the marks on the ground are pulled too, to reach the knees of the creatures (WADE in marks.ts), but not his. */
-const CLOSER = LIFT + 1;
+const CLOSER = LIFT + 0.75;
 /** How far the camera is, more or less (cameraDistance in scene.ts). */
 const DISTANCE = 25;
 /** Seconds without asking again for pictures that did not arrive. */
@@ -341,6 +341,9 @@ export function pullOf(act: Act, tilts: number[], yaw: number): [THREE.Vector3Tu
   ];
 }
 
+/** How far to his left the pupils go, so that he looks to yaw from a picture taken at another one. */
+export const glance = (yaw: number, taken: number) => THREE.MathUtils.clamp(Math.sin(yaw - taken) * 0.5, -0.3, 0.3);
+
 const apply = (row: THREE.Vector3Tuple, x: number, y: number) => row[0] * x + row[1] * y + row[2];
 
 /** The rows that take a point of the picture to the plate of an eye, where its edges are 1. Null when it is seen from behind. */
@@ -599,8 +602,10 @@ export class KingSprite {
     uniforms.pullX.value.set(...pullX);
     uniforms.pullY.value.set(...pullY);
     uniforms.late.value.set(lateX[0], -lateX[1] * SIN);
+    // Defeated, there are no more marks, and the creatures walk over what is left of him.
+    uniforms.closer.value = pose.move === 'fim' ? LIFT : CLOSER;
     this.paint(uniforms, pose, act);
-    this.lookAround(act.face, sheet.eyes[frame], yaw);
+    this.lookAround(act.face, sheet.eyes[frame], yaw, act.front ? 0 : glance(pose.yaw, yaw));
     body.mesh.visible = true;
 
     // The seat goes where the picture takes it.
@@ -629,7 +634,7 @@ export class KingSprite {
     uniforms.shown.value = act.shown;
   }
 
-  private lookAround(face: Face, plates: number[], yaw: number): void {
+  private lookAround(face: Face, plates: number[], yaw: number, aside: number): void {
     const { eyes, lids, look } = this.body.uniforms;
     [plates.slice(0, 9), plates.slice(9)].forEach((plate, i) => {
       const rows = eyeOf(plate, yaw);
@@ -638,7 +643,7 @@ export class KingSprite {
       eyes.value[i * 2 + 1].set(...(rows?.[1] ?? [0, 0, 9]));
     });
     lids.value.set(face.lids, face.frown, face.dizzy, face.fire);
-    look.value.set(...face.look, (this.clock * 1.6) % 1);
+    look.value.set(face.look[0] + aside, face.look[1], (this.clock * 1.6) % 1);
   }
 
   private drawCrown(pose: KingPose, act: Act): void {
@@ -659,7 +664,7 @@ export class KingSprite {
     uniforms.pullX.value.set(c, -s * tall, right);
     uniforms.pullY.value.set(s, c * tall, up);
     uniforms.ground.value.copy(ground);
-    uniforms.closer.value = CLOSER + 0.6;
+    uniforms.closer.value = this.body.uniforms.closer.value + 0.6;
     this.paint(uniforms, pose, act);
     mesh.visible = true;
     // Where the top is seen, as a point that stands over him: things drawn there are nearer the camera.

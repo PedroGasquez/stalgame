@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { createKing, KING_BEAT, KING_LANDS, KING_STEP, type KingPose } from '../src/view/king';
 import { actOf, KING_HEAP } from '../src/view/kingacts';
-import { eyeOf, KING_SHEETS, type KingSheet, placeOf, pullOf } from '../src/view/kingsprite';
+import { eyeOf, glance, KING_SHEETS, type KingSheet, placeOf, pullOf } from '../src/view/kingsprite';
 import type { SheetArt } from '../src/view/sprites';
 
 const POSE: KingPose = { x: 0, z: 0, high: 0, yaw: 0, move: 'anda', progress: 0, walk: 0, rage: false, flash: 0 };
@@ -112,6 +112,15 @@ describe('as folhas do Rei', () => {
   });
 });
 
+it('entre uma foto e outra, os olhos dizem para onde ele olha de verdade', () => {
+  expect(glance(1, 1)).toBe(0);
+  // Yaw grows towards his left.
+  expect(glance(0.4, 0)).toBeGreaterThan(0.1);
+  expect(glance(-0.1, Math.PI * 2 + 0.3)).toBeLessThan(-0.1);
+  // The pupils stay inside the eyes.
+  for (let yaw = 0; yaw < 7; yaw += 0.2) expect(Math.abs(glance(yaw, 0))).toBeLessThanOrEqual(0.3);
+});
+
 describe('a foto que se inclina', () => {
   const [tilts] = KING_SHEETS.investe.tilts;
 
@@ -168,7 +177,7 @@ describe('o Rei em cena', () => {
         await settle();
       }
     };
-    return { king, load, uploads, shape, bring };
+    return { king, scene, load, uploads, shape, bring };
   }
 
   it('não custa nada antes da hora', async () => {
@@ -225,12 +234,16 @@ describe('o Rei em cena', () => {
     warn.mockRestore();
   });
 
-  it('fica por cima das marcas do chão, que são puxadas até 1 unidade para a câmera', () => {
-    const scene = new THREE.Scene();
-    createKing(scene, { initTexture: () => {} });
-    const pulls = scene.children.flatMap((child) => (child as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material?.uniforms?.closer?.value ?? []);
-    expect(pulls).toHaveLength(2);
-    for (const pull of pulls) expect(pull).toBeGreaterThan(1.1);
+  it('fica por cima das marcas do chão, e derrotado volta para o meio das criaturas', async () => {
+    const { king, scene, bring } = stage();
+    await bring();
+    const pulls = () => scene.children.flatMap((child) => (child as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material?.uniforms?.closer?.value ?? []);
+    king.draw(POSE, 1 / 60);
+    expect(pulls()).toHaveLength(2);
+    // The marks are pulled 0.75, and are a little over the ground.
+    for (const pull of pulls()) expect(pull).toBeGreaterThan(0.85);
+    king.draw({ ...POSE, move: 'fim', progress: 0.6 }, 1 / 60);
+    expect(Math.min(...pulls())).toBeLessThan(0.5);
   });
 
   it('diz onde estão a coroa e as portas', async () => {
