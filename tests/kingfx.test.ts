@@ -10,7 +10,7 @@ import { newParticle, Pool } from '../src/view/batches';
 import { KING_BEAT, KING_END, KING_LANDS, type KingPose } from '../src/view/king';
 import { createKingFx, DANGER, FALL_MARK } from '../src/view/kingfx';
 import { KING_LOOK, KING_PICTURES, RIM } from '../src/view/kingmarks';
-import { knocks } from '../src/view/knocks';
+import { KING_BURST, knocks } from '../src/view/knocks';
 import { MarkBatch } from '../src/view/marks';
 import { RibbonBatch } from '../src/view/ribbons';
 import type { Kit } from '../src/view/skillfx';
@@ -282,6 +282,46 @@ describe('o que se diz do Rei', () => {
     run(KING_END + 1.5);
     expect(posed()).toBeNull();
     expect(fx.signs(w, 1)).toMatchObject({ news: null, chance: null, mood: null });
+  });
+
+  it('a recompensa só aparece depois que as portas estouram, e o sol fica atrás do que sobrou dele', () => {
+    fight();
+    rei.hp = 0.1;
+    const { x, z } = rei.pos;
+    const beside = { x: x + 1.7, z };
+    expect(fx.holds(beside)).toBe(0);
+    fx.beforeStep(w);
+    w.events = [];
+    hitEnemy(w, rei, 1, 'forca');
+    fx.afterStep(w);
+    expect(fx.holds(beside)).toBeGreaterThan(KING_BURST);
+    expect(fx.holds({ x: x + 12, z })).toBe(0); // what others leave far from him does not wait
+    run(KING_BURST + 0.1);
+    expect(fx.holds(beside)).toBeGreaterThan(0);
+    const [sun] = drawn(KING_LOOK.glory);
+    expect([sun.x, sun.color === DANGER]).toEqual([expect.closeTo(x, 5), false]);
+    expect(sun.z).toBeLessThan(z - 1);
+    run(0.6);
+    expect(fx.holds(beside)).toBe(0);
+  });
+
+  it('as roupas que ele cospe vão mais para os lados do que para a frente, onde tapariam os olhos dele', () => {
+    const { mouth } = king;
+    for (const luck of [0, 0.5, 0.999]) {
+      for (const move of ['furia', 'invoca'] as const) {
+        fight(move);
+        fx.clear(); // what jumped out of him when he fell
+        mouth.set(rei.pos.x, 2, rei.pos.z + 1);
+        const random = vi.spyOn(Math, 'random').mockReturnValue(luck);
+        run((move === 'furia' ? KING.rage : KING.summon).time * KING_BEAT[move] + 0.3);
+        random.mockRestore();
+        const clothes = [KING_LOOK.shirt, KING_LOOK.sock, KING_LOOK.trousers, KING_LOOK.button].flatMap(drawn);
+        expect(clothes.length).toBeGreaterThan(3);
+        for (const { x, z } of clothes) expect(Math.abs(x - mouth.x), `${move} ${luck}`).toBeGreaterThan(Math.abs(z - mouth.z));
+        fx.clear();
+      }
+    }
+    mouth.set(0, 2, 1);
   });
 
   it('uma partida nova começa sem nada dele', () => {

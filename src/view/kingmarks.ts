@@ -38,6 +38,8 @@ export const KING_LOOK = {
   puff: 12,
   /** The ground where he fell: broken, with the grass flat around it. at: life. extra: any number, to vary. */
   crater: 13,
+  /** A sun that comes up behind what is left of him. at: how far its rays reach. extra: turn. */
+  glory: 14,
 } as const;
 
 const PAINTERS = /* glsl */ `
@@ -303,6 +305,19 @@ const PAINTERS = /* glsl */ `
     lay(vec3(0.16, 0.10, 0.07), 0.85 * gone * fill(crack) * step(0.12, q.y) * step(q.y, long_));
     lay(vec3(0.33, 0.24, 0.13), 0.7 * gone * (1.0 - smoothstep(0.2, 0.42, r + 0.04 * sin(a * 9.0))));
   }
+
+  void glory() {
+    float id;
+    vec2 q = slice(a + extra, 14.0, id);
+    float isLong = step(0.5, fract(id * 0.5 + 0.25));
+    float reach = t * mix(0.7, 0.98, isLong);
+    // Wedges that get wider as they go, and end softly.
+    float d = abs(q.x) - q.y * 0.115;
+    float body = 1.0 - smoothstep(0.35 * reach, reach, r);
+    lay(ink, 0.45 * body * fill(d - 0.012));
+    lay(mix(tone, PALE, 0.55 * (1.0 - isLong)), 0.9 * body * fill(d));
+    lay(PALE, 0.9 * (1.0 - smoothstep(0.0, 0.42 * t, r)));
+  }
 `;
 
-export const KING_PICTURES: Pictures = { painters: PAINTERS, looks: KING_LOOK, wading: KING_LOOK.track };
+export const KING_PICTURES: Pictures = { painters: PAINTERS, looks: KING_LOOK, wading: KING_LOOK.track, standing: KING_LOOK.glory };

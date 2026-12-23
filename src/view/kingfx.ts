@@ -58,8 +58,8 @@ const TIP = { away: 1.058, turn: 1.078 };
 export const FLIGHT = 0.42;
 /** Seconds that the ribbons of the arrival and of the defeat stay. */
 const NEWS = { chegada: 3.6, derrota: 3 };
-/** How far from him his reward falls, at most. */
-const REWARD_REACH = 4;
+/** His reward jumps out of the heap that he leaves: how far from it, at most, and how long after the burst. */
+const REWARD = { reach: 4, after: 0.45 };
 /** Seconds that the flattened grass takes to stand up again, and the ground to close where he fell. */
 const TRACK = 4;
 const CRATER = { life: 7, size: 3.3 };
@@ -144,12 +144,12 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
     }
   }
 
-  /** Clothes and buttons that jump out of a point, some more towards a heading when there is one. */
-  function fling(x: number, y: number, z: number, count: number, speed: number, up: number, heading?: number): void {
+  /** Clothes and buttons that jump out of a point: all around, to a heading, or to both sides so that they do not hide his face. */
+  function fling(x: number, y: number, z: number, count: number, speed: number, up: number, to?: number | 'sides'): void {
     for (let i = 0; i < count; i++) {
       const isButton = i % 3 === 2;
-      const angle = heading === undefined ? Math.random() * TAU : heading + randomBetween(-1.1, 1.1);
-      const out = speed * randomBetween(0.35, 1);
+      const angle = to === undefined ? Math.random() * TAU : to === 'sides' ? (i % 2 ? 1 : -1) * randomBetween(0.9, 2.2) : to + randomBetween(-1.1, 1.1);
+      const out = speed * randomBetween(0.45, 1);
       Object.assign(things.take(), {
         look: isButton ? KING_LOOK.button : pick([KING_LOOK.shirt, KING_LOOK.sock, KING_LOOK.trousers]),
         life: randomBetween(1.7, 2.6), x, y: y + randomBetween(-0.4, 0.6), z,
@@ -384,7 +384,7 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
     cloud(at, 14, 1.7, 9, 1.15, 0.95);
     cloud(at, 8, 1, 4, 0.8, 1.1);
     burst(at, 0.5, 26, SPLINTERS, 10, 0.2);
-    fling(at.x, 2.4, at.z, 7, 5, 8);
+    fling(at.x, 2.4, at.z, 7, 5, 8, 'sides');
     shake(1);
   }
 
@@ -395,12 +395,12 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
     const { mouth } = king;
     const at = { x: mouth.x, z: mouth.z };
     if (move === 'invoca') {
-      for (let i = 0; i < 7; i++) puff(at.x, mouth.y, at.z + 0.2, randomBetween(-4, 4), randomBetween(0.5, 4), 0.6, 0.5, CREAM, 1);
-      fling(at.x, mouth.y, at.z, 4, 4, 5, yaw);
+      for (let i = 0; i < 6; i++) puff(at.x, mouth.y - 0.5, at.z + 0.2, (i % 2 ? 1 : -1) * randomBetween(3, 7), randomBetween(1, 4), 0.5, 0.45, CREAM, 0.3);
+      fling(at.x, mouth.y, at.z, 4, 6, 5, 'sides');
       shake(0.3);
     } else if (move === 'furia') {
       for (let i = 0; i < 3; i++) Object.assign(roars.take(), { life: 0.75, age: -0.14 * i, x: now.x, z: now.z, reach: 9.5, color: RAGE });
-      fling(at.x, mouth.y, at.z, 24, 8, 10);
+      fling(at.x, mouth.y, at.z, 24, 8, 10, 'sides');
       cloud(now, 10, 2, 7, 0.9);
       burst(now, 2.4, 18, SPLINTERS, 9, 0.17);
       shake(0.9);
@@ -489,13 +489,12 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
   function drawDefeat(): void {
     const since = beaten - KING_BURST;
     if (since < 0) return;
-    const flashed = since / 0.55;
     const { x, z } = now;
     const leaving = 1 - smoothstep(since, 1, KING_END - KING_BURST);
     if (leaving <= 0) return;
-    behind.add(pose(x, 1.6, z, 6.5, 1, 6.5, FACING), LOOK.rays, clamp01(since / 0.25), GOLD, 0.8 * strong() * leaving, since * 0.7);
-    // Over him and the crowd, but never over the hero.
-    if (flashed < 1) behind.add(pose(x, 2.2, z, 6.4, 1, 6.4, FACING), LOOK.flash, flashed, GOLD, strong(), 0.4);
+    danger.add(pose(x, 0, z - 2.4, 7, 1, 7, FACING), KING_LOOK.glory, clamp01(since / 0.25), GOLD, strong() * leaving, since * 0.35);
+    // Over him and the crowd, but never over the hero. It fades before it hollows out: at this size the hole looks like a window.
+    if (since < 0.3) behind.add(pose(x, 2.2, z, 5.8, 1, 5.8, FACING), LOOK.flash, Math.min(0.3, since / 0.4), GOLD, strong() * (1 - smoothstep(since, 0.12, 0.3)), 0.4);
   }
 
   function drawFlights(alpha: number, dt: number): void {
@@ -562,8 +561,8 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
     draw,
     /** A Novelo that he spat and is still in the air: it is not on the ground yet. */
     isFlying: (e: Enemy) => flying.has(e),
-    /** Seconds until what falls here is seen: his reward comes out when his doors burst. */
-    holds: ({ x, z }: Vec) => (Math.hypot(x - now.x, z - now.z) < REWARD_REACH ? Math.max(0, KING_BURST - beaten) : 0),
+    /** Seconds until what falls here is seen. */
+    holds: ({ x, z }: Vec) => (Math.hypot(x - now.x, z - now.z) < REWARD.reach ? Math.max(0, KING_BURST + REWARD.after - beaten) : 0),
     /** How dark the field is, from 0 to 1. */
     dusk: () => dusk,
     /** How many places where he is about to hit are drawn. */

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TILT } from './sprites';
 
 // Flat pictures of light, thread, cloth and dust, painted by a formula on squares. All of them
 // go in one draw call. The field is bright, so light alone would vanish on it: every picture has
@@ -58,12 +59,14 @@ export type Pictures = {
   looks: Record<string, number>;
   /** Looks below this number lie on the ground, and whoever stands on them does it up to the knees. */
   wading?: number;
+  /** Looks from this number on stand on the ground at the middle of their square, facing the camera, like the creatures. */
+  standing?: number;
 };
 
 /** How much nearer, in units, the depth of those looks is. On the screen they stay where they are. */
 const WADE = 1;
 
-const vertex = ({ wading = 0 }: Pictures) => /* glsl */ `
+const vertex = ({ wading = 0, standing = Infinity }: Pictures) => /* glsl */ `
   attribute vec3 tone;
   attribute vec4 mark; // look, at, strength, extra
   varying vec2 vAt;
@@ -75,8 +78,13 @@ const vertex = ({ wading = 0 }: Pictures) => /* glsl */ `
     vMark = mark;
     vec4 seen = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * seen;
-    vec4 nearer = projectionMatrix * (seen + vec4(0.0, 0.0, ${WADE.toFixed(2)}, 0.0));
-    if (mark.x < ${wading.toFixed(1)}) gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+    float closer = mark.x < ${wading.toFixed(1)} ? ${WADE.toFixed(2)} : 0.0;
+    ${standing === Infinity ? '' : `if (mark.x >= ${standing.toFixed(1)}) {
+      float up = seen.y - (modelViewMatrix * instanceMatrix[3]).y;
+      closer = up > 0.0 ? up * ${Math.tan(TILT).toFixed(4)} : -up / ${Math.tan(TILT).toFixed(4)};
+    }`}
+    vec4 nearer = projectionMatrix * (seen + vec4(0.0, 0.0, closer, 0.0));
+    if (closer > 0.0) gl_Position.z = nearer.z / nearer.w * gl_Position.w;
   }
 `;
 
@@ -499,8 +507,9 @@ export class MarkBatch {
     pictures: Pictures = { painters: COMMON, looks: LOOK },
   ) {
     const square = new THREE.BufferGeometry();
-    square.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0, 1], 3));
-    square.setIndex([0, 1, 2, 2, 1, 3]);
+    // Three rows: those that stand change their depth in the middle one.
+    square.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 1].flatMap((z) => [-1, 0, z, 1, 0, z]), 3));
+    square.setIndex([0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5]);
     this.tone = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
     this.mark = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
     square.setAttribute('tone', this.tone);
