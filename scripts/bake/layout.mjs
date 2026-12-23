@@ -26,6 +26,23 @@ export function cell(direction, frame, frames, size) {
   return { x: wrap(frame, frames) * size, y: wrap(direction, DIRECTIONS) * size };
 }
 
+/**
+ * The same pictures in reading order, so many in each row: one row of all the acts of somebody
+ * would be wider than a graphics card takes. Returns the pixels and how many rows they take.
+ */
+export function inRows(pixels, size, frames, columns) {
+  const rows = Math.ceil(frames / columns);
+  const out = new Uint8ClampedArray(columns * size * rows * size * 4);
+  for (let frame = 0; frame < frames; frame++) {
+    const [left, top] = [(frame % columns) * size, Math.floor(frame / columns) * size];
+    for (let y = 0; y < size; y++) {
+      const from = (y * frames * size + frame * size) * 4;
+      out.set(pixels.subarray(from, from + size * 4), ((top + y) * columns * size + left) * 4);
+    }
+  }
+  return { pixels: out, rows };
+}
+
 export const directionYaw = (direction) => (direction * TAU) / DIRECTIONS;
 
 /** Scale and anchor that hold the bounds, given in units around the ground point, y upwards. */

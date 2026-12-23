@@ -3,6 +3,7 @@
 <title>Fotografia de sprites</title>
 <script type="module">
   // The bake itself, opened by ../bake-sprites.mjs in a hidden Chromium.
+  import { inRows } from './layout.mjs';
   import { RECIPES } from './recipes.mjs';
   import { Studio } from './studio.mjs';
   import { encodeWebp } from './webp.mjs';
@@ -23,9 +24,16 @@
     let next = 0;
     window.nextSheet = async () => {
       if (next === sheets.length) return null;
-      const { name: file, subject, quality = QUALITY, ...options } = sheets[next++];
-      const { sheet, pixels, width, height } = studio.photograph(await subject(), options);
-      return { file, sheet, width, height, webp: await toBase64(await encodeWebp(pixels, width, height, quality)) };
+      const { name: file, subject, quality = QUALITY, columns, alone, ...options } = sheets[next++];
+      let { sheet, pixels, width, height } = studio.photograph(await subject(), options);
+      if (columns) {
+        const { size } = options;
+        const { rows, pixels: wrapped } = inRows(pixels, size, sheet.frames, columns);
+        [pixels, width, height] = [wrapped, columns * size, rows * size];
+        Object.assign(sheet, { frames: columns, directions: rows });
+      }
+      // A picture for the page needs nobody to say how to read it.
+      return { file, sheet: alone ? null : sheet, width, height, webp: await toBase64(await encodeWebp(pixels, width, height, quality)) };
     };
   };
   window.characters = Object.keys(RECIPES);

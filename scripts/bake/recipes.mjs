@@ -1,13 +1,18 @@
 // What is photographed for the game. Each recipe makes the sheets of one character.
 import * as THREE from 'three';
+import { alfinete } from './alfinete.mjs';
 import { Body } from './body.mjs';
+import { botao } from './botao.mjs';
 import { bulim } from './bulim.mjs';
 import { rehearse } from './cloth.mjs';
+import { dedal } from './dedal.mjs';
+import { fita } from './fita.mjs';
 import { novelo } from './novelo.mjs';
 import * as outfits from './outfits.mjs';
 import { attack, run, STRIDE, stand } from './poses.mjs';
 import { rei, reiCrown, TIMES } from './rei.mjs';
 import { relojim } from './relojim.mjs';
+import { retros } from './retros.mjs';
 
 /** Where the models that are not made in code are served. */
 const MODELS = '/models';
@@ -78,6 +83,32 @@ const boss = async () => [
   { name: 'rei-coroa', size: 144, directions: [0], subject: reiCrown },
 ].map((sheet) => ({ ...sheet, times: TIMES, quality: 0.56 }));
 
+/** Who lives in Vila Retalho. They stay where they are, so their sheets have acts and not directions. */
+const TAME = () => bulim(`${MODELS}/bulim-pintado.glb`, { tame: true });
+const FOLK = { dedal, alfinete, retros, botao, fita, bulim: TAME };
+const FOLK_SIZE = { dedal: 192, alfinete: 176, retros: 160, botao: 128, fita: 160, bulim: 128 };
+/** The trodden earth of the square. */
+const EARTH = 0xc9a27c;
+const folk = async () => Object.entries(FOLK).map(([who, subject]) => ({
+  name: `morador-${who}`, size: FOLK_SIZE[who], directions: [0], columns: Math.floor(2048 / FOLK_SIZE[who]), quality: 0.6, soil: EARTH, subject,
+}));
+
+/** Side of their portraits, for the window of the conversation. */
+const PORTRAIT = 200;
+const portraits = async () => {
+  const sheets = [];
+  for (const [who, make] of Object.entries(FOLK)) {
+    const { root, show, bust, moods } = await make();
+    for (const [mood, pose] of Object.entries(moods)) {
+      sheets.push({
+        name: `retrato-${who}-${mood}`, size: PORTRAIT, directions: [0], quality: 0.7, soil: EARTH, alone: true, ...bust,
+        subject: () => ({ root, frames: 1, pose: () => show(pose) }),
+      });
+    }
+  }
+  return sheets;
+};
+
 export const RECIPES = {
   aprendiz: hero('aprendiz'),
   espadachim: hero('espadachim'),
@@ -87,4 +118,6 @@ export const RECIPES = {
   novelo: creature('novelo', SMALL, novelo),
   relojim: creature('relojim', LARGE, relojim),
   rei: boss,
+  moradores: folk,
+  retratos: portraits,
 };

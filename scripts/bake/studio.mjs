@@ -17,6 +17,11 @@ const TOLD = { hand: 'hands', eyes: 'eyes', seat: 'seats' };
 
 const round = (value) => Math.round(value * 1000) / 1000;
 
+/** Where the ground point is, in a frame of so many units with that point of the subject in its middle. */
+const look = ({ at: [x, y, z], units }, tilt) => ({
+  unitsPerFrame: units, anchor: { x: 0.5 - x / units, y: 0.5 + (y * Math.cos(tilt) - z * Math.sin(tilt)) / units },
+});
+
 export class Studio {
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ alpha: true });
@@ -58,17 +63,20 @@ export class Studio {
    * Every frame in every direction. Returns the sheet and its pixels, sRGB with straight alpha.
    * With hand, the sheet says where the hand is in each frame; top is how high a label must be
    * to stay over the head of the first one. The same for eyes and seat, which are lists of vectors,
-   * and about is written as it is. times is how many times larger than its model the character is
-   * in the game.
+   * and about is written as it is; so is acts, which says where each act begins. times is how many
+   * times larger than its model the character is in the game. The frame holds the whole subject,
+   * unless view gives the point in its middle and how many units it covers. soil is the colour of
+   * the ground that gives light back, when it is not the grass of the field.
    */
-  photograph(subject, { size, directions = ALL, times = 1, line = 1, tilt = TILT, detail = DETAIL, soft = true } = {}) {
+  photograph(subject, { size, directions = ALL, times = 1, line = 1, tilt = TILT, detail = DETAIL, soft = true, view = null, soil = null } = {}) {
     const { root, frames, pose } = subject;
-    const placement = fit(this.measure(subject, tilt, directions), size);
+    const placement = view ? look(view, tilt) : fit(this.measure(subject, tilt, directions), size);
     const { unitsPerFrame: units, anchor } = placement;
     const top = round(this.measure({ ...subject, frames: 1 }, tilt).top / Math.cos(tilt));
     const told = Object.entries(TOLD).filter(([what]) => subject[what]).map(([what, name]) => ({ what, name, frames: [] }));
     const scene = new THREE.Scene();
     addLight(scene);
+    if (soil) scene.children.find((light) => light.isHemisphereLight).groundColor.set(soil);
     const turn = new THREE.Group();
     scene.add(turn.add(root));
 
@@ -121,7 +129,8 @@ export class Studio {
     scene.remove(turn);
     const about = {
       frame: size, directions: directions.length, frames, ...placement, unitsPerFrame: round(units * times),
-      ...(directions !== ALL && { rows: directions }), ...(subject.hand && { top }), ...subject.about,
+      ...(directions !== ALL && !subject.acts && { rows: directions }), ...((subject.hand || subject.acts) && { top }),
+      ...(subject.acts && { acts: subject.acts }), ...subject.about,
       ...Object.fromEntries(told.map(({ name, frames: list }) => [name, list])),
     };
     return { sheet: about, pixels: sheet, width, height: directions.length * size };

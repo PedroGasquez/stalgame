@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { loadModel } from './body.mjs';
-import { ball, cord, fuse, mouth, piece, place, TAU } from './kit.mjs';
+import { ball, cord, fuse, mouth, piece, place, strip, TAU } from './kit.mjs';
 import { shaded } from './shade.mjs';
 
 const { smoothstep } = THREE.MathUtils;
@@ -60,7 +60,30 @@ async function jointed(url) {
   return { root, body, lid, feet: [left, right] };
 }
 
-export async function bulim(url) {
+/** The scarf of the one that lives in the village, wound under the chin, with an end that swings. */
+function scarf() {
+  const wool = (_, u, v) => (Math.floor(u * 26) % 2 ? 0xa62f49 : 0xf6e6c4);
+  const wound = [0, 1].map((n) => piece(cord(Array.from({ length: 24 }, (_, i) => {
+    const angle = (i / 24) * TAU;
+    return [MIDDLE + Math.sin(angle) * (0.47 - n * 0.015), 0.355 + n * 0.075 - 0.03 * Math.cos(angle), Math.cos(angle) * (0.475 - n * 0.015)];
+  }), 0.062, { along: 130, across: 10, closed: true }), (_, u) => (Math.floor(u * 22 + n * 0.5) % 2 ? 0xa62f49 : 0xf6e6c4)));
+  const end = (points) => piece(strip(points, 0.17, 0.055, { along: 30 }), (_, u, v) => (u > 0.93 ? 0xf6e6c4 : wool(_, u * 0.32, v)));
+  return fuse([
+    wound,
+    piece(ball(18), 0xb93a54, { at: [0.27, 0.36, 0.45], scale: [0.09, 0.085, 0.075] }),
+    end([[0.27, 0.36, 0.46], [0.3, 0.26, 0.55], [0.34, 0.12, 0.56], [0.36, 0.04, 0.6]]),
+    end([[0.27, 0.36, 0.46], [0.37, 0.28, 0.49], [0.47, 0.2, 0.46], [0.53, 0.15, 0.47]]),
+  ]);
+}
+
+/** Frames of the one in the village: still, blinking, talking with the lid, and a little dance. */
+const DANCE = 8;
+const TAME = { parado: [0, 2], fala: [2, 3], gesto: [5, DANCE] };
+/** For the portrait: what is in its middle, how much of it is seen, and from how high. */
+const BUST = { view: { at: [-0.02, 0.76, 0], units: 1.45 }, tilt: (18 * Math.PI) / 180 };
+
+/** With tame, the one that lives in Vila Retalho: a scarf, no bad mood, and it stays where it is. */
+export async function bulim(url, { tame = false } = {}) {
   const { root, body, lid, feet } = await jointed(url);
 
   // The eyes cover the painted ones, larger and turned up to who looks from above.
@@ -113,6 +136,29 @@ export async function bulim(url) {
     lid.position.set(MIDDLE, LID + clatter * 0.075 * jump, 0);
     lid.rotation.set(0.06 * clatter * jump, 0, 0.12 * clatter * Math.sin(TAU * (phase - 0.13)));
   };
+
+  if (tame) {
+    body.add(scarf());
+    const speech = fuse([blush.map((g) => g.clone()), place([
+      piece(ball(18), INK, { scale: [0.068, 0.06, 0.03] }), piece(ball(14), 0xdc6470, { at: [0, -0.022, 0.014], scale: [0.042, 0.028, 0.02] }),
+    ], lips)]);
+    body.add(speech);
+    const calm = { stride: 0, lift: 0, roll: 0, bob: 0, clatter: 0, lean: -0.05 };
+    const show = (frame) => {
+      const [talking, dancing] = [frame >= 2 && frame < 5, frame >= 5];
+      eyes.visible = frame !== 1;
+      lids.visible = frame === 1;
+      pout.visible = false;
+      speech.visible = talking && frame !== 3;
+      smile.visible = !speech.visible;
+      step(dancing ? (frame - 5) / DANCE : 0, dancing ? { stride: 0, lift: 0.13, roll: 1.1, bob: 0.8, clatter: 0.9, lean: -0.06 } : calm);
+      // The lid is his jaw: it opens at each word.
+      const open = talking ? [0.09, 0.02, 0.05][frame - 2] : 0;
+      lid.position.y = Math.max(lid.position.y, LID + open);
+      if (talking) lid.rotation.set((-0.16 * open) / 0.09, 0, 0.08 * (frame - 3));
+    };
+    return { root, frames: 5 + DANCE, acts: TAME, pose: show, show, bust: BUST, moods: { fala: 0, alegre: 6 } };
+  }
 
   return {
     root,

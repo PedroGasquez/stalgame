@@ -1,8 +1,8 @@
-// Photographs the characters in 8 directions and writes their sprite sheets: a WebP and a JSON each.
+// Photographs the characters and writes their sprite sheets: a WebP and a JSON each.
 // Usage: npm run sprites -- <folder of the models> [characters]
 // The folder has aprendiz-animado.glb and bulim-pintado.glb, which stay out of the repository;
-// the Novelo, the Relojim, the Rei and the outfits are made in code, in bake/. Without names,
-// everybody.
+// the Novelo, the Relojim, the Rei, the outfits and the people of the village (moradores, and their
+// portraits, retratos) are made in code, in bake/. Without names, everybody.
 //   --out <folder>  default: src/assets
 // How to read a sheet is described at the top of bake/layout.mjs, and what is in each one in
 // bake/recipes.mjs.
@@ -82,8 +82,9 @@ try {
       const bytes = Buffer.from(webp, 'base64');
       const target = path.resolve(root, values.out, file);
       await writeFile(`${target}.webp`, bytes);
-      await writeFile(`${target}.json`, `${JSON.stringify(sheet)}\n`);
-      console.log(`${file}: ${sheet.frames} quadros, ${width}x${height}, ${sheet.unitsPerFrame} unidades por quadro, ${Math.round(bytes.length / 1024)} KB`);
+      if (sheet) await writeFile(`${target}.json`, `${JSON.stringify(sheet)}\n`);
+      const about = sheet ? `${sheet.frames} quadros, ${sheet.unitsPerFrame} unidades por quadro, ` : '';
+      console.log(`${file}: ${about}${width}x${height}, ${Math.round(bytes.length / 1024)} KB`);
     }
   }
 } finally {

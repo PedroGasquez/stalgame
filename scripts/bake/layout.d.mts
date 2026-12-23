@@ -38,6 +38,7 @@ export type Bounds = { left: number; right: number; bottom: number; top: number 
 
 export const DIRECTIONS: 8;
 export function cell(direction: number, frame: number, frames: number, size: number): { x: number; y: number };
+export function inRows(pixels: Uint8ClampedArray, size: number, frames: number, columns: number): { pixels: Uint8ClampedArray; rows: number };
 export function directionYaw(direction: number): number;
 export function fit(bounds: Bounds, size: number): Pick<Sheet, 'unitsPerFrame' | 'anchor'>;
 export function toPetrol(data: Uint8ClampedArray, petrol: number[]): number;
