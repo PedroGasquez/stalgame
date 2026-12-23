@@ -122,8 +122,17 @@ export function createTestPanel(
     return tell;
   });
   // Last, so that the others keep their places.
-  addButton(() => on.callKing()).textContent = 'Chamar o Rei';
-  if (on.parcel) addButton(() => on.parcel!()).textContent = 'Embrulho';
+  const king = addButton(() => on.callKing());
+  king.textContent = 'Chamar o Rei';
+  if (on.parcel) {
+    // Beside the Rei: one more line would reach down to where the thumb walks on a phone.
+    const row = document.createElement('div');
+    row.style.cssText = 'display: flex; gap: 6px';
+    king.replaceWith(row);
+    const button = addButton(() => on.parcel!());
+    button.textContent = 'Embrulho';
+    row.append(king, button);
+  }
   let rich: HTMLButtonElement | undefined;
   if (on.richVillage) {
     const button = addButton(() => {

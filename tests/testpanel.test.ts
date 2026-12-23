@@ -135,6 +135,8 @@ it('o botão "Embrulho" pede um embrulho ao lado do herói, e some na vila', () 
   const button = [...root.querySelectorAll('button')].find((b) => b.textContent === 'Embrulho')!;
   button.click();
   expect(parcel).toHaveBeenCalledOnce();
+  // In the same line as the Rei, so that the panel does not grow towards the thumb.
+  expect(button.previousElementSibling!.textContent).toBe('Chamar o Rei');
   village = true;
   panel.update(0);
   expect(button.hidden).toBe(true);
