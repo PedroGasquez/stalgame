@@ -200,24 +200,35 @@ Todos os números ficam em `src/sim/data.ts`. Valores finais desta etapa:
 | Vagalumes | alcançam 1,4 un além do corpo da criatura |
 | Círculo de Velas | empurra 0,4 un por golpe |
 
-O jogador automático mantém distância das criaturas (o Espadachim chega perto o bastante para cortar), recolhe itens quando está livre, escolhe os reforços ao acaso e usa as skills assim que ficam prontas. Sem cartas encaixadas, em 80 partidas com sementes que não serviram ao ajuste (801 a 840 e 901 a 940):
+O jogador automático mantém distância das criaturas (o Espadachim chega perto o bastante para cortar), recolhe itens quando está livre, escolhe os reforços ao acaso e usa as skills assim que ficam prontas. Sem cartas encaixadas, em 160 partidas por classe com sementes que não serviram ao ajuste (801 a 840, 901 a 940 e 1101 a 1180):
 
-| Classe | Vitórias | Faixa entre lotes de 40 partidas |
-|---|---|---|
-| Espadachim | 44 de 80 (55%) | 48% a 63% |
-| Mago | 29 de 80 (36%) | 28% a 45% |
-| Arqueiro | 38 de 80 (48%) | 33% a 63% |
+| Classe | Vitórias | 801 a 840 | 901 a 940 | 1101 a 1180 |
+|---|---|---|---|---|
+| Espadachim | 75 de 160 (47%) | 48% | 63% | 39% |
+| Mago | 58 de 160 (36%) | 28% | 45% | 36% |
+| Arqueiro | 62 de 160 (39%) | 33% | 63% | 30% |
 
-As metas são de 20% a 60% de vitórias em cada classe, sem cartas, com no máximo 20 pontos entre a melhor e a pior. Entre um lote e outro o resultado varia uns 15 pontos: um lote passou do teto (63%) e outros passaram dos 20 pontos entre classes por 3. O nível de classe 10 chega entre 1:56 e 2:56, e o 15, por volta de 4:10.
+As metas são de 20% a 60% de vitórias em cada classe, sem cartas, com no máximo 20 pontos entre a melhor e a pior. No conjunto elas são cumpridas, mas o resultado muda bastante de um grupo de sementes para outro: em um deles duas classes passaram do teto (63%). O nível de classe 10 chega entre 1:56 e 2:56, e o 15, por volta de 4:10.
 
-As cartas tornam o jogo mais fácil, e as douradas muito mais. Com 2 cartas já encaixadas (40 partidas, sementes 1 a 40):
+Com 2 cartas já encaixadas, nenhuma classe deve passar de cerca de 80% de vitórias. Os 11 pares mais fortes, em 80 partidas por classe (sementes 1101 a 1180):
 
 | Cartas | Espadachim | Mago | Arqueiro |
 |---|---|---|---|
-| Bulim e Relojim | 63% | 53% | 43% |
-| Bulim Dourado e Novelo Dourado | 100% | 75% | 95% |
+| Bulim Dourado e Novelo Dourado | 79% | 44% | 53% |
+| Bulim e Novelo Dourado | 74% | 43% | 51% |
+| Bulim Dourado e Relojim | 71% | 53% | 49% |
+| Novelo Dourado e Relojim | 71% | 53% | 53% |
+| Bulim e Relojim | 70% | 51% | 53% |
+| Bulim Dourado e Novelo | 61% | 45% | 38% |
+| Bulim e Bulim | 60% | 44% | 53% |
+| Bulim Dourado e Relojim Dourado | 59% | 44% | 49% |
+| Novelo Dourado e Novelo Dourado | 55% | 53% | 55% |
+| Novelo Dourado e Relojim Dourado | 46% | 40% | 35% |
+| Relojim e Relojim | 43% | 46% | 36% |
 
-Para repetir: `npm run balance -- 801 840`, ou com cartas, `npm run balance -- 1 40 cartas=bulim,relojim`.
+Bulim Dourado repetido, em outras 80 partidas das mesmas sementes: 73%, 45% e 55%. Os outros pares foram vistos só em uma busca curta (8 partidas por classe), sem sinal de passar do limite. O Relojim Dourado é a dourada mais fraca: o par com o Novelo Dourado fica abaixo de vários pares comuns.
+
+Para repetir: `npm run balance -- 801 840`, ou com cartas, `npm run balance -- 1101 1120 cartas=bulim,relojim`.
 
 Uma pessoa joga diferente do jogador automático, então a dificuldade ainda precisa ser sentida jogando.
 

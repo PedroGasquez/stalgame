@@ -221,7 +221,7 @@ export const CARD_SLOTS = 2;
 
 export const CARDS: Record<CardId, { from: EnemyKind; golden: boolean; effect: CardEffect }> = {
   bulim: { from: 'bulim', golden: false, effect: { maxHp: 30 } },
-  bulimDourado: { from: 'bulim', golden: true, effect: { lifeOnKill: 1 } },
+  bulimDourado: { from: 'bulim', golden: true, effect: { lifeOnKill: 0.125 } },
   novelo: { from: 'novelo', golden: false, effect: { moveSpeed: 0.08 } },
   noveloDourado: { from: 'novelo', golden: true, effect: { attackSpeed: 0.2 } },
   relojim: { from: 'relojim', golden: false, effect: { damage: 0.1 } },

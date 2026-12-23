@@ -98,13 +98,14 @@ describe('encaixar', () => {
 });
 
 describe('efeitos', () => {
-  it('Bulim Dourado recupera 1 de vida por morte, sem passar do máximo', () => {
-    const w = world(['bulimDourado', 'bulimDourado']);
+  it('Bulim Dourado recupera 1 de vida a cada 8 mortes, sem passar do máximo', () => {
+    const w = world(['bulimDourado']);
+    const kill = () => hitEnemy(w, spawnEnemy(w, 'bulim', { x: 9, z: 0 }), 100, 'forca');
     w.player.hp = 50;
-    hitEnemy(w, spawnEnemy(w, 'bulim', { x: 9, z: 0 }), 100, 'forca');
-    expect(w.player.hp).toBe(52);
-    w.player.hp = w.player.maxHp - 1;
-    hitEnemy(w, spawnEnemy(w, 'bulim', { x: 9, z: 0 }), 100, 'forca');
+    for (let i = 0; i < 8; i++) kill();
+    expect(w.player.hp).toBe(51);
+    w.player.hp = w.player.maxHp - 0.1;
+    kill();
     expect(w.player.hp).toBe(w.player.maxHp);
   });
 

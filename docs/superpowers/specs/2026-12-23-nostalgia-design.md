@@ -25,7 +25,7 @@ Pedido do usuário (23/12): "sinto falta de lembrar do Ragnarok Online". Aprovad
 | Carta | Efeito |
 |---|---|
 | Bulim | +30 de vida máxima |
-| Bulim Dourado | recupera 1 de vida a cada 4 mortes |
+| Bulim Dourado | recupera 1 de vida a cada 8 mortes |
 | Novelo | anda 8% mais rápido |
 | Novelo Dourado | ataca 20% mais rápido |
 | Relojim | +10% de dano |
