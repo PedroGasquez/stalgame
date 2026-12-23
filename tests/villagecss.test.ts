@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
-const read = (path: string) => readFileSync(new URL(`../src/view/${path}`, import.meta.url), 'utf8');
+// The project has no types of Node, so its name is only a string here.
+const { readFileSync } = await import('node:fs' as string);
+const read = (path: string) => readFileSync(new URL(`../src/view/${path}`, import.meta.url), 'utf8') as string;
 const css = read('village.css');
 
 it('toda peça escrita sobre a vila tem o seu estilo', () => {
