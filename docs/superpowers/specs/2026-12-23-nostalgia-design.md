@@ -25,7 +25,7 @@ Pedido do usuário (23/12): "sinto falta de lembrar do Ragnarok Online". Aprovad
 | Carta | Efeito |
 |---|---|
 | Bulim | +30 de vida máxima |
-| Bulim Dourado | recupera 1 de vida por morte |
+| Bulim Dourado | recupera 1 de vida a cada 4 mortes |
 | Novelo | anda 8% mais rápido |
 | Novelo Dourado | ataca 20% mais rápido |
 | Relojim | +10% de dano |
@@ -45,3 +45,8 @@ Efeitos sintetizados por código, originais: golpe, crítico, item, carta, níve
 
 ## Metas
 - Página de até 8 MB. 300 criaturas sem aumento perceptível do tempo de script. As metas de vitória (20% a 60%, até 20 pontos entre classes, sem cartas) continuam.
+
+## Acréscimo pedido depois: sons, HUD e ranking de tempo
+- **Sons:** além dos efeitos, música original feita por código: tema calmo na tela inicial e no álbum, tema de campo na partida que ganha camadas conforme a horda cresce, vinheta de vitória e de derrota. Sons de ambiente leves (vento, pássaros, riacho perto da água). Volume da música separado do volume dos efeitos. Melodias próprias, sem citar nenhuma existente.
+- **HUD:** janelas pequenas e claras, no espírito dos RPGs online daquela época, com desenho nosso: retrato e nome da classe, vida, XP de base e de classe com porcentagem, cartas encaixadas, atalhos das skills, avisos curtos do que foi pego. Não pode cobrir o jogo no celular nem ficar menor que o legível.
+- **Ranking de tempo:** os 10 melhores resultados guardados no aparelho, no geral e por classe. Ordem: mais tempo de sobrevivência; no empate (vitória é sempre 10:00), mais mortes; depois, maior golpe. Cada linha: posição, classe, tempo, mortes, maior golpe e data. No fim da partida a linha nova aparece em destaque e "Novo recorde" quando for o caso. Aberto também pela tela inicial. Ranking entre jogadores pela internet fica para depois, pois exige guardar dados de outras pessoas.
