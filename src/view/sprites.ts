@@ -105,13 +105,21 @@ export type SheetArt = { sheet: Sheet; texture: THREE.Texture };
 
 type Upload = (texture: THREE.Texture) => void;
 
-/** upload sends the picture to the graphics card, so that its first use does not stutter. */
+/** Unpacks a picture away from the thread that draws. Unpacked, it takes far more memory. */
+const unpack = (texture: THREE.Texture) => (texture.image as HTMLImageElement | null)?.decode();
+
+/**
+ * Downloads a picture. upload also sends it to the graphics card, so that its first use does not
+ * stutter; without it, the picture stays packed.
+ */
 async function loadSheet([url, sheet]: Picture, upload?: Upload): Promise<SheetArt> {
   const texture = await new THREE.TextureLoader().loadAsync(url);
-  await (texture.image as HTMLImageElement).decode();
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.flipY = false; // the first row of the picture is direction 0
-  upload?.(texture);
+  if (upload) {
+    await unpack(texture);
+    upload(texture);
+  }
   return { sheet: sheet as Sheet, texture };
 }
 
@@ -489,6 +497,7 @@ function heroMaterial(texture: THREE.Texture, look: Record<string, THREE.IUnifor
 /** What the hero needs from the renderer: to forget the depth of the world and to receive pictures. */
 type HeroRenderer = { clearDepth(): void; initTexture(texture: THREE.Texture): void };
 type Clothes = { art: HeroArt; batches: Record<HeroSheet, SpriteBatch> };
+const PATIENCE = 3;
 
 /** The hero made of sprites, without what he carries. */
 export class HeroSprite {
@@ -500,6 +509,9 @@ export class HeroSprite {
   private readonly clothes: Partial<Record<ClassId, Clothes>> = {};
   private readonly coming = new Set<ClassId>();
   private wearing: ClassId = 'aprendiz';
+  private chosen: ClassId | undefined;
+  /** Seconds to wait before asking again for clothes that did not arrive. */
+  private patience = 0;
   /** Pictures on their way to the graphics card, one in each drawing. */
   private readonly uploads: THREE.Texture[] = [];
   private readonly motion = new HeroMotion();
@@ -523,14 +535,15 @@ export class HeroSprite {
   }
 
   /**
-   * Brings the clothes of the other classes before the class change, so that it does not stutter.
-   * With the class that was chosen, they also go to the graphics card.
+   * Downloads the clothes of the other classes before the class change, so that it does not
+   * stutter. Those of the class that was chosen also go to the graphics card.
    */
   prepare(chosen?: ClassId): void {
+    this.chosen = chosen ?? this.chosen;
     for (const classId of chosen ? [chosen] : (Object.keys(HERO_PICTURES) as ClassId[])) {
       const ready = this.clothes[classId];
       if (ready) {
-        if (chosen) this.upload(ready.art);
+        if (chosen) void this.upload(ready.art);
         continue;
       }
       if (this.coming.has(classId)) continue;
@@ -538,9 +551,12 @@ export class HeroSprite {
       this.load(classId)
         .then((art) => {
           this.keep(classId, art);
-          if (chosen) this.upload(art);
+          if (classId === this.chosen) void this.upload(art);
         })
-        .catch((error) => console.warn('Roupa fora do ar, segue a do Aprendiz:', error))
+        .catch((error) => {
+          this.patience = PATIENCE;
+          console.warn('Roupa fora do ar, segue a do Aprendiz:', error);
+        })
         .finally(() => this.coming.delete(classId));
     }
   }
@@ -558,6 +574,7 @@ export class HeroSprite {
   reset(): void {
     this.motion.reset();
     this.direction = 0;
+    this.chosen = undefined;
   }
 
   /** A basic attack went out, to the side the weapon says. Returns whether the hero will be seen giving it. */
@@ -571,7 +588,8 @@ export class HeroSprite {
   ): void {
     this.hide();
     const { pos, flash, fallen, classId } = hero;
-    if (!this.clothes[classId]) this.prepare(classId);
+    this.patience -= dt;
+    if (!this.clothes[classId] && this.patience <= 0) this.prepare(classId);
     const next = this.uploads.shift();
     if (next) this.renderer.initTexture(next);
     const worn = this.clothes[classId] ? classId : 'aprendiz';
@@ -604,8 +622,12 @@ export class HeroSprite {
     this.clothes[classId] = { art, batches };
   }
 
-  private upload(art: HeroArt): void {
-    this.uploads.push(...HERO_SHEETS.map((name) => art[name].texture));
+  private async upload(art: HeroArt): Promise<void> {
+    for (const name of HERO_SHEETS) {
+      const { texture } = art[name];
+      await unpack(texture)?.catch(() => {}); // the graphics card will unpack it
+      this.uploads.push(texture);
+    }
   }
 
   /** Only the clothes in use stay in the graphics card: they are large. */
@@ -613,6 +635,6 @@ export class HeroSprite {
     if (classId === this.wearing) return;
     for (const { texture } of Object.values(this.clothes[this.wearing]!.art)) texture.dispose();
     this.wearing = classId;
-    this.upload(this.clothes[classId]!.art);
+    void this.upload(this.clothes[classId]!.art);
   }
 }

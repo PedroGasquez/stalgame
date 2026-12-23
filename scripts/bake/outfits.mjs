@@ -129,7 +129,7 @@ export function espadachim(body) {
 
   const patches = [[0.24, 0.52, 0.12, 0.13], [0.72, 0.74, 0.11, 0.12], [0.66, 0.3, 0.09, 0.1]];
   const cape = new Cloth(body, {
-    across: 10, down: 9, joint: 'Spine02', thick: 0.026, air: 1, weight: 1,
+    across: 10, down: 9, joint: 'Spine02', thick: 0.026, air: 0.85, weight: 1.45,
     place(u, v) {
       const side = u * 2 - 1;
       const wide = lerp(0.3, 0.46, v);
@@ -202,7 +202,7 @@ export function mago(body) {
     place(u, v) {
       const around = u * TAU;
       const size = lerp(0.24, 0.52, v ** 0.8) * (1 + 0.05 * v * Math.cos(around * 7));
-      return vec(MIDDLE + Math.sin(around) * size, lerp(1.0, 0.2, v), 0.02 + Math.cos(around) * size);
+      return vec(MIDDLE + Math.sin(around) * size, lerp(1.0, 0.27, v), 0.02 + Math.cos(around) * size);
     },
     hold: (u, v) => (v < 0.05 ? 1 : v < 0.3 ? 0.3 : 0.018),
     against: [...TORSO, ...legs(1.25)],
@@ -253,7 +253,8 @@ export function arqueiro(body) {
     cap: hairColour, scarf: RUST, coat: TEAL, patch: OCHRE, legs: 0x3d2a2a, gloves: LEATHER, boots: LEATHER,
   });
   pressCap(body);
-  // A hat folded from felt: the brim turned up over the forehead, held by a button, and long behind.
+  // A hat folded from felt: the brim turned up over the forehead, held by a button, and behind the
+  // tail of a bird.
   clearFace(body);
   const worn = crown(0.42, 0.08, 0.04);
   const hat = new Cloth(body, {
@@ -265,7 +266,7 @@ export function arqueiro(body) {
       const behind = Math.max(0, -z);
       if (v < 0.3) {
         const out = 1 - v / 0.3;
-        const size = 0.38 + out * (0.09 + 0.2 * behind ** 3);
+        const size = 0.38 + out * (0.09 + 0.32 * behind ** 7);
         const high = out * (0.03 + 0.2 * ahead ** 1.5 + 0.13 * Math.abs(x) ** 2 - 0.03 * behind);
         return worn.point(vec(-x * size, high, z * size));
       }
@@ -282,7 +283,7 @@ export function arqueiro(body) {
     },
   });
   // A long feather with some body, so that it is seen from every side.
-  const quill = (v) => worn.point(vec(0.33 + 0.2 * v, 0.1 + 0.66 * v - 0.2 * v * v, 0.12 - 0.72 * Math.max(0, v) ** 1.4));
+  const quill = (v) => worn.point(vec(0.34 + 0.44 * v, 0.1 + 0.62 * v - 0.16 * v * v, 0.12 - 0.62 * Math.max(0, v) ** 1.4));
   const feather = new Cloth(body, {
     across: 10, down: 10, round: true, joint: 'Head', thick: 0.004, fine: 4, weight: 0.4, air: 0.8,
     place(u, v) {

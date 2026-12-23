@@ -345,6 +345,7 @@ describe('HeroSprite', () => {
     sprite.draw(0, hero);
     expect(uploaded).toEqual([]); // nobody was chosen yet
     sprite.prepare('mago');
+    await settle();
     for (let sent = 1; sent <= 4; sent++) {
       sprite.draw(0, hero);
       expect(uploaded).toHaveLength(Math.min(sent, 3));
@@ -353,6 +354,15 @@ describe('HeroSprite', () => {
     sprite.draw(0, { ...hero, classId: 'mago' });
     expect(drawn().classId).toBe('mago');
     expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it('escolher uma classe cujas roupas ainda estão vindo também as manda para a placa de vídeo', async () => {
+    const { sprite, uploaded } = build();
+    sprite.prepare();
+    sprite.prepare('mago');
+    await settle();
+    for (let i = 0; i < 4; i++) sprite.draw(0, hero);
+    expect(uploaded).toHaveLength(3);
   });
 
   it('devolve a memória das roupas que ninguém está usando', async () => {
@@ -373,8 +383,10 @@ describe('HeroSprite', () => {
     load.mockRejectedValueOnce(new Error('sem rede'));
     sprite.draw(0, { ...hero, classId: 'mago' });
     await settle();
-    sprite.draw(0, { ...hero, classId: 'mago' });
+    sprite.draw(1, { ...hero, classId: 'mago' });
     expect(drawn().classId).toBe('aprendiz');
+    expect(load).toHaveBeenCalledTimes(1); // not in every frame
+    sprite.draw(3, { ...hero, classId: 'mago' });
     await settle();
     sprite.draw(0, { ...hero, classId: 'mago' });
     expect(drawn().classId).toBe('mago');
