@@ -4,12 +4,12 @@ import { STEP } from '../clock';
 import { DROPS, ENEMIES, SPAWN } from '../sim/data';
 import type { ClassId, Drop, Enemy, EnemyKind, Vec, World } from '../sim/types';
 import { Batch, FlashBatch, flashMaterial, newBolt, newGhost, newParticle, newRing, Pool } from './batches';
-import { addScenery } from './ground';
+import { createField } from './ground';
+import { addLight, HAZE } from './light';
 import { createNumberPainter, type NumberItem } from './numbers';
 import {
   box,
   CLASS_COLORS,
-  COLORS,
   CREAM,
   CREATURE_SHAPES,
   DEBRIS,
@@ -74,14 +74,11 @@ const popIn = (t: number) => (t >= 1 ? 1 : 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1
 export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(COLORS.dusk);
-  const fog = new THREE.Fog(COLORS.dusk, 30, 60);
+  scene.background = new THREE.Color(HAZE);
+  const fog = new THREE.Fog(HAZE, 30, 60);
   scene.fog = fog;
   const camera = new THREE.PerspectiveCamera(40, 1, 1, 160);
-  scene.add(new THREE.HemisphereLight(0xdfe0dc, 0x2a5a68, 2));
-  const sunset = new THREE.DirectionalLight(0xffb878, 2.1);
-  sunset.position.set(-7, 9, 5);
-  scene.add(sunset);
+  addLight(scene);
 
   const overlay = document.createElement('canvas');
   overlay.className = 'numbers';
@@ -99,7 +96,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const shade = new THREE.MeshBasicMaterial({
     color: 0x1a0f14, transparent: true, opacity: 0.34, depthWrite: false,
   });
-  addScenery(scene, solid);
+  const field = createField(scene, isPhone);
 
   const flat = (g: THREE.BufferGeometry) => g.rotateX(-Math.PI / 2);
   const flashing = flashMaterial();
@@ -581,6 +578,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     for (const kind of DROP_KINDS) drops[kind].flush();
     for (const batch of [shadows, glows, rings, bolts, particles]) batch.flush();
     placeCamera(dt);
+    field.update(dt, heroNow);
     renderer.render(scene, camera);
 
     overlayCtx.clearRect(0, 0, width, height);
