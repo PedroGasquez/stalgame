@@ -24,7 +24,7 @@ export const KING_LOOK = {
   dizzy: 3,
   /** Grass flattened by a wardrobe. at: how much of it he has run. extra: half of its length, in halves of its width. */
   track: 4,
-  /** A roar that opens on the ground. extra: any number, to vary. */
+  /** Sound that opens on the ground, and hurts nobody. extra: any number, to vary. */
   roar: 5,
   /** Things that fly. at: any number, to wave the cloth. extra: how far they are turned. */
   shirt: 6,
@@ -177,15 +177,19 @@ const PAINTERS = /* glsl */ `
   void roar() {
     float open = easeOut(t);
     float fade = 1.0 - t * t;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 2; i++) {
       float n = float(i);
-      float reach = open * 0.95 - n * 0.17;
+      float reach = open * 0.95 - n * 0.12;
       if (reach < 0.08) continue;
-      float wavy = r + 0.016 * sin(a * 18.0 + n * 2.0 + extra) - reach;
-      float width = (0.05 - 0.012 * n) * (1.0 - 0.5 * t);
-      lay(ink, 0.7 * fade * line(wavy, width + 0.02));
-      lay(tone, fade * line(wavy, width));
-      lay(PALE, fade * line(wavy - width * 0.35, width * 0.4));
+      float wavy = r + 0.013 * sin(a * 18.0 + n * 2.0 + extra) - reach;
+      // Sound and not a wall: thin lines with gaps, that get thinner towards their ends.
+      float along = abs(fract((a + n * 0.6 + extra) / TURN * 5.0) - 0.5) * 2.0;
+      float width = (0.03 - 0.008 * n) * (1.0 - 0.6 * t) * sqrt(max(0.0, 1.0 - along * along * 1.4));
+      float d = abs(wavy) - width;
+      float shown = fade * step(0.004, width);
+      lay(ink, 0.55 * shown * fill(d - 0.012));
+      lay(tone, 0.95 * shown * fill(d));
+      lay(PALE, 0.95 * shown * fill(d + width * 0.5));
     }
   }
 
@@ -320,4 +324,11 @@ const PAINTERS = /* glsl */ `
   }
 `;
 
-export const KING_PICTURES: Pictures = { painters: PAINTERS, looks: KING_LOOK, wading: KING_LOOK.track, standing: KING_LOOK.glory };
+const { fall, drop, lane, dizzy, yarn, puff, glory } = KING_LOOK;
+export const KING_PICTURES: Pictures = {
+  painters: PAINTERS,
+  looks: KING_LOOK,
+  // The danger, and what he spits, which would come out of his doors cut in half.
+  wading: [fall, drop, lane, dizzy, yarn, puff],
+  standing: [glory],
+};

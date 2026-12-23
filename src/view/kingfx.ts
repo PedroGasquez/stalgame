@@ -510,8 +510,11 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
       const t = clamp01(age / FLIGHT);
       if (age < 0) continue;
       const y = lerp(mouth.y, 0.45, t) + Math.sin(Math.PI * t) * 1.5;
+      // Towards the camera at first, where it looks the same but his doors do not cut it.
+      const nearer = 2.5 * (1 - t);
       danger.add(
-        pose(lerp(mouth.x, e.pos.x, t), y, lerp(mouth.z, e.pos.z, t), 0.62, 1, 0.62, FACING), KING_LOOK.yarn, 0, YARN, 1, e.id + age * 16 * alpha,
+        pose(lerp(mouth.x, e.pos.x, t), y + nearer * Math.sin(TILT), lerp(mouth.z, e.pos.z, t) + nearer * Math.cos(TILT), 0.62, 1, 0.62, FACING),
+        KING_LOOK.yarn, 0, YARN, 1, e.id + age * 16 * alpha,
       );
     }
   }

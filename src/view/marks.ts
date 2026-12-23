@@ -57,16 +57,18 @@ export const LOOK = {
 export type Pictures = {
   painters: string;
   looks: Record<string, number>;
-  /** Looks below this number lie on the ground, and whoever stands on them does it up to the knees. */
-  wading?: number;
-  /** Looks from this number on stand on the ground at the middle of their square, facing the camera, like the creatures. */
-  standing?: number;
+  /** Looks that cover whoever stands right on them, or right behind them, up to the knees. */
+  wading?: number[];
+  /** Looks that stand on the ground at the middle of their square, facing the camera, like the creatures. */
+  standing?: number[];
 };
 
-/** How much nearer, in units, the depth of those looks is. On the screen they stay where they are. */
+/** How much nearer, in units, the depth of the ones that wade is. On the screen they stay where they are. */
 const WADE = 1;
 
-const vertex = ({ wading = 0, standing = Infinity }: Pictures) => /* glsl */ `
+const isOneOf = (looks: number[] = []) => looks.map((look) => `mark.x == ${look.toFixed(1)}`).join(' || ') || 'false';
+
+const vertex = ({ wading, standing }: Pictures) => /* glsl */ `
   attribute vec3 tone;
   attribute vec4 mark; // look, at, strength, extra
   varying vec2 vAt;
@@ -78,11 +80,11 @@ const vertex = ({ wading = 0, standing = Infinity }: Pictures) => /* glsl */ `
     vMark = mark;
     vec4 seen = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * seen;
-    float closer = mark.x < ${wading.toFixed(1)} ? ${WADE.toFixed(2)} : 0.0;
-    ${standing === Infinity ? '' : `if (mark.x >= ${standing.toFixed(1)}) {
+    float closer = ${isOneOf(wading)} ? ${WADE.toFixed(2)} : 0.0;
+    if (${isOneOf(standing)}) {
       float up = seen.y - (modelViewMatrix * instanceMatrix[3]).y;
       closer = up > 0.0 ? up * ${Math.tan(TILT).toFixed(4)} : -up / ${Math.tan(TILT).toFixed(4)};
-    }`}
+    }
     vec4 nearer = projectionMatrix * (seen + vec4(0.0, 0.0, closer, 0.0));
     if (closer > 0.0) gl_Position.z = nearer.z / nearer.w * gl_Position.w;
   }
