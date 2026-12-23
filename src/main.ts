@@ -5,14 +5,18 @@ import { spawnEnemy } from './sim/enemies';
 import { choose } from './sim/progression';
 import type { ClassId, HordeKind, Intent, World } from './sim/types';
 import { createWorld, step } from './sim/world';
-import { createSave } from './save';
 import { createSound, measureSounds } from './sound';
 import { createMusic, measureMusic } from './music';
 import { inside, STREAM } from './view/fieldmap';
 import { createHud } from './view/hud';
 import { DamageNumbers } from './view/numbers';
 import { createScene } from './view/scene';
-import { createTestPanel, jumpToKing } from './view/testpanel';
+import { createSwitchableSave, createTestPanel, jumpToKing } from './view/testpanel';
+import { createVillageView } from './view/village';
+import { createVillageHud } from './view/villagehud';
+import type { Facts } from './village/talk';
+import { PLACES, type PlaceId } from './village/map';
+import { createVillage, stepVillage, walkTo, type Village } from './village/village';
 
 declare global {
   interface Window {
@@ -22,6 +26,15 @@ declare global {
       spawn(n: number): void;
       /** Jumps to just before the Rei. Unlike the button, the match still counts, for the smoke test. */
       callKing(classId: Exclude<ClassId, 'aprendiz'>): void;
+      /** 'village' while Vila Retalho is on the screen. */
+      readonly screen: 'match' | 'village';
+      readonly village: Village | null;
+      /** Puts the hero beside someone of the village, without the walk. */
+      stand(id: PlaceId): void;
+      /** Who of the village is drawn under this point of the page. */
+      at(x: number, y: number): PlaceId | null;
+      /** The next blows of the forge roll this, from 0 to 1. Null: luck. */
+      roll: number | null;
       /** How many danger marks of the Rei the last frame drew. */
       dangers(): number;
       fps(): number;
@@ -42,14 +55,21 @@ const TEST_CROWD = 150;
 const PHONE_SIDE = 500;
 /** The stream is heard from this many units away. */
 const STREAM_HEARD = 9;
+/** Milliseconds the curtain takes to close or open (village.css). */
+const CURTAIN = 320;
+/** A finger or the mouse that moves less than this, in pixels, and lifts soon, touched someone. */
+const TAP = { move: 12, time: 500 };
 /** The hero of the title screen stands still. */
 const STILL: Intent = { move: { x: 0, z: 0 }, cast: [false, false] };
 
-function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement, villageRoot: HTMLElement): void {
   const isPhone = Math.min(window.innerWidth, window.innerHeight) < PHONE_SIDE;
   const scene = createScene(canvas, isPhone);
   const input = createInput(window, app);
-  const save = createSave();
+  const save = createSwitchableSave();
   const sound = createSound();
   const music = createMusic(sound.context);
   // Before the listener that skips the class change, so that it hears every gesture.
@@ -68,11 +88,22 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
   let numberLimit = maxNumbers;
   let numbers = new DamageNumbers(numberLimit);
   const clock = new LoopClock(performance.now());
+  /** Which of the two places is on the screen. Only that one runs and is drawn. */
+  let place: 'match' | 'village' = 'match';
+  /** Null while there is no village. */
+  let village: Village | null = null;
+  /** The curtain is moving: nothing else is asked for meanwhile. */
+  let curtaining = false;
+  /** The curtain is closed and the places are being traded. */
+  let between = false;
+  let lastMatch: Facts['last'] = null;
+  let lastClass: ClassId = 'aprendiz';
+  let roll: number | null = null;
 
   const isOver = () => world.status === 'won' || world.status === 'lost';
 
   function newMatch(): void {
-    world = createWorld(Math.floor(Math.random() * 2 ** 32), [...save.equipped]);
+    world = createWorld(Math.floor(Math.random() * 2 ** 32), [...save.equipped], save);
     saved = 0;
     demo = false;
     measuring = false;
@@ -85,6 +116,80 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
 
   newMatch();
 
+  /** The title screen, with a match behind it where nothing happens. */
+  function showTitle(): void {
+    newMatch();
+    demo = true;
+    clock.paused = false; // the world lives even if the page opened in the background
+    world.player.attackTimer = Infinity;
+    hud.title();
+  }
+
+  /** Closes the curtain, trades one place for the other behind it and opens it again. */
+  async function curtain(trade: () => void | Promise<void>): Promise<void> {
+    if (curtaining) return;
+    curtaining = true;
+    villageRoot.hidden = false;
+    void villageRoot.offsetWidth; // shown first, or there is nothing to fade from
+    villageHud.curtain(true);
+    try {
+      await wait(CURTAIN);
+      between = true;
+      await trade();
+      between = false;
+      await nextFrame(); // the new place is drawn before it is seen
+      await nextFrame();
+    } finally {
+      between = false;
+      villageHud.curtain(false);
+    }
+    await wait(CURTAIN);
+    villageRoot.hidden = place === 'match';
+    curtaining = false;
+  }
+
+  const enterVillage = () =>
+    curtain(async () => {
+      hud.enterVillage();
+      village = createVillage();
+      villageHud.enter(lastMatch, lastClass);
+      input.reset();
+      await villageView.enter(village);
+      clock.discard();
+      clock.paused = document.hidden;
+      place = 'village';
+    });
+
+  /** Back to the match side: what is heavy in the village is let go first. */
+  const leaveVillage = (then: () => void) =>
+    curtain(() => {
+      villageHud.leave();
+      villageView.leave();
+      hud.leaveVillage();
+      village = null;
+      place = 'match';
+      then();
+    });
+
+  const villageView = createVillageView(scene.renderer, isPhone);
+  const villageHud = createVillageHud(
+    villageRoot,
+    save,
+    {
+      play() {
+        if (curtaining) return;
+        sound.play('portao');
+        void leaveVillage(newMatch);
+      },
+      title: () => void leaveVillage(showTitle),
+      open: (panel, closed) => hud.open(panel, closed),
+      walk: (pos) => village && walkTo(village, pos),
+      stop: () => village && (village.path = []),
+      sound: (name, tune) => void sound.play(name, tune),
+    },
+    { roll: () => roll ?? Math.random() },
+  );
+
   const hud = createHud(hudRoot, {
     choose: (i) => {
       // A choice is made between steps: what it brings is shown and heard here.
@@ -92,15 +197,17 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       scene.afterStep(world);
       sound.events(world.events);
     },
-    restart: newMatch,
-    play: newMatch,
+    restart: () => void (curtaining || newMatch()),
+    play: () => void (curtaining || newMatch()),
+    village: () => void enterVillage(),
     pause: () => {
-      if (!isOver()) clock.paused = !clock.paused;
+      if (place === 'match' && !isOver()) clock.paused = !clock.paused;
     },
     options: ({ fewerNumbers, noShake, lessGlow, sound: on, volume, music: tune, musicVolume }) => {
       sound.setOptions(on, volume);
       music.setOptions(tune, musicVolume, on, volume);
       scene.setOptions({ shake: !noShake, glow: !lessGlow });
+      villageView.setOptions({ shake: !noShake, glow: !lessGlow });
       const limit = fewerNumbers ? FEWER_NUMBERS : maxNumbers;
       if (limit !== numberLimit) numbers = new DamageNumbers((numberLimit = limit));
     },
@@ -109,11 +216,34 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
   // Coming back does not resume: the player does it when ready.
   document.addEventListener('visibilitychange', () => {
     sound.setHidden(document.hidden);
+    if (place === 'village') {
+      // Nothing is at stake there: it goes on when the page is seen again.
+      clock.paused = document.hidden;
+      input.reset();
+      return;
+    }
     if (!document.hidden || demo) return;
     input.reset();
     if (!isOver()) clock.paused = true;
   });
-  window.addEventListener('resize', scene.resize);
+  window.addEventListener('resize', () => {
+    scene.resize();
+    villageView.resize();
+  });
+
+  /** Where a finger or the mouse came down on the village itself. */
+  let down: { id: number; x: number; y: number; at: number } | null = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    down = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp };
+  });
+  window.addEventListener('pointerup', (e) => {
+    const from = down;
+    down = null;
+    if (!village || curtaining || villageHud.busy() || from?.id !== e.pointerId) return;
+    if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > TAP.move || e.timeStamp - from.at > TAP.time) return;
+    const touched = villageView.at(e.clientX, e.clientY);
+    if (touched) villageHud.tap(touched, village);
+  });
 
   /**
    * Any key or touch ends the class change, and does nothing else: it must not pick
@@ -162,6 +292,8 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
         const { time, stats, player, kingStage } = world;
         const king = kingStage === 'derrotado' ? { king: true } : {};
         hud.result(save.addRun({ classId: player.classId, time, ...stats, date: Date.now(), ...king }));
+        lastMatch = player.hp > 0 ? 'won' : 'lost';
+        lastClass = player.classId;
       }
       scene.afterStep(world);
     }
@@ -176,10 +308,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
   const testing = address.has('teste') || location.hash === '#teste';
   // A test goes straight into a match, unless it asks for the title screen.
   if (!testing || address.has('titulo')) {
-    demo = true;
-    clock.paused = false; // the world lives even if the page opened in the background
-    world!.player.attackTimer = Infinity;
-    hud.title();
+    showTitle();
   }
 
   if (testing) {
@@ -198,6 +327,23 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
           spawnEnemy(world, kinds[i % kinds.length], pos);
         }
       },
+      get screen() {
+        return place;
+      },
+      get village() {
+        return village;
+      },
+      get roll() {
+        return roll;
+      },
+      set roll(value: number | null) {
+        roll = value;
+      },
+      stand(id: PlaceId) {
+        const spot = PLACES.find((p) => p.id === id)!.pos;
+        if (village) Object.assign(village, createVillage(spot));
+      },
+      at: (x: number, y: number) => villageView.at(x, y),
       fps: () => (frames.length < 2 ? 0 : ((frames.length - 1) * 1000) / (frames.at(-1)! - frames[0])),
       callKing: (classId: Exclude<ClassId, 'aprendiz'>) => jumpToKing(world, classId),
       sprites: scene.sprites,
@@ -216,7 +362,9 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
         jogo.spawn(Math.min(TEST_CROWD, SPAWN.maxAlive - world.enemies.length));
       },
       /** A new match, keeping the class if there is one, to try the boss at once. */
+      richVillage: () => save.makeRich(),
       callKing() {
+        if (place === 'village') return;
         const classes = ['espadachim', 'mago', 'arqueiro'] as const;
         const { classId } = world.player;
         const next = classId === 'aprendiz' ? classes[Math.floor(Math.random() * classes.length)] : classId;
@@ -233,6 +381,31 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       frames.push(now);
       while (now - frames[0] > 1000) frames.shift();
     }
+    if (between) return void clock.tick(now, false);
+    if (place === 'village') villageFrame(now, village!);
+    else matchFrame(now);
+    testPanel?.update(now);
+  }
+
+  function villageFrame(now: number, here: Village): void {
+    const busy = villageHud.busy() || curtaining;
+    const steps = clock.tick(now, !busy);
+    if (busy) {
+      input.read(); // a tap made over a window is forgotten
+      input.releaseStick();
+    } else if (steps) {
+      const { move } = input.read();
+      for (let i = 0; i < steps; i++) {
+        villageView.beforeStep(here);
+        stepVillage(here, move, STEP);
+      }
+    }
+    villageHud.update(here, clock.elapsed);
+    villageView.render(here, villageHud.state(), clock.elapsed, clock.alpha);
+    music.update({ theme: 'village', creatures: 0, paused: false, water: 0 });
+  }
+
+  function matchFrame(now: number): void {
     const celebrating = scene.celebrating();
     run(clock.tick(now, world.status === 'playing' && !celebrating));
     if (clock.paused || world.status !== 'playing' || celebrating || hud.inMenu()) {
@@ -256,7 +429,6 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       paused: clock.paused && !hud.inMenu(),
       water: Math.max(0, 1 + Math.min(0, inside(STREAM, x, z)) / STREAM_HEARD),
     });
-    testPanel?.update(now);
   }
   requestAnimationFrame(frame);
 }
@@ -264,8 +436,9 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
 const app = document.querySelector<HTMLElement>('#app')!;
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const hudRoot = document.querySelector<HTMLElement>('#hud')!;
+const villageRoot = document.querySelector<HTMLElement>('#village')!;
 try {
-  start(app, canvas, hudRoot);
+  start(app, canvas, hudRoot, villageRoot);
 } catch (error) {
   console.error(error);
   hudRoot.innerHTML =
