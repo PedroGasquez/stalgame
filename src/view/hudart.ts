@@ -95,12 +95,12 @@ const DRESS: Record<ClassId, Dress> = {
     scarf: scarf('#fdf6df', '#d9c79a', -9),
     body: (id) => `<defs>${down(`${id}coat`, ['#a92f48', '#7d1f38', '#4d0f24'])}</defs>${inked(shape(shoulders, `url(#${id}coat)`))}
       ${[-46, 46].map((x) => at(x, 58, inked('<circle r="17" fill="#eaa93a"/><circle r="9.5" fill="#8fa3b5" stroke-width="2.4"/>') + line('M-4.5-4.5l9 9M4.5-4.5l-9 9', '#a92f48', 3) + line('M-11-7C-9-11-5-13-1-13', '#fff', 2.6, 'opacity=".7"'))).join('')}`,
-    hat: (id) => `<defs>${down(`${id}bowl`, ['#ffffff', '#dfe9ef', '#a5b7c6'])}${down(`${id}plume`, ['#ff6f7f', '#cf2f48', '#8c1830'])}${down(`${id}gold`, ['#ffe39a', '#e8a432', '#ad6c14'])}</defs>
+    hat: (id) => `<defs>${down(`${id}bowl`, ['#f4f9fc', '#c9d6e0', '#8da2b3'])}${down(`${id}plume`, ['#ee6278', '#b92c48', '#7d1a32'])}${down(`${id}gold`, ['#ffe39a', '#e8a432', '#ad6c14'])}</defs>
       ${inked(shape('M0-64C-8-74-26-68-31-80C-34-92-20-97-13-91C-10-101 10-101 13-91C20-97 34-92 31-80C26-68 8-74 0-64z', `url(#${id}plume)`))}
       ${line('M-3-70C-9-78-17-80-22-85M0-70V-92M3-70C9-78 17-80 22-85', '#8c1830', 2.2, 'opacity=".6"')}
       ${inked(shape('M-39-16C-42-54-22-65 0-65C22-65 42-54 39-16z', `url(#${id}bowl)`))}
       ${[[-52, 3, 11], [-42, 4, 12.5], [-32, 5, 13]].map(([y, half, gap]) => Array.from({ length: half * 2 - 1 }, (_, i) => (i - half + 1) * gap)
-        .filter((x) => Math.abs(x) < 33).map((x) => dot(x, y + (x * x) / -180, 2.4, 2.8, '#7d92a5')).join('')).join('')}
+        .filter((x) => Math.abs(x) < 33).map((x) => dot(x, y + (x * x) / -180, 2.4, 2.8, '#64798b')).join('')).join('')}
       ${line('M-30-34C-30-46-24-54-16-58', '#fff', 4.4, 'opacity=".95"')}
       ${inked(shape('M-7-70h14v7H-7z', `url(#${id}gold)`, 'stroke-width="2.4"') + shape('M-43-22C-22-30 22-30 43-22L41-10C20-19-20-19-41-10z', `url(#${id}gold)`))}
       ${line('M-37-18C-18-25 18-25 37-18', '#fff6cf', 2, 'opacity=".8"')}`,
@@ -110,7 +110,7 @@ const DRESS: Record<ClassId, Dress> = {
   mago: {
     hair: true,
     lift: 9,
-    scarf: scarf('#ffce52', '#d28d1c', 0),
+    scarf: scarf('#ffbe45', '#cf8318', 0),
     body: (id) => `<defs>${down(`${id}coat`, ['#8a56c4', '#5d3297', '#371a66'])}</defs>${inked(shape(shoulders, `url(#${id}coat)`) + shape('M-62 82C-63 66-56 54-44 47L-36 82zM62 82C63 66 56 54 44 47L36 82z', '#6d3fa8', 'stroke-width="2.4"'))}
       ${line('M-59 78L-38 78M59 78L38 78', '#ffc64a', 5)}${stitch('M-24 48L-28 80M24 48L28 80', '#f0dcff')}`,
     hat: (id) => `<defs><clipPath id="${id}cone"><path d="M-63-12C-36-26-17-54-7-84C-4-92 4-92 7-84C17-54 36-26 63-12C44 4-44 4-63-12z"/></clipPath>${down(`${id}shade`, ['#fffbe6', '#ffeebb', '#e6bd74'])}</defs>
@@ -128,13 +128,14 @@ const DRESS: Record<ClassId, Dress> = {
     scarf: scarf('#ee7038', '#b23f1c', 8),
     body: (id) => `<defs>${down(`${id}coat`, ['#ffc64a', '#e29a22', '#a9640f'])}</defs>${inked(shape(shoulders, `url(#${id}coat)`))}
       ${line('M-61 72C-40 60-22 62 0 66C22 62 40 60 61 72', '#fff6e0', 7)}${line('M-61 80C-40 68-22 70 0 74C22 70 40 68 61 80', '#cf4f24', 3)}`,
-    hat: (id) => `<defs>${down(`${id}felt`, ['#f08a55', '#cf5a2f', '#8f3317'])}</defs>
-      ${at(33, -34, inked(shape('M0 6C-9-14-4-42 14-58C22-38 16-12 6 7z', '#e9edf0', 'stroke-width="2.6"') + shape('M4-43C7-49 10-54 14-58C18-49 18-40 17-32z', '#d8432f', 'stroke-width="2.4"')) + line('M3 4C4-16 8-34 13-50', '#7d92a5', 2) + line('M-3-18l7 5M-2-28l8 5M18-24l-8 5', '#7d92a5', 1.8), 8)}
-      ${inked(shape('M-60-28C-56-38-30-40 0-40C30-40 56-38 60-28C58-10 30-3 0-3C-30-3-58-10-60-28z', '#8a3a1e'))}
-      ${inked(shape('M-37-24C-28-44-14-66 0-80C5-85 10-81 11-75C15-54 28-38 37-24C22-13-22-13-37-24z', `url(#${id}felt)`))}
-      ${line('M-37-24C-22-12 22-12 37-24', INK, 13)}${line('M-36-26C-22-15 22-15 36-26', '#1f8a96', 7.5)}
-      ${inked(shape('M-60-28C-54-12-28-9 0-9C28-9 54-12 60-28C62-8 34 3 0 3C-34 3-62-8-60-28z', `url(#${id}felt)`))}
-      ${line('M-55-17C-40-4-18-2 0-2C18-2 40-4 55-17', '#ffe2b8', 2.4)}${line('M-20-42C-14-54-7-64 0-71', '#fff', 4, 'opacity=".45"')}`,
+    hat: (id) => `<defs>${down(`${id}felt`, ['#ee8656', '#c95a30', '#8a3015'])}${down(`${id}brim`, ['#3f9ba6', '#1d6470', '#0f414b'])}</defs>
+      ${inked(shape('M-60-28C-56-38-30-40 0-40C30-40 56-38 60-28C58-10 30-3 0-3C-30-3-58-10-60-28z', '#0d3a44'))}
+      ${inked(shape('M-37-22C-28-44-14-66 0-80C5-85 10-81 11-75C15-54 28-38 37-22C22-13-22-13-37-22z', `url(#${id}felt)`))}
+      ${line('M-20-42C-14-54-7-64 0-71', '#fff', 4, 'opacity=".45"')}
+      ${at(41, -20, inked(shape('M-4 4C-12-14-6-40 13-60C21-40 16-12 4 5z', '#fbf1d8', 'stroke-width="2.6"') + shape('M3-46C6-51 9-56 13-60C17-51 18-43 17-35z', '#c8552c', 'stroke-width="2.4"')) + line('M1 2C3-18 7-36 12-52', '#b99a62', 2) + line('M-6-16l8 5M-4-28l8 6M15-24l-8 5', '#b99a62', 1.8), 10)}
+      ${inked(shape('M-61-30C-54-20-28-17 0-17C28-17 54-20 61-30C65-8 36 5 0 5C-36 5-65-8-61-30z', `url(#${id}brim)`))}
+      ${line('M-58-25C-46-15-24-13 0-13C24-13 46-15 58-25', '#ffeccb', 3.6)}${line('M-50-6C-34 0-16 1.5 0 1.5', '#fff', 2.4, 'opacity=".3"')}
+      ${inked('<circle cx="40" cy="-9" r="7.5" fill="#f0b63c"/>', 2.6)}${line('M37.5-11.5l5 5M42.5-11.5l-5 5', INK, 1.8)}`,
     carries: () => `${line('M62-74C104-54 104 26 62 46', INK, 14)}${line('M62-74C104-54 104 26 62 46', '#a2673a', 8)}${line('M68-68C94-50 97-20 93 2', '#e0a870', 2.2, 'opacity=".8"')}
       ${line('M62-74V46', INK, 3.6)}${line('M62-74V46', '#fff1d0', 1.8)}${line('M42-14H118', INK, 9)}${line('M42-14H118', '#f0d9a8', 4)}${inked(shape('M112-24l20 10-20 10z', '#e9f0f3') + shape('M86-26h13V-2H86z', '#6f8f3a'), 2.8)}`,
   },
@@ -156,7 +157,7 @@ export function classFace(classId: ClassId): string {
 /** The hero of a class with what he carries, for the choice of the path. */
 export function classPortrait(classId: ClassId): string {
   const id = `face${++drawings}`;
-  return `<svg class="hero-art" viewBox="-72 -100 200 160" preserveAspectRatio="xMidYMax meet" aria-hidden="true">${DRESS[classId].carries(id)}${bust(classId, id)}</svg>`;
+  return `<svg class="hero-art" viewBox="-72 -100 200 160" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><g class="hero"><g class="carried">${DRESS[classId].carries(id)}</g>${bust(classId, id)}</g></svg>`;
 }
 
 // ---------------------------------------------------------------- notices
