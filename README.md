@@ -216,18 +216,40 @@ Todos os números ficam em `src/sim/data.ts`. Valores finais desta etapa:
 | Ímã de itens | 3 un |
 | Vagalumes | alcançam 1,4 un além do corpo da criatura |
 | Círculo de Velas | empurra 0,4 un por golpe |
+| Rei Guarda-Roupa (às 8:00) | 65.000 de vida, 400 de XP; toque 12, queda 20, investida 30, cabide 18 |
+| Invocação do Rei | 6 Novelos, 9 na fúria |
+| Carta Rei Guarda-Roupa | 12% menos dano; cai em 20% das derrotas dele |
 
-O jogador automático mantém distância das criaturas (o Espadachim chega perto o bastante para cortar), recolhe itens quando está livre, escolhe os reforços ao acaso e usa as skills assim que ficam prontas. Sem cartas encaixadas, em 160 partidas por classe com sementes que não serviram ao ajuste (801 a 840, 901 a 940 e 1101 a 1180):
+O jogador automático mantém distância das criaturas (o Espadachim chega perto o bastante para cortar), recolhe itens quando está livre, escolhe os reforços ao acaso e usa as skills assim que ficam prontas. Do Rei, ele sai da faixa e dos círculos depois de um tempo de reação (0,2 a 0,4 s), bate quando ele está tonto e não se afasta além do alcance.
 
-| Classe | Vitórias | 801 a 840 | 901 a 940 | 1101 a 1180 |
+Sem cartas encaixadas, em 80 partidas por classe com sementes que não serviram ao ajuste (2001 a 2080):
+
+| Classe | Vitórias | Chegaram ao Rei | Derrotaram o Rei | Luta vencida (a do meio de cada grupo de 16) |
 |---|---|---|---|---|
-| Espadachim | 75 de 160 (47%) | 48% | 63% | 39% |
-| Mago | 58 de 160 (36%) | 28% | 45% | 36% |
-| Arqueiro | 62 de 160 (39%) | 33% | 63% | 30% |
+| Espadachim | 32 de 80 (40%) | 66 | 40 de 66 (61%) | 53 a 60 s |
+| Mago | 31 de 80 (39%) | 49 | 37 de 49 (76%) | 57 a 77 s |
+| Arqueiro | 27 de 80 (34%) | 60 | 49 de 60 (82%) | 39 a 48 s |
 
-As metas são de 20% a 60% de vitórias em cada classe, sem cartas, com no máximo 20 pontos entre a melhor e a pior. No conjunto elas são cumpridas, mas o resultado muda bastante de um grupo de sementes para outro: em um deles duas classes passaram do teto (63%). O nível de classe 10 chega entre 1:56 e 2:56, e o 15, por volta de 4:10.
+As metas são:
 
-Com 2 cartas já encaixadas, nenhuma classe deve passar de cerca de 80% de vitórias. Os 11 pares mais fortes, em 80 partidas por classe (sementes 1101 a 1180):
+- 20% a 60% de vitórias em cada classe, sem cartas, com no máximo 20 pontos entre elas: cumprida no conjunto (6 pontos). Em grupos de 16 partidas a diferença passa de 20 pontos em três dos cinco.
+- derrotar o Rei em 40% a 80% das vezes que o encontra: cumprida com o Espadachim e o Mago; o **Arqueiro passa do teto (82%)**, porque o jogador automático nunca é acertado pela investida e quase nunca pelos cabides, e à distância quase só a horda o ameaça.
+- luta de 30 a 80 s: 111 das 126 lutas vencidas, com a do meio em uns 54 s.
+
+O nível de classe 10 chega entre 1:55 e 2:51, e o 15, por volta de 4:10.
+
+Com 2 cartas já encaixadas, nenhuma classe deve passar de cerca de 80% de vitórias. Os pares com a Carta Rei Guarda-Roupa, em 12 partidas por classe (sementes 1101 a 1112, uma amostra pequena):
+
+| Carta Rei com | Espadachim | Mago | Arqueiro |
+|---|---|---|---|
+| Bulim | 58% | 58% | 50% |
+| Bulim Dourado | 58% | 58% | 58% |
+| Novelo | 58% | 67% | 17% |
+| Novelo Dourado | 50% | 50% | 50% |
+| Relojim | 50% | 33% | 33% |
+| Relojim Dourado | 33% | 58% | 33% |
+
+Os outros pares foram medidos antes de o Rei existir. Os 11 mais fortes, então, em 80 partidas por classe (sementes 1101 a 1180):
 
 | Cartas | Espadachim | Mago | Arqueiro |
 |---|---|---|---|
