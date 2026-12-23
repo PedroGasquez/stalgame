@@ -39,9 +39,10 @@ import {
 } from './shapes';
 import { createSkillFx, FACING, type Kit } from './skillfx';
 import {
-  creatureFrame, creatureMaterial, directionIndex, HERO_ORDER, HERO_TOP, HeroSprite, loadCreature, loadHero, SpriteBatch,
+  creatureFrame, creatureMaterial, directionIndex, HERO_ORDER, HERO_TOP, HeroSprite, loadCreature, SpriteBatch,
   SpriteSource, TILT,
 } from './sprites';
+import { clothesOf } from './wardrobe';
 import { HeldWeapon } from './weapons';
 
 /**
@@ -151,7 +152,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
 
   // Sprites arrive while the match runs. Until then, or switched off, the shapes stay.
   const upload = (texture: THREE.Texture) => renderer.initTexture(texture);
-  const heroArt = new SpriteSource(async () => new HeroSprite(scene, await loadHero(upload), renderer));
+  const heroArt = new SpriteSource(async () => new HeroSprite(scene, await clothesOf('aprendiz', upload), renderer, clothesOf));
   // Asked is not given: the browser has the last word on antialiasing.
   const antialiased = renderer.getContext().getContextAttributes()?.antialias ?? false;
   const creatureArt = Object.fromEntries(
