@@ -89,6 +89,8 @@ export function createTestPanel(
     addCrowd(): void;
     callKing(): void;
     richVillage?(): void;
+    /** In the village the panel is only the rich village; in a match, everything else. */
+    inVillage?(): boolean;
     sprites: { heroi: SpriteSource<unknown>; bulim: SpriteSource<unknown> };
   },
 ): { update(now: number): void } {
@@ -119,20 +121,26 @@ export function createTestPanel(
   });
   // Last, so that the others keep their places.
   addButton(() => on.callKing()).textContent = 'Chamar o Rei';
+  let rich: HTMLButtonElement | undefined;
   if (on.richVillage) {
-    const rich = addButton(() => {
+    const button = addButton(() => {
       on.richVillage!();
-      rich.textContent = 'Vila rica ligada (não grava)';
-      rich.disabled = true;
+      button.textContent = 'Vila rica ligada (não grava)';
+      button.disabled = true;
     });
-    rich.textContent = 'Vila rica';
-    rich.className = 'rich';
+    button.textContent = 'Vila rica';
+    button.className = 'rich';
+    button.hidden = true;
+    rich = button;
   }
+  const buttons = [...panel.querySelectorAll('button')];
   root.prepend(panel); // first, so that the cards and the pause cover it
 
   let shownAt = -Infinity;
   return {
     update(now) {
+      const village = on.inVillage?.() ?? false;
+      for (const button of buttons) button.hidden = (button === rich) !== village;
       for (const tell of switches) tell();
       if (now - shownAt < REFRESH) return;
       shownAt = now;

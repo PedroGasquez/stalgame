@@ -108,3 +108,20 @@ describe('Vila rica', () => {
     expect(JSON.parse(real.getItem(SAVE_KEY)!).sucata).toBe(9);
   });
 });
+
+it('na partida o painel é o de sempre, e na vila só tem a Vila rica', () => {
+  const root = document.createElement('div');
+  let village = false;
+  const richVillage = vi.fn();
+  const sprites = { heroi: new SpriteSource(() => Promise.resolve()), bulim: new SpriteSource(() => Promise.resolve()) };
+  const panel = createTestPanel(root, { read: () => ({ fps: 60, creatures: 0 }), addCrowd: () => {}, callKing: () => {}, richVillage, inVillage: () => village, sprites });
+  const shown = () => [...root.querySelectorAll('button')].filter((b) => !b.hidden).map((b) => b.textContent);
+  panel.update(0);
+  expect(shown()).toHaveLength(4);
+  expect(shown()).not.toContain('Vila rica');
+  village = true;
+  panel.update(1);
+  expect(shown()).toEqual(['Vila rica']);
+  root.querySelector<HTMLButtonElement>('.rich')!.click();
+  expect(richVillage).toHaveBeenCalledOnce();
+});

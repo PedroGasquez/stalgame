@@ -84,7 +84,7 @@ Na partida, o nome no alto ganha o nível da arma ("+7").
 
 ### Experimentar tudo de uma vez
 
-Abra o jogo com `?teste&titulo` no fim do endereço e aperte **Vila rica**, no canto. Você ganha sucata, retalhos e cartas em uma **cópia** do que está guardado: dá para forjar, costurar e trocar à vontade. Nada do que acontecer depois disso é gravado, nem partidas; recarregue a página para voltar ao seu jogo de verdade.
+Abra o jogo com `?teste&titulo` no fim do endereço, entre na **Vila** e aperte **Vila rica**, no canto (o botão só aparece lá). Você ganha sucata, retalhos e cartas em uma **cópia** do que está guardado: dá para forjar, costurar e trocar à vontade. Nada do que acontecer depois disso é gravado, nem partidas; recarregue a página para voltar ao seu jogo de verdade.
 
 ## Como jogar
 

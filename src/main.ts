@@ -363,6 +363,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       },
       /** A new match, keeping the class if there is one, to try the boss at once. */
       richVillage: () => save.makeRich(),
+      inVillage: () => place === 'village',
       callKing() {
         if (place === 'village') return;
         const classes = ['espadachim', 'mago', 'arqueiro'] as const;
