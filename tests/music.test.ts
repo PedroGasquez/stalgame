@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CHORDS, createMusic, KING_BAR, KING_CHORDS, LAYER_AT, layersFor, notesBetween, SCORES, UNPITCHED, type Theme } from '../src/music';
+import { CHORDS, createMusic, KING_BAR, KING_CHORDS, LAYER_AT, layersFor, notesBetween, SCORES, VILLAGE_CHORDS, UNPITCHED, type Theme } from '../src/music';
 
 const scores = Object.entries(SCORES);
 
@@ -98,6 +98,66 @@ describe('o tema do Rei', () => {
       expect(starts.length).toBeGreaterThan(before);
     }
     music.stop();
+  });
+});
+
+describe('o tema da vila', () => {
+  const { village } = SCORES;
+  const notes = village.layers[0];
+  const melody = notes.filter((n) => n.voice === 'flute' || n.voice === 'box').sort((a, b) => a.at - b.at);
+  const chordAt = (at: number) => CHORDS[VILLAGE_CHORDS[Math.floor(at / 4)]].map((midi) => midi % 12);
+  const inChord = (n: { at: number; midi: number }) => chordAt(n.at).includes(n.midi % 12);
+  const strong = (at: number) => at % 2 === 0;
+
+  it('é calmo, em compassos de 4 tempos com um acorde cada, e dá a volta', () => {
+    expect(village.bpm).toBeLessThan(90);
+    expect(village.beats).toBe(VILLAGE_CHORDS.length * 4);
+    expect([village.loop, village.layers.length]).toEqual([true, 1]);
+  });
+
+  it('nos tempos fortes e nas notas longas a melodia está no acorde, e o baixo sempre', () => {
+    expect(melody.filter((n) => (strong(n.at) || n.beats > 1.5) && !inChord(n))).toEqual([]);
+    expect(notes.filter((n) => ['bass', 'pad', 'pluck'].includes(n.voice) && !inChord(n))).toEqual([]);
+  });
+
+  it('nota de fora do acorde passa: curta e a um passo da seguinte', () => {
+    melody.forEach((n, i) => {
+      if (inChord(n)) return;
+      expect(n.beats).toBeLessThanOrEqual(1);
+      expect(Math.abs(melody[(i + 1) % melody.length].midi - n.midi)).toBeLessThanOrEqual(2);
+    });
+  });
+
+  it('o motivo, um salto de sexta que desce devagar, abre o tema e volta', () => {
+    const bar = (i: number) => melody.filter((n) => Math.floor(n.at / 4) === i);
+    const shape = (i: number) => bar(i).map((n) => `${n.at - i * 4}:${n.midi}`).join();
+    expect(bar(0)[1].midi - bar(0)[0].midi).toBe(9);
+    expect(VILLAGE_CHORDS.filter((_, i) => shape(i) === shape(0)).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('a melodia canta por cima dos acordes, sem saltos grandes', () => {
+    const top = Math.max(...notes.filter((n) => ['pad', 'pluck', 'bass'].includes(n.voice)).map((n) => n.midi));
+    expect(melody.reduce((sum, n) => sum + n.midi, 0) / melody.length).toBeGreaterThan(top);
+    melody.forEach((n, i) => {
+      expect(Math.abs(melody[(i + 1) % melody.length].midi - n.midi)).toBeLessThanOrEqual(9);
+    });
+  });
+
+  it('entra e sai suave', () => {
+    const { ctx } = fakeContext();
+    const fades: [number, number][] = [];
+    const gain = ctx.createGain;
+    ctx.createGain = () => {
+      const node = gain();
+      node.gain.setTargetAtTime = vi.fn((value: number, _: number, time: number) => void fades.push([value, time]));
+      return node;
+    };
+    const music = createMusic(() => ctx as unknown as AudioContext, () => 0.5);
+    music.setOptions(true, 60, false, 70);
+    music.update({ theme: 'village', creatures: 0, paused: false, water: 0 });
+    music.tick();
+    music.stop();
+    expect(fades.some(([value, time]) => value === 1 && time >= 0.3)).toBe(true);
   });
 });
 

@@ -3,7 +3,7 @@ import { hz, kit, loudness, type Kit } from './sound';
 // The music and the air of the place, all made by code. Notes are written ahead on the audio
 // clock, so a slow frame never makes them stumble.
 
-export type Voice = 'box' | 'pad' | 'bass' | 'pluck' | 'wood' | 'kick' | 'shaker' | 'high' | 'reed';
+export type Voice = 'box' | 'flute' | 'pad' | 'bass' | 'pluck' | 'wood' | 'kick' | 'shaker' | 'high' | 'reed';
 export type Note = { at: number; midi: number; beats: number; voice: Voice };
 export type Score = {
   bpm: number;
@@ -15,7 +15,7 @@ export type Score = {
   /** The first always plays; the others join as the horde grows. */
   layers: Note[][];
 };
-export type ThemeName = 'title' | 'field' | 'king' | 'victory' | 'defeat';
+export type ThemeName = 'title' | 'village' | 'field' | 'king' | 'victory' | 'defeat';
 export type Theme = ThemeName | 'silence';
 
 /** Voices that are noise, with no pitch of their own. */
@@ -23,6 +23,7 @@ export const UNPITCHED: Voice[] = ['kick', 'shaker'];
 
 const F_MAJOR = [5, 7, 9, 10, 0, 2, 4];
 const G_MAJOR = [7, 9, 11, 0, 2, 4, 6];
+const C_MAJOR = [0, 2, 4, 5, 7, 9, 11];
 /** D harmonic minor. */
 const D_MINOR = [2, 4, 5, 7, 9, 10, 1];
 
@@ -69,6 +70,42 @@ const TITLE: Note[] = [
     note('bass', start, chord[0] - 12, 1.5),
     note('pluck', start + 1, chord[1] + 12, 0.5),
     note('pluck', start + 2, chord[2] + 12, 0.5),
+  ]),
+];
+
+// The village: home at the end of the day. The motif leaps up a sixth and walks back down; a
+// soft flute sings it, and the music box answers in the third line.
+export const VILLAGE_CHORDS: Chord[] = ['C', 'Am', 'F', 'G', 'C', 'Em', 'F', 'G', 'F', 'C', 'Dm', 'G', 'C', 'Am', 'G', 'C'];
+const HOMECOMING: [number, number, number][] = [[0, 67, 1], [1, 76, 1.5], [2.5, 74, 0.5], [3, 72, 1]];
+const VILLAGE_THEME: Note[] = [
+  ...melody(4, [
+    HOMECOMING,
+    [[0, 69, 2], [2, 72, 1], [3, 71, 1]],
+    [[0, 69, 1], [1, 77, 1.5], [2.5, 76, 0.5], [3, 74, 1]],
+    [[0, 74, 2.5], [3, 67, 1]],
+    HOMECOMING,
+    [[0, 71, 2], [2, 76, 1], [3, 79, 1]],
+    [[0, 81, 1.5], [1.5, 79, 0.5], [2, 77, 1], [3, 76, 1]],
+    [[0, 74, 3]],
+  ], 'flute'),
+  ...melody(4, [
+    [[0, 72, 1], [1, 81, 1.5], [2.5, 79, 0.5], [3, 77, 1]],
+    [[0, 76, 2], [2, 72, 1], [3, 74, 1]],
+    [[0, 74, 1], [1, 77, 1.5], [2.5, 76, 0.5], [3, 74, 1]],
+    [[0, 71, 1.5], [1.5, 72, 0.5], [2, 74, 2]],
+  ], 'box').map((n) => ({ ...n, at: n.at + 32 })),
+  ...melody(4, [
+    HOMECOMING,
+    [[0, 69, 2], [2, 72, 1], [3, 76, 1]],
+    [[0, 74, 1.5], [1.5, 72, 0.5], [2, 71, 1], [3, 74, 1]],
+    [[0, 72, 2], [2, 67, 2]],
+  ], 'flute').map((n) => ({ ...n, at: n.at + 48 })),
+  ...perBar(VILLAGE_CHORDS, 4, pad(4)),
+  ...perBar(VILLAGE_CHORDS, 4, (chord, start) => [
+    note('bass', start, chord[0] - 12, 2),
+    note('bass', start + 2, chord[2] - 12, 2),
+    // A lap harp, rising slowly under the tune.
+    ...[0, 1, 2].map((tone) => note('pluck', start + 0.5 + tone, chord[tone], 1)),
   ]),
 ];
 
@@ -158,6 +195,7 @@ const KING_THEME: Note[] = [
 export const SCORES: Record<ThemeName, Score> = {
   king: { bpm: 126, beats: KING_CHORDS.length * KING_BAR, loop: true, key: D_MINOR, layers: [KING_THEME] },
   title: { bpm: 84, beats: 48, loop: true, key: F_MAJOR, layers: [TITLE] },
+  village: { bpm: 76, beats: VILLAGE_CHORDS.length * 4, loop: true, key: C_MAJOR, layers: [VILLAGE_THEME] },
   field: { bpm: 100, beats: 64, loop: true, key: G_MAJOR, layers: [FIELD_CALM, FIELD_STRINGS, FIELD_DRUMS, FIELD_BELLS] },
   victory: {
     bpm: 120,
@@ -222,6 +260,10 @@ function playNote(k: Kit, { voice, midi }: Note, seconds: number): void {
       // A wheezy old bassoon.
       k.tone({ freq: hz(midi), type: 'sawtooth', attack: 0.02, decay: seconds, gain: 0.028 });
       return k.tone({ freq: hz(midi), type: 'triangle', attack: 0.015, decay: seconds * 1.1, gain: 0.095 });
+    case 'flute':
+      // A breathy wooden flute: a round note and a little of its octave.
+      k.tone({ freq: hz(midi) * 2, attack: 0.06, decay: seconds * 0.8, gain: 0.012 });
+      return k.tone({ freq: hz(midi), type: 'triangle', attack: 0.05, decay: seconds * 1.2, gain: 0.07 });
     case 'high':
       return k.bell(midi, 0, 0.5, 0.028);
     case 'pad':
@@ -333,6 +375,11 @@ export function createMusic(context: () => AudioContext | undefined, random = Ma
     }
     const out = ctx.createGain();
     out.connect(master!);
+    // Going into the village and out of it, the themes melt into each other.
+    if (name === 'village' || old?.name === 'village') {
+      out.gain.value = 0;
+      set(out, 1, ctx, 0.5);
+    }
     const layers = (name === 'silence' ? [] : SCORES[name].layers).map((_, i) => {
       const gain = ctx.createGain();
       gain.gain.value = i === 0 ? 1 : 0;
