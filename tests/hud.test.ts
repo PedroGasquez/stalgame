@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { choose, gainXp } from '../src/sim/progression';
+import { choose, classXpToNext, gainXp } from '../src/sim/progression';
 import type { World } from '../src/sim/types';
 import { createWorld } from '../src/sim/world';
 import { createHud } from '../src/view/hud';
@@ -33,7 +33,7 @@ describe('cartões de escolha', () => {
   it('ignora clique e tecla logo depois de aparecer', () => {
     gainXp(w, 25);
     hud.update(w, false);
-    expect(cards()).toHaveLength(5);
+    expect(cards()).toHaveLength(4);
     cards()[2].click();
     press('Digit3');
     expect(on.choose).not.toHaveBeenCalled();
@@ -64,7 +64,7 @@ describe('cartões de escolha', () => {
     vi.advanceTimersByTime(310);
     choose(w, 0);
     hud.update(w, false);
-    expect(cards()).toHaveLength(5);
+    expect(cards()).toHaveLength(4);
     press('Digit1');
     expect(on.choose).not.toHaveBeenCalled();
   });
@@ -91,16 +91,13 @@ describe('cartões de escolha', () => {
 });
 
 describe('textos dos cartões', () => {
-  it('a troca de classe avisa que a Força vira Mente', () => {
-    gainXp(w, 200);
-    while (w.pendingKinds[0] !== 'class') choose(w, 0);
+  it('a troca de classe mostra um cartão para cada classe', () => {
+    w.player.classLevel = 9;
+    gainXp(w, classXpToNext(9));
+    for (let i = 0; i < 20 && w.pendingKinds[0] !== 'class'; i++) choose(w, 0);
+    expect(w.pendingKinds[0]).toBe('class');
     hud.update(w, false);
-    expect(cards()).toHaveLength(1);
-    expect(cards()[0].textContent).toContain('Seus pontos de Força viram Mente');
-    choose(w, 0);
-    hud.update(w, false);
-    expect(cards()).toHaveLength(4);
-    expect(overlay().textContent).not.toContain('Força');
+    expect(root.querySelectorAll('[data-card]')).toHaveLength(3);
   });
 });
 
@@ -126,6 +123,7 @@ describe('skills e opções', () => {
   it('o botão mostra trancada, pronta e recarregando', () => {
     const button = root.querySelector('[data-cast="0"]')!;
     expect(button.classList.contains('locked')).toBe(true);
+    w.player.classId = 'mago';
     w.player.skills.chuvaDeBrasas = 1;
     hud.update(w, false);
     expect(button.classList.contains('ready')).toBe(true);
