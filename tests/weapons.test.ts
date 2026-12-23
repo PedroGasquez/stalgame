@@ -154,11 +154,11 @@ describe('o nível da arma', () => {
     const steps = shines.flatMap((shine, level) => (level && shine !== shines[level - 1] ? [level] : []));
     expect(steps).toEqual([5, 8, 10]);
     expect(Math.max(...Object.values({ ...shines[4], every: 0 }))).toBe(0);
-    for (const share of ['line', 'glint', 'halo', 'thread'] as const) {
+    for (const share of ['line', 'glint', 'halo', 'stars'] as const) {
       const values = [5, 8, 10].map((level) => shines[level][share]);
       expect(values).toEqual([...values].sort((a, b) => a - b));
     }
-    expect([5, 8, 10].map((level) => shines[level].thread)).toEqual([0, 0, 1]);
+    expect([5, 8, 10].map((level) => shines[level].stars)).toEqual([0, 0, 1]);
   });
 
   it('com menos brilho continua à vista, mais fraco e sem piscar', () => {
@@ -167,7 +167,7 @@ describe('o nível da arma', () => {
       expect(calm.line).toBeGreaterThan(0.2);
       expect(calm.line).toBeLessThan(full.line);
       expect(calm.halo).toBeLessThanOrEqual(full.halo / 2);
-      expect(calm.glint).toBe(0);
+      expect([calm.glint, calm.stars]).toEqual([0, 0]);
     }
   });
 

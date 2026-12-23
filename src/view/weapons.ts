@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ClassId, Fighter } from '../sim/types';
-import { box, COLORS, hoop, lanternParts, part, TAU, tube } from './shapes';
+import { box, COLORS, hoop, lanternParts, part, tube } from './shapes';
 import { AIMING, HERO_ORDER, STRING_TAKEN, TILT } from './sprites';
 
 // What the hero carries, drawn by code to match his clothes. Every weapon is held by its origin,
@@ -16,7 +16,7 @@ const INK = 0x2a1512;
 /** Width of the line around a weapon, about the same as the one of the sprites. */
 const LINE = 0.014;
 
-/** Tells the light of the level what a part is: 0 for the weapon, 1 for the line around it, 2 to 3 along the thread. */
+/** Tells the light of the level what a part is: 0 for the weapon and 1 for the line around it. */
 function sewn(shape: THREE.BufferGeometry, what: (i: number) => number): THREE.BufferGeometry {
   const values = Float32Array.from({ length: shape.getAttribute('position').count }, (_, i) => what(i));
   return shape.setAttribute('sewn', new THREE.BufferAttribute(values, 1));
@@ -121,7 +121,7 @@ class Bow {
 
   constructor() {
     const arrow = arrowParts().map((g) => g.translate(0, 0, 0.5));
-    const parts = [[THREAD.arqueiro(), ...inked(bowParts())], stringParts(), inked(arrow)].map((p) => mergeGeometries(p));
+    const parts = [inked(bowParts()), stringParts(), inked(arrow)].map((p) => mergeGeometries(p));
     this.geometry = mergeGeometries(parts);
     const [bow, string] = parts.map((g) => g.getAttribute('position').count);
     this.from = { string: bow, arrow: bow + string };
@@ -151,54 +151,33 @@ class Bow {
 
 /**
  * How a weapon shows what the forge did to it: the line around it lights up, a glint runs along
- * it, light spreads behind it and at the highest level a thread of light winds around it. The
- * shares go from 0 to 1; every is the seconds between two glints.
+ * it, light spreads behind it and at the highest level stitches of light run around it and stars
+ * come out of it. The shares go from 0 to 1; every is the seconds between two glints.
  */
-export type Shine = { line: number; glint: number; every: number; halo: number; thread: number };
+export type Shine = { line: number; glint: number; every: number; halo: number; stars: number };
 
 const SHINES: [level: number, shine: Shine][] = [
-  [10, { line: 1, glint: 1, every: 1.5, halo: 0.62, thread: 1 }],
-  [8, { line: 0.8, glint: 0.8, every: 2.2, halo: 0.36, thread: 0 }],
-  [5, { line: 0.5, glint: 0.6, every: 3.4, halo: 0, thread: 0 }],
+  [10, { line: 1, glint: 1, every: 1.5, halo: 1, stars: 1 }],
+  [8, { line: 0.85, glint: 0.8, every: 2.2, halo: 0.5, stars: 0 }],
+  [5, { line: 0.55, glint: 0.6, every: 3.4, halo: 0, stars: 0 }],
 ];
-const DULL: Shine = { line: 0, glint: 0, every: 1, halo: 0, thread: 0 };
+const DULL: Shine = { line: 0, glint: 0, every: 1, halo: 0, stars: 0 };
 
 /** calm is for who asked for less light: nothing moves in it, and it is fainter. */
 export function shineOf(level: number, calm = false): Shine {
   const shine = SHINES.find(([from]) => level >= from)?.[1] ?? DULL;
-  return calm ? { ...shine, line: shine.line * 0.7, glint: 0, halo: shine.halo * 0.35 } : shine;
+  return calm ? { ...shine, line: shine.line * 0.7, glint: 0, halo: shine.halo * 0.35, stars: 0 } : shine;
 }
 
 /** The colour of the lantern, and what its hottest part becomes. */
 const GLOW = new THREE.Color(0xffb02e);
 const GLOW_CORE = new THREE.Color(0xfff6d2);
-/** Seconds that a glint takes, sparks that run along the thread and how many go by in a second. */
+/** Seconds that a glint takes. */
 const GLINT = 0.4;
-const SPARKS = 2;
-const RUNS = 0.9;
+/** Stitches of light along a unit of the line, and how many go by in a second. */
+const STITCHES = { many: 2.6, run: 1.4 };
 
-/** The thread of light, wound around the line that goes through some points. */
-function threadAround(points: Triple[], radius: number, turns: number): THREE.BufferGeometry {
-  const middle = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-  const side = new THREE.Vector3(1, 0, 0);
-  const steps = turns * 10;
-  const wound = Array.from({ length: steps + 1 }, (_, i) => {
-    const angle = (i / steps) * turns * TAU;
-    const out = middle.getTangentAt(i / steps).cross(side);
-    return middle.getPointAt(i / steps).addScaledVector(side, Math.cos(angle) * radius).addScaledVector(out, Math.sin(angle) * radius);
-  });
-  const shape = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wound), steps * 2, 0.022, 4).toNonIndexed();
-  const along = shape.getAttribute('uv');
-  return sewn(part(shape, 0xffffff), (i) => 2 + along.getX(i));
-}
-
-const THREAD: Record<Fighter, () => THREE.BufferGeometry> = {
-  espadachim: () => threadAround([[0, 0.22, 0], [0, 0.7, 0], [0, 1.12, 0]], 0.15, 2.5),
-  mago: () => threadAround([[0, -0.6, 0], [0, 0, 0], [0, 0.66, -0.02], [0, 0.88, 0.08]], 0.13, 4),
-  arqueiro: () => threadAround([[0, -0.62, -0.2], [0, -0.22, 0.05], [0, 0.22, 0.05], [0, 0.62, -0.2]], 0.12, 4),
-};
-
-/** x: line, y: glint, z: where it is along the weapon, w: the thread; and how far its stitches ran. */
+/** x: line, y: glint, z: where it is along the weapon, w: the stitches of the line; and how far they ran. */
 type ShineLook = { shine: { value: THREE.Vector4 }; ran: { value: number } };
 
 /** The cloth, the wood and the steel of what is carried, under the light of the world and of its level. */
@@ -212,21 +191,14 @@ function weaponMaterial(look: ShineLook): THREE.MeshLambertMaterial {
         #include <begin_vertex>
         vSewn = sewn;
         vAlong = position.y + position.z * 0.7; // glints cross it askew
-        if (sewn > 1.5) transformed *= step(0.01, shine.w); // no thread, nothing to draw
       `);
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', 'uniform vec4 shine;\nuniform float ran;\nuniform vec3 glow;\nuniform vec3 core;\nvarying float vSewn;\nvarying float vAlong;\nvoid main() {')
       .replace('#include <opaque_fragment>', /* glsl */ `
         float glint = shine.y * exp(-pow((vAlong - shine.z) / 0.07, 2.0));
-        if (vSewn > 1.5) {
-          // Each spark has a tail, and both ends of the thread fade.
-          float along = vSewn - 2.0;
-          float spark = fract(along * ${SPARKS.toFixed(1)} - ran);
-          float ends = smoothstep(0.0, 0.12, along) * smoothstep(1.0, 0.88, along);
-          diffuseColor.a = shine.w * ends * mix(0.16, 1.0, spark * spark);
-          outgoingLight = mix(glow, core, smoothstep(0.55, 0.95, spark));
-        } else if (vSewn > 0.5) {
-          outgoingLight = mix(outgoingLight, mix(glow, core, glint), shine.x);
+        if (vSewn > 0.5) {
+          float stitch = shine.w * smoothstep(0.35, 0.6, abs(fract(vAlong * ${STITCHES.many.toFixed(1)} - ran) - 0.5) * 2.0);
+          outgoingLight = mix(outgoingLight, mix(glow, core, max(glint, stitch)), shine.x);
         } else {
           outgoingLight += core * glint * 0.9;
         }
@@ -248,7 +220,7 @@ class Halo {
       vertexShader: HALO_VERTEX,
       fragmentShader: HALO_FRAGMENT,
       uniforms: {
-        glow: { value: GLOW }, core: { value: GLOW_CORE }, power: { value: 0 }, clock: { value: 0 }, reach: { value: 1 }, bend: { value: 0 },
+        glow: { value: GLOW }, core: { value: GLOW_CORE }, power: { value: 0 }, stars: { value: 0 }, clock: { value: 0 }, reach: { value: 1 }, bend: { value: 0 },
       },
       transparent: true,
       depthWrite: false,
@@ -267,9 +239,9 @@ class Halo {
   }
 
   /** at, length and front are those of the weapon. */
-  draw(classId: Fighter, at: THREE.Vector3, length: THREE.Vector3, front: THREE.Vector3, power: number, clock: number): void {
-    this.mesh.visible = power > 0;
-    if (!power) return;
+  draw(classId: Fighter, at: THREE.Vector3, length: THREE.Vector3, front: THREE.Vector3, { halo, stars }: Shine, clock: number): void {
+    this.mesh.visible = halo > 0;
+    if (!halo) return;
     const { middle, half, bend } = LIGHT[classId];
     const { uniforms } = this.mesh.material;
     this.across.crossVectors(length, TO_CAMERA).normalize();
@@ -278,7 +250,8 @@ class Halo {
     // A little behind the weapon, which stays clean.
     this.mesh.position.copy(at).addScaledVector(length, middle).addScaledVector(this.toCamera, -0.12);
     this.mesh.scale.set(HALO_WIDE, half + HALO_WIDE, 1);
-    uniforms.power.value = power;
+    uniforms.power.value = halo;
+    uniforms.stars.value = stars;
     uniforms.clock.value = clock;
     uniforms.reach.value = half;
     uniforms.bend.value = bend * front.dot(this.across);
@@ -286,7 +259,7 @@ class Halo {
 }
 
 /** How far the light goes from the weapon. */
-const HALO_WIDE = 0.38;
+const HALO_WIDE = 0.44;
 /** The middle and half of the length of what shines, along the weapon, and how much the bow curves to the front. */
 const LIGHT: Record<Fighter, { middle: number; half: number; bend: number }> = {
   espadachim: { middle: 0.62, half: 0.46, bend: 0 },
@@ -303,14 +276,19 @@ const HALO_VERTEX = /* glsl */ `
   }
 `;
 
+/** Stars at the same time, and the size of the largest, in units. */
+const STARS = { many: 6, size: 0.27 };
+
 const HALO_FRAGMENT = /* glsl */ `
   uniform vec3 glow;
   uniform vec3 core;
   uniform float power;
+  uniform float stars;
   uniform float clock;
   uniform float reach;
   uniform float bend;
   varying vec2 at;
+  #include <common>
   void main() {
     float across = at.x - bend * at.y * at.y;
     float away = length(vec2(across, max(abs(at.y) - reach, 0.0))) / ${HALO_WIDE.toFixed(2)};
@@ -320,6 +298,24 @@ const HALO_FRAGMENT = /* glsl */ `
     gl_FragColor = vec4(mix(glow, core, light), 1.0);
     #include <colorspace_fragment>
     gl_FragColor = vec4(gl_FragColor.rgb * light, light * 0.8);
+    if (stars > 0.0) {
+      for (float i = 0.0; i < ${STARS.many.toFixed(1)}; i++) {
+        // Each lives a little on one side of the weapon, a little farther up each time.
+        float life = clock * 0.8 + i * 0.382;
+        float turn = floor(life);
+        float age = life - turn;
+        vec2 luck = fract(sin(vec2(turn * 12.9 + i * 78.2, turn * 39.3 + i * 11.1)) * 437.5);
+        float side = mod(i, 2.0) * 2.0 - 1.0;
+        float y = mix(-0.9, 1.05, luck.x) * reach + age * 0.12;
+        vec2 from = abs(vec2(across - side * (0.13 + 0.15 * luck.y), at.y - y));
+        float size = ${STARS.size.toFixed(2)} * sin(age * PI) * (0.55 + 0.45 * luck.y);
+        // Four points: white, with an edge of gold that is seen over the grass and over the earth.
+        float star = 1.0 - (pow(from.x, 0.62) + pow(from.y, 0.62)) / pow(max(size, 0.0001), 0.62);
+        float cover = smoothstep(0.0, 0.1, star) * stars;
+        vec3 paint = mix(vec3(0.95, 0.52, 0.04), vec3(1.0, 0.98, 0.86), smoothstep(0.12, 0.34, star));
+        gl_FragColor = mix(gl_FragColor, vec4(paint, 1.0), cover);
+      }
+    }
   }
 `;
 
@@ -426,8 +422,8 @@ export class HeldWeapon {
     const glowing = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true });
     this.lantern = new TwoSided(scene, mergeGeometries(inked(lanternParts())), glowing, clear);
     this.weapons = {
-      espadachim: new TwoSided(scene, mergeGeometries([THREAD.espadachim(), ...inked(swordParts())]), lit, clear),
-      mago: new TwoSided(scene, mergeGeometries([THREAD.mago(), ...inked(staffParts())]), lit, clear),
+      espadachim: new TwoSided(scene, mergeGeometries(inked(swordParts())), lit, clear),
+      mago: new TwoSided(scene, mergeGeometries(inked(staffParts())), lit, clear),
       arqueiro: new TwoSided(scene, this.bow.geometry, lit, clear),
     };
     this.halo = new Halo(scene);
@@ -492,11 +488,11 @@ export class HeldWeapon {
   private light(classId: Fighter, { position, quaternion }: THREE.Object3D, shine: Shine, calm: boolean): void {
     const { middle, half } = LIGHT[classId];
     const run = (this.clock % shine.every) / GLINT;
-    this.look.shine.value.set(shine.line, run < 1 ? shine.glint : 0, middle + (run * 2.6 - 1.3) * half, shine.thread);
-    this.look.ran.value = calm ? 0 : (this.clock * RUNS) % 1;
+    this.look.shine.value.set(shine.line, run < 1 ? shine.glint : 0, middle + (run * 2.6 - 1.3) * half, shine.stars);
+    this.look.ran.value = (this.clock * STITCHES.run) % 1;
     this.halo.draw(
       classId, position, this.lit.set(0, 1, 0).applyQuaternion(quaternion), this.litFront.set(0, 0, 1).applyQuaternion(quaternion),
-      shine.halo, calm ? 0 : this.clock,
+      shine, calm ? 0 : this.clock,
     );
   }
 
