@@ -53,4 +53,12 @@ export const OBSTACLES: Obstacle[] = [
   { id: 'canto', pos: { x: 1.4, z: -9.7 }, radius: 0.9 },
   { id: 'varal', pos: { x: -12.2, z: 2.6 }, radius: 2.4 },
   { id: 'canteiro', pos: { x: 12.4, z: 3 }, radius: 2.2 },
+  // Small things standing in the square.
+  { id: 'lampiao', pos: { x: -3.7, z: -4.3 }, radius: 0.3 },
+  { id: 'lampiao', pos: { x: -5.1, z: 1 }, radius: 0.3 },
+  { id: 'lampiao', pos: { x: 5.1, z: -3.2 }, radius: 0.3 },
+  { id: 'lampiao', pos: { x: 5.4, z: 1.2 }, radius: 0.3 },
+  { id: 'radio', pos: { x: 8.75, z: 3.45 }, radius: 0.5 },
+  { id: 'cesta', pos: { x: 8.35, z: 4.75 }, radius: 0.45 },
+  { id: 'banquinho', pos: { x: -8.7, z: 6.2 }, radius: 0.45 },
 ];
