@@ -2,7 +2,7 @@
 
 Roguelite de sobrevivência contra hordas que roda no navegador. No Vale do Sótão, objetos esquecidos ganham vida: você é um Aprendiz com uma lanterna e precisa resistir por 10 minutos, juntando XP, subindo de nível e vendo o dano ir de dezenas a milhares. Mundo, nomes e arte são originais.
 
-Esta é a primeira etapa: o combate, com o herói e o Bulim em sprite e as outras criaturas em formas provisórias. Você começa como Aprendiz e escolhe entre três classes (Espadachim, Mago e Arqueiro). Já existem 13 skills e três criaturas (Bulim, Novelo e Relojim). Há um campo de dia com criaturas calmas, cartas de monstro, efeitos sonoros, música, ranking de tempo e progresso guardado no aparelho. Chefe e vila ainda não existem. O plano completo está em `docs/superpowers/specs/`.
+Esta é a primeira etapa: o combate, com o herói (nas quatro classes) e as três criaturas em sprites. Você começa como Aprendiz e escolhe entre três classes (Espadachim, Mago e Arqueiro). Já existem 13 skills e três criaturas (Bulim, Novelo e Relojim). Há um campo de dia com criaturas calmas, cartas de monstro, efeitos sonoros, música, ranking de tempo e progresso guardado no aparelho. Chefe e vila ainda não existem. O plano completo está em `docs/superpowers/specs/`.
 
 ## Como abrir o jogo no PC
 
@@ -223,26 +223,14 @@ Uma pessoa joga diferente do jogador automático, então a dificuldade ainda pre
 
 ## Créditos
 
-Os modelos 3D do Aprendiz e do Bulim foram gerados com o [Tripo](https://www.tripo3d.ai), no plano gratuito, a partir de descrições próprias deste jogo. As cores do Bulim foram repintadas por código, e as sprites são feitas com `npm run sprites`.
+Os modelos 3D do Aprendiz e do Bulim foram gerados com o [Tripo](https://www.tripo3d.ai), no plano gratuito, a partir de descrições próprias deste jogo. Todo o resto é feito por código, em `scripts/bake/`: as roupas do Espadachim, do Mago e do Arqueiro, o Novelo, o Relojim, os movimentos, o balanço dos panos e as cores.
 
-Para refazer as sprites são precisos os arquivos dos modelos, que não ficam no repositório, e o Playwright instalado:
-
-```bash
-npm run sprites -- aprendiz-animado.glb heroi-parado --clip slash --from 0 --motion idle --yaw -90 --height 1.9 --units-per-frame 2.11 --petrol
-```
+As sprites são fotos desses modelos em 8 direções, com a mesma luz do jogo. Para refazê-las são precisos o Playwright instalado e uma pasta com `aprendiz-animado.glb` e `bulim-pintado.glb`, que não ficam no repositório:
 
 ```bash
-npm run sprites -- aprendiz-animado.glb heroi-correr --clip run --from 0 --to 0.5806 --frames 12 --straighten Waist:25 --yaw -90 --height 1.9 --units-per-frame 2.11 --petrol
+npm run sprites -- pasta-dos-modelos
 ```
 
-```bash
-npm run sprites -- aprendiz-animado.glb heroi-atacar --clip slash --from 1.5 --to 2.05 --yaw -90 --height 1.9 --units-per-frame 2.11 --petrol
-```
-
-```bash
-npm run sprites -- bulim-pintado.glb bulim --yaw -90 --height 1.3
-```
-
-Se os quadros do herói mudarem, a posição da lanterna (`LANTERN_AT`, em `src/view/sprites.ts`) precisa ser refeita com os números que `--joint R_Hand` mostra.
+Leva uns 5 minutos. Para refazer só alguns, diga os nomes: `npm run sprites -- pasta-dos-modelos mago relojim`. Os nomes são `aprendiz`, `espadachim`, `mago`, `arqueiro`, `bulim`, `novelo` e `relojim`. Se a luz mudar em `src/view/light.ts`, refaça todos.
 
 As páginas do Tripo indicam que modelos do plano gratuito são públicos e não podem ter uso comercial. Antes de ganhar dinheiro com o jogo, refaça essa arte num plano pago ou confirme com o Tripo.
