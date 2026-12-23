@@ -1,0 +1,307 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { FolkSheet } from '../../scripts/bake/layout.mjs';
+import type { Fighter, Vec } from '../sim/types';
+import { PLACES, type PlaceId } from '../village/map';
+import { type Act, actOf, type Facing, facingTo, type ResidentId, RESIDENTS } from './residentacts';
+import { box, COLORS, CREATURE_SHAPES, hoop, part, TAU, tube } from './shapes';
+import { creatureMaterial, loadSheet, type Picture, type SheetArt, SpriteBatch, TILT } from './sprites';
+import { BLOWS, type VillageState } from './villagestate';
+import { weaponShape } from './weapons';
+
+// The people of Vila Retalho, their shadows and what lies on the anvil. residentacts.ts says what
+// each one does. Their pictures come when the village opens; until then, or if they never come,
+// there are plain shapes here.
+
+export type { ResidentId } from './residentacts';
+
+const PLACE = Object.fromEntries(PLACES.map(({ id, pos }) => [id, pos])) as Record<PlaceId, Vec>;
+
+/** Where the hammer of Mestre Dedal lands, from his feet. The same in scripts/bake/dedal.mjs. */
+const BESIDE = { x: -0.95, y: 0.78, z: 0.45 };
+/** The same in the world: the sparks come from there. */
+export const ANVIL = { x: PLACE.dedal.x + BESIDE.x, y: BESIDE.y, z: PLACE.dedal.z + BESIDE.z };
+
+/** The sheets, as they are made. */
+const PICTURES: Partial<Record<ResidentId, Picture>> = {};
+
+const sheetOf = (id: ResidentId) => PICTURES[id]?.[1] as FolkSheet | undefined;
+
+/** How high a label must be to stay over the head of each one. */
+const TOPS: Record<PlaceId, number> = { dedal: 2.3, alfinete: 2.9, retros: 2.5, botao: 1.9, fita: 2.1, bulim: 1.7, mural: 0, portao: 0 };
+
+// ---------------------------------------------------------------- shapes
+
+const ball = (detail = 10) => new THREE.SphereGeometry(1, detail, Math.ceil(detail * 0.7));
+const SKIN = 0xf0c8a0;
+const INK = 0x20151a;
+const eyes = (y: number, z: number, apart = 0.11) =>
+  [-apart, apart].map((x) => part(ball(6), INK, [x, y, z], [0.04, 0.055, 0.03]));
+
+/** The anvil, an old flat iron on a spool, with the point the hammer hits over 0. */
+const anvilShape = () => [
+  part(tube(0.24, 0.27, 0.4, 12), 0xb98a52, [0, 0.2, 0]),
+  part(box(), 0x5c6b75, [0, 0.62, 0], [0.66, 0.24, 0.4]),
+  part(tube(0, 0.2, 0.34, 4), 0x5c6b75, [-0.48, 0.66, 0], [1, 1, 1], [0, Math.PI / 4, Math.PI / 2]),
+];
+
+const SHAPES: Record<ResidentId, () => THREE.BufferGeometry[]> = {
+  dedal: () => [
+    part(tube(0.5, 0.58, 0.95, 12), COLORS.petrol, [0, 0.62, 0]),
+    part(box(), 0x6b3d26, [0, 0.55, 0.42], [0.72, 0.8, 0.3]),
+    part(ball(12), SKIN, [0, 1.35, 0.05], [0.36, 0.33, 0.34]),
+    part(ball(10), 0xb0522a, [0, 1.14, 0.2], [0.34, 0.26, 0.26]),
+    part(tube(0.3, 0.4, 0.42, 14), COLORS.brass, [0, 1.68, 0]),
+    part(tube(0.05, 0.05, 0.7, 6), 0x8a5a34, [-0.68, 0.9, 0.3], [1, 1, 1], [0.5, 0, 0.3]),
+    part(box(), 0x8fa3ad, [-0.79, 1.2, 0.46], [0.36, 0.24, 0.24]),
+    ...eyes(1.4, 0.38),
+  ],
+  alfinete: () => [
+    part(tube(0.12, 0.42, 1.5, 12), 0x5f66b8, [0, 0.75, 0]),
+    part(hoop(0.17, 0.035), 0xffdc62, [0, 1.42, 0.02], [1, 1, 1], [Math.PI / 2, 0, 0]),
+    part(box(), 0xffdc62, [0.13, 1.05, 0.24], [0.08, 0.75, 0.03], [-0.16, 0, 0]),
+    part(ball(12), SKIN, [0, 1.75, 0.03], [0.27, 0.29, 0.26]),
+    part(ball(10), 0x3a2630, [0, 1.85, -0.07], [0.29, 0.27, 0.26]),
+    part(ball(12), 0xd8344a, [0, 2.25, -0.08], [0.24, 0.24, 0.24]),
+    ...eyes(1.76, 0.28, 0.09),
+  ],
+  retros: () => [
+    part(tube(0.4, 0.4, 0.85, 14), 0x2f8f63, [0, 0.72, 0]),
+    ...[0.3, 1.16].map((y) => part(tube(0.56, 0.56, 0.1, 16), 0xd9a668, [0, y, 0])),
+    part(ball(12), SKIN, [0, 1.52, 0.04], [0.33, 0.32, 0.32]),
+    part(tube(0.24, 0.26, 0.3, 14), 0xd9a668, [0, 1.92, -0.04]),
+    part(tube(0.42, 0.42, 0.06, 16), 0xd9a668, [0, 1.78, -0.04]),
+    ...eyes(1.55, 0.34),
+  ],
+  botao: () => [
+    part(tube(0.2, 0.34, 0.55, 10), 0x3aa7a3, [0, 0.42, 0]),
+    part(ball(12), SKIN, [0, 0.98, 0.03], [0.34, 0.32, 0.32]),
+    part(tube(0.44, 0.4, 0.1, 18), 0xd84a3a, [0, 1.3, -0.08], [1, 1, 1], [-0.25, 0, 0]),
+    ...[[-0.1, 0.02], [0.1, 0.02], [-0.1, -0.18], [0.1, -0.18]].map(([x, z]) => part(tube(0.04, 0.04, 0.04, 8), INK, [x, 1.36, z], [1, 1, 1], [-0.25, 0, 0])),
+    ...eyes(1.0, 0.34),
+  ],
+  fita: () => [
+    part(tube(0.22, 0.5, 0.95, 12), 0xc4607f, [0, 0.52, 0]),
+    part(hoop(0.3, 0.1), 0x8d6fb0, [0, 0.98, 0], [1, 1, 1], [Math.PI / 2, 0, 0]),
+    part(ball(12), SKIN, [0, 1.24, 0.06], [0.3, 0.29, 0.29]),
+    part(ball(10), 0xd9d0e6, [0, 1.38, -0.06], [0.33, 0.28, 0.3]),
+    ...[-1, 1].map((x) => part(ball(8), 0xe0607c, [x * 0.24, 1.72, -0.1], [0.22, 0.14, 0.09], [0, 0, x * 0.4])),
+    ...eyes(1.24, 0.34, 0.1),
+  ],
+  bulim: () => [...CREATURE_SHAPES.bulim(), part(hoop(0.5, 0.09, 18), COLORS.wine, [0, 0.42, 0], [1, 1, 1], [Math.PI / 2, 0, 0])],
+};
+
+// ---------------------------------------------------------------- shadows
+
+/** Of each one, and of the anvil: how wide, in units. */
+const SHADOWS: [ResidentId, number, { x: number; z: number }?][] = [
+  ['dedal', 0.66], ['dedal', 0.5, BESIDE], ['alfinete', 0.5], ['retros', 0.6], ['botao', 0.44], ['fita', 0.72], ['bulim', 0.6],
+];
+
+/** One blot under each, dark in the middle and fading out. Nobody walks, so they are a single shape. */
+function shadowShape(): THREE.BufferGeometry {
+  const rings = [[0, 1], [0.55, 0.92], [0.8, 0.45], [1, 0]];
+  const around = 20;
+  const [at, colour, index]: number[][] = [[], [], []];
+  for (const [id, radius, aside = { x: 0, z: 0 }] of SHADOWS) {
+    // The sun is on the left and in front, so they fall to the right and away.
+    const [x, z] = [PLACE[id].x + aside.x + radius * 0.18, PLACE[id].z + aside.z - radius * 0.12];
+    const first = at.length / 3;
+    for (const [r, alpha] of rings) {
+      for (let i = 0; i <= around; i++) {
+        const angle = (i / around) * TAU;
+        at.push(x + Math.cos(angle) * r * radius * 1.1, 0.05, z + Math.sin(angle) * r * radius * 0.95);
+        colour.push(1, 1, 1, alpha);
+      }
+    }
+    for (let ring = 0; ring < rings.length - 1; ring++) {
+      for (let i = 0; i < around; i++) {
+        const a = first + ring * (around + 1) + i;
+        const b = a + around + 1;
+        index.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+    }
+  }
+  const shape = new THREE.BufferGeometry();
+  shape.setIndex(index);
+  shape.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  shape.setAttribute('color', new THREE.Float32BufferAttribute(colour, 4));
+  return shape;
+}
+
+// ---------------------------------------------------------------- what is on the anvil
+
+const HOT = new THREE.Color(0xff5a14);
+const GOLDEN = new THREE.Color(0xffc75a);
+const TO_CAMERA = new THREE.Vector3(0, Math.sin(TILT), Math.cos(TILT));
+
+/** The weapon being forged: it lies with its flat to the camera and gets hotter with each blow. */
+class OnTheAnvil {
+  private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private readonly mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
+  private readonly shapes: Partial<Record<Fighter, THREE.BufferGeometry>> = {};
+  private readonly basis = new THREE.Matrix4();
+
+  constructor(scene: THREE.Scene) {
+    this.mesh.visible = false;
+    scene.add(this.mesh);
+  }
+
+  draw({ forge, classId }: VillageState, time: number): void {
+    const weapon = forge?.weapon ?? (classId === 'aprendiz' ? undefined : classId);
+    this.mesh.visible = forge !== null && weapon !== undefined;
+    if (!forge || !weapon) return;
+    this.mesh.geometry = this.shapes[weapon] ??= weaponShape(weapon);
+    const { act, progress } = forge;
+    const { mesh, material } = this;
+    // How far up it goes, how much it is turned on the screen, and how it glows.
+    let [high, turn, heat] = [0, 0, 0];
+    material.emissive.copy(HOT);
+    if (act === 'martela') {
+      const blows = BLOWS.filter((at) => at <= progress);
+      const since = progress - (blows.at(-1) ?? -1);
+      heat = 0.16 * blows.length + 0.5 * Math.exp(-since * 30) + (blows.length === BLOWS.length ? 0.06 * Math.sin(time * 9) : 0);
+      high = 0.05 * Math.exp(-since * 40) * Math.abs(Math.sin(since * 90));
+    } else if (act === 'sucesso') {
+      const up = 1 - (1 - Math.min(1, progress / 0.3)) ** 3;
+      high = 1.15 * up + 0.04 * Math.sin(time * 5);
+      turn = up * (Math.PI / 2) + 0.06 * Math.sin(time * 3);
+      material.emissive.copy(GOLDEN);
+      heat = 0.3 + 0.25 * Math.sin(time * 8) ** 2;
+    } else {
+      // It jumps, cold, and falls back askew.
+      const t = Math.min(1, progress / 0.22);
+      high = 4 * 0.35 * t * (1 - t);
+      turn = -0.28 * t;
+      heat = 0.45 * Math.max(0, 1 - progress * 6);
+    }
+    material.emissiveIntensity = heat;
+    material.color.setScalar(act === 'falha' ? 1 - 0.35 * Math.min(1, progress * 4) : 1);
+    const length = new THREE.Vector3(Math.cos(turn), Math.sin(turn) * TO_CAMERA.z, -Math.sin(turn) * TO_CAMERA.y);
+    const front = new THREE.Vector3().crossVectors(length, TO_CAMERA);
+    mesh.quaternion.setFromRotationMatrix(this.basis.makeBasis(new THREE.Vector3().crossVectors(length, front), length, front));
+    mesh.position.set(ANVIL.x, ANVIL.y + 0.05 + high, ANVIL.z).addScaledVector(length, -MIDDLE[weapon]);
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.material.dispose();
+    for (const shape of Object.values(this.shapes)) shape.dispose();
+  }
+}
+/** What of each weapon lies on the anvil, from where it is held. */
+const MIDDLE: Record<Fighter, number> = { espadachim: 0.5, mago: 0.2, arqueiro: 0 };
+
+// ---------------------------------------------------------------- everybody
+
+/** Somebody made of shapes until his pictures arrive. */
+type Resident = { id: ResidentId; pos: Vec; facing: Facing; shape: THREE.Mesh; art?: { batch: SpriteBatch; texture: THREE.Texture } };
+
+export function createResidents(
+  scene: THREE.Scene,
+  renderer: Pick<THREE.WebGLRenderer, 'initTexture' | 'getContext'>,
+  load: (picture: Picture, upload: (texture: THREE.Texture) => void) => Promise<SheetArt> = loadSheet,
+) {
+  const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const shade = new THREE.MeshBasicMaterial({ color: 0x2a2030, transparent: true, opacity: 0.4, vertexColors: true, depthWrite: false });
+  const shadows = new THREE.Mesh(shadowShape(), shade);
+  shadows.renderOrder = 1;
+  shadows.frustumCulled = false;
+  const block = new THREE.Mesh(mergeGeometries(anvilShape()), solid);
+  block.position.set(ANVIL.x, 0, ANVIL.z);
+  scene.add(shadows, block);
+  const forged = new OnTheAnvil(scene);
+  const people: Resident[] = RESIDENTS.map((id) => {
+    const shape = new THREE.Mesh(mergeGeometries(SHAPES[id]()), solid);
+    scene.add(shape);
+    return { id, pos: PLACE[id], facing: 0, shape };
+  });
+  const tint = new THREE.Color(1, 1, 1);
+  const spot: Vec = { x: 0, z: 0 };
+  let time = 0;
+  let speaker: PlaceId | null = null;
+  let spokeAt = 0;
+  let gone = false;
+
+  async function dress(person: Resident): Promise<void> {
+    const picture = PICTURES[person.id];
+    if (!picture) return;
+    const { sheet, texture } = await load(picture, (ready) => gone || renderer.initTexture(ready));
+    if (gone) {
+      texture.dispose();
+      return;
+    }
+    const material = creatureMaterial(texture, renderer.getContext().getContextAttributes()?.antialias ?? false);
+    material.uniforms.tint.value = tint;
+    person.art = { batch: new SpriteBatch(scene, sheet, 1, material), texture };
+    person.shape.visible = false;
+    if (person.id === 'dedal') block.visible = false;
+  }
+
+  /** With the pictures of everybody, or with what arrived. */
+  const ready = Promise.allSettled(people.map(dress)).then((results) => {
+    const failed = results.filter((result) => result.status === 'rejected');
+    if (failed.length) console.warn('Moradores fora do ar, seguem as formas:', failed[0].reason);
+  });
+
+  function show({ shape, art, facing, id, pos }: Resident, { strip, frame, tall, roll, hop }: Act): void {
+    const wide = 1 / Math.sqrt(tall);
+    if (art) {
+      const { frames, acts } = sheetOf(id)!;
+      const picture = (acts[strip]?.[0] ?? 0) + frame;
+      // Flat to the camera, going up is the same as going away.
+      spot.x = pos.x;
+      spot.z = pos.z - hop / Math.tan(TILT);
+      const { batch } = art;
+      batch.roll = roll;
+      batch.begin();
+      batch.add(spot, Math.floor(picture / frames), picture % frames, 0, wide, tall);
+      batch.end();
+      return;
+    }
+    shape.position.set(pos.x, hop, pos.z);
+    shape.rotation.set(0, facing === 7 ? -TAU / 8 : (facing * TAU) / 8, -roll, 'YXZ');
+    shape.scale.set(wide, tall, wide);
+  }
+
+  return {
+    ready,
+    /** How high something must be to stay over the head of each one. */
+    top: Object.fromEntries(Object.entries(TOPS).map(([id, high]) => [id, sheetOf(id as ResidentId)?.top ?? high])) as Record<PlaceId, number>,
+    /** The light of the hour over their pictures, multiplied. */
+    tint: (color: THREE.Color) => void tint.copy(color),
+    /** Once in each picture of the village. */
+    draw(state: VillageState, dt: number, hero: Vec): void {
+      time += dt;
+      if (state.talking !== speaker) {
+        speaker = state.talking;
+        spokeAt = time;
+      }
+      for (const person of people) {
+        const { id, pos } = person;
+        // Every eye is on the anvil while there is a weapon on it.
+        if (!state.forge) person.facing = facingTo(pos, hero, person.facing);
+        else person.facing = id === 'dedal' ? 0 : ANVIL.x > pos.x ? 1 : 7;
+        show(person, actOf(id, person.facing, time, speaker === id ? time - spokeAt : null, state, sheetOf(id)?.acts ?? {}));
+      }
+      forged.draw(state, time);
+    },
+    /** Leaves the scene with everything it has in the graphics card. */
+    dispose(): void {
+      gone = true;
+      for (const { shape, art } of people) {
+        shape.removeFromParent();
+        shape.geometry.dispose();
+        art?.batch.dispose();
+        art?.texture.dispose();
+      }
+      for (const mesh of [shadows, block]) {
+        mesh.removeFromParent();
+        mesh.geometry.dispose();
+      }
+      forged.dispose();
+      solid.dispose();
+      shade.dispose();
+    },
+  };
+}

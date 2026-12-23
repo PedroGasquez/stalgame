@@ -233,7 +233,7 @@ export function creatureMaterial(texture: THREE.Texture, antialiased: boolean): 
  * to the camera each corner would be if the picture were standing up above that point and
  * lying on the ground below it.
  */
-function spriteGeometry({ frame, frames, unitsPerFrame, anchor }: Sheet, max: number): THREE.InstancedBufferGeometry {
+function spriteGeometry({ frame, frames, directions, unitsPerFrame, anchor }: Sheet, max: number): THREE.InstancedBufferGeometry {
   const inset = INSET / frame;
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -242,7 +242,7 @@ function spriteGeometry({ frame, frames, unitsPerFrame, anchor }: Sheet, max: nu
     for (const u of [inset, 1 - inset]) {
       const up = (anchor.y - v) * unitsPerFrame;
       positions.push((u - anchor.x) * unitsPerFrame, up, 0);
-      uvs.push(u / frames, v / DIRECTIONS);
+      uvs.push(u / frames, v / directions);
       nearer.push(up > 0 ? up * Math.tan(TILT) : -up / Math.tan(TILT));
     }
   }
@@ -258,12 +258,13 @@ function spriteGeometry({ frame, frames, unitsPerFrame, anchor }: Sheet, max: nu
   return geometry;
 }
 
-/** Everything drawn from one sheet, in one draw call. Emptied and filled again every frame. */
+/** Everything drawn from one sheet, in one draw call. Emptied and filled again every frame. direction is its row. */
 export class SpriteBatch {
   private readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private readonly place: THREE.BufferAttribute;
   private readonly look: THREE.BufferAttribute;
   private readonly frames: number;
+  private readonly rows: number;
   private count = 0;
 
   constructor(
@@ -275,6 +276,7 @@ export class SpriteBatch {
   ) {
     const geometry = spriteGeometry(sheet, max);
     this.frames = sheet.frames;
+    this.rows = sheet.directions;
     this.place = geometry.getAttribute('place') as THREE.BufferAttribute;
     this.look = geometry.getAttribute('look') as THREE.BufferAttribute;
     this.mesh = new THREE.Mesh(geometry, material);
@@ -289,13 +291,18 @@ export class SpriteBatch {
     this.count = 0;
   }
 
+  /** Radians that everything in it leans on the screen, to the left, around the point on the ground. */
+  set roll(value: number) {
+    this.mesh.material.uniforms.roll.value = value;
+  }
+
   /** flash goes from 0 (its own colours) to 1 (white). tall is the height, when it is not the same as the width. */
   add(pos: Vec, direction: number, frame: number, flash: number, scale: number, tall = scale): void {
     if (this.count >= this.max) return;
     // Seen from above, a squashed body still shows its width: this is how high a ball would look.
     const height = Math.hypot(tall * Math.cos(TILT), scale * Math.sin(TILT));
     this.place.setXYZW(this.count, pos.x, pos.z, scale, height);
-    this.look.setXYZ(this.count, frame / this.frames, direction / DIRECTIONS, flash);
+    this.look.setXYZ(this.count, frame / this.frames, direction / this.rows, flash);
     this.count++;
   }
 
@@ -304,6 +311,13 @@ export class SpriteBatch {
     this.mesh.visible = this.count > 0;
     this.place.needsUpdate = true;
     this.look.needsUpdate = true;
+  }
+
+  /** Leaves the scene and gives back what it has in the graphics card, but the picture is of who brought it. */
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
   }
 }
 

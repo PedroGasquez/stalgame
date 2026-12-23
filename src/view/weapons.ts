@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { ClassId } from '../sim/types';
+import type { ClassId, Fighter } from '../sim/types';
 import { box, COLORS, hoop, lanternParts, part, tube } from './shapes';
 import { AIMING, HERO_ORDER, STRING_TAKEN, TILT } from './sprites';
 
@@ -141,6 +141,13 @@ class Bow {
     }
     at.needsUpdate = true;
   }
+}
+
+/** The weapon of a class as one shape, for whoever shows it out of the hand. */
+export function weaponShape(classId: Fighter): THREE.BufferGeometry {
+  if (classId === 'espadachim') return mergeGeometries(inked(swordParts()));
+  if (classId === 'arqueiro') return mergeGeometries([...inked(bowParts()), ...stringParts()]);
+  return mergeGeometries([...inked(staffParts()), ...inked(lanternParts()).map((shape) => shape.translate(...HOOK))]);
 }
 
 /** From the world to the camera. */

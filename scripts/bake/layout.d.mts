@@ -26,6 +26,14 @@ export type BossSheet = Sheet & {
   seats: number[][];
 };
 
+/** The same for somebody of the village: pictures in reading order, so that a row has frames of them and directions counts the rows. */
+export type FolkSheet = Sheet & {
+  /** How high a label must be to stay over the head. */
+  top: number;
+  /** The first picture of each act and how many it has. */
+  acts: Record<string, number[]>;
+};
+
 export type Bounds = { left: number; right: number; bottom: number; top: number };
 
 export const DIRECTIONS: 8;
