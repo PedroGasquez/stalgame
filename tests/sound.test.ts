@@ -209,3 +209,36 @@ describe('o som de cada acontecimento', () => {
     expect(soundOf({ type: 'damage', enemyId: 1, pos, amount: 1, crit: false })).toBeUndefined();
   });
 });
+
+describe('os sons da vila', () => {
+  const village: SoundName[] = ['martelo', 'sucesso', 'falha', 'costura', 'troca', 'fala', 'portao'];
+
+  it('cada um existe e é curto, e o murmúrio é o mais baixo e breve', () => {
+    for (const name of village) expect(SOUNDS[name].length).toBeLessThanOrEqual(1.8);
+    expect(SOUNDS.fala.length).toBeLessThanOrEqual(0.4);
+    expect(SOUNDS.fala.max).toBe(1);
+  });
+
+  it('o resultado da forja nunca fica de fora', () => {
+    expect([SOUNDS.sucesso.important, SOUNDS.falha.important]).toEqual([true, true]);
+  });
+
+  it('cada morador fala no seu tom', () => {
+    const ctx = fakeContext();
+    const heard: number[] = [];
+    const node = ctx.createOscillator;
+    ctx.createOscillator = () => {
+      const osc = node();
+      osc.frequency.setValueAtTime = (value: number) => void heard.push(value);
+      return osc;
+    };
+    const sound = createSound(() => ctx as unknown as AudioContext);
+    sound.unlock();
+    sound.play('fala', 1);
+    const plain = heard.splice(0);
+    ctx.currentTime += 1;
+    sound.play('fala', 1.5);
+    expect(heard).toEqual(plain.map((freq) => freq * 1.5));
+    expect(Math.max(...plain)).toBeLessThan(400);
+  });
+});

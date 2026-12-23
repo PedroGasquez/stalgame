@@ -9,6 +9,7 @@ export type SoundName =
   | 'nivel' | 'nivelClasse' | 'classe' | 'conjura' | 'dano'
   | 'reiAviso' | 'reiQueda' | 'reiMira' | 'reiInvestida' | 'reiTonto' | 'reiCabides' | 'reiCabide'
   | 'reiInvoca' | 'reiFuria' | 'reiDerrota'
+  | 'martelo' | 'sucesso' | 'falha' | 'costura' | 'troca' | 'fala' | 'portao'
   | ButtonSkillId;
 
 /** Sounds playing at once, whatever the size of the crowd. */
@@ -297,6 +298,70 @@ export const SOUNDS: Record<SoundName, Sound> = {
       [74, 78, 81, 86].forEach((note, i) => k.bell(note, KING_BURST + 0.15 + i * 0.12, 0.85, 0.11));
     },
   },
+
+  // ---- the village: the anvil, needle and thread, buttons and hinges
+
+  martelo: {
+    length: 0.6, gap: 0.15, max: 2, important: true,
+    play: (k) => {
+      k.tone({ freq: 160, to: 70, decay: 0.14, gain: 0.3 });
+      k.noise({ freq: 2600, q: 2, decay: 0.05, gain: 0.2 });
+      // The ring of the anvil.
+      k.tone({ freq: hz(86), decay: 0.5, gain: 0.07 });
+      k.tone({ freq: hz(86) * 2.41, decay: 0.22, gain: 0.035 });
+    },
+  },
+  sucesso: {
+    length: 1.7, gap: 0.6, max: 1, important: true,
+    play: (k) => {
+      [67, 72, 76, 79, 84].forEach((note, i) => k.bell(note, i * 0.08, 1, 0.12));
+      k.wood(48, 0.32, 0.18, 0.35);
+      k.noise({ filter: 'highpass', freq: 5000, at: 0.3, attack: 0.15, decay: 0.6, gain: 0.03 });
+    },
+  },
+  // Two notes that sag and a spring that gives: a pity, not a scare.
+  falha: {
+    length: 1.1, gap: 0.6, max: 1, important: true,
+    play: (k) => {
+      k.tone({ freq: hz(64), to: hz(63), type: 'triangle', decay: 0.3, gain: 0.16 });
+      k.tone({ freq: hz(58), to: hz(52), type: 'triangle', at: 0.3, decay: 0.55, gain: 0.18 });
+      k.noise({ filter: 'lowpass', freq: 900, to: 200, attack: 0.02, decay: 0.4, gain: 0.08 });
+    },
+  },
+  costura: {
+    length: 0.9, gap: 0.5, max: 1, important: true,
+    play: (k) => {
+      [0, 0.18, 0.36].forEach((at) => {
+        k.noise({ freq: 1500, to: 3800, q: 4, at, attack: 0.05, decay: 0.08, gain: 0.14 });
+        k.wood(84, at + 0.11, 0.06, 0.05);
+      });
+      k.bell(88, 0.55, 0.3, 0.09);
+    },
+  },
+  troca: {
+    length: 0.55, gap: 0.2, max: 1,
+    play: (k) => {
+      [79, 84, 81, 88].forEach((note, i) => k.wood(note, i * 0.07, 0.09, 0.07));
+      k.bell(91, 0.3, 0.22, 0.06);
+    },
+  },
+  // Three soft syllables. Each resident has their own tune.
+  fala: {
+    length: 0.35, gap: 0.2, max: 1,
+    play: (k) => {
+      [220, 262, 196].forEach((freq, i) => {
+        k.tone({ freq, to: freq * 0.9, type: 'triangle', at: i * 0.09, attack: 0.015, decay: 0.06, gain: 0.1 });
+      });
+    },
+  },
+  portao: {
+    length: 1.45, gap: 0.8, max: 1, important: true,
+    play: (k) => {
+      k.tone({ freq: 190, to: 320, type: 'sawtooth', attack: 0.25, decay: 0.35, gain: 0.035 });
+      k.wood(43, 0.55, 0.24, 0.45);
+      [72, 79, 84].forEach((note, i) => k.bell(note, 0.65 + i * 0.09, 0.6, 0.08));
+    },
+  },
 };
 
 // ------------------------------------------------------------------ synthesis
@@ -506,7 +571,8 @@ export function createSound(make: () => AudioContext = () => new AudioContext())
     void (hidden ? ctx.suspend() : ctx.resume()).catch(() => {});
   }
 
-  function play(name: SoundName): boolean {
+  /** tune multiplies the pitch of the tones: the voice of each resident. */
+  function play(name: SoundName, tune = 1): boolean {
     // Scheduling on a sleeping context would let it all out at once later.
     if (!ctx || !enabled || hidden || ctx.state !== 'running') return false;
     const audio = ctx;
@@ -518,7 +584,7 @@ export function createSound(make: () => AudioContext = () => new AudioContext())
         step = now - lastItem < 0.9 ? step + 1 : 0;
         lastItem = now;
       }
-      SOUNDS[name].play(kit(audio, out, now + 0.005, name === 'golpe' ? pitch : 1), step);
+      SOUNDS[name].play(kit(audio, out, now + 0.005, name === 'golpe' ? pitch : tune), step);
       return () => {
         out.gain.setTargetAtTime(0, audio.currentTime, 0.015);
       };
