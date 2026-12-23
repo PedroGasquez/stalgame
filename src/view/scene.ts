@@ -694,8 +694,8 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     // Far enough to see the reach of the attack on narrow screens too.
     const spread = Math.tan((camera.fov * Math.PI) / 360);
     cameraDistance = Math.max(8.2 / spread, 6.2 / (spread * camera.aspect));
-    fog.near = cameraDistance + 7;
-    fog.far = cameraDistance + 34;
+    fog.near = cameraDistance + 9;
+    fog.far = cameraDistance + 48;
     camera.updateProjectionMatrix();
   }
 
