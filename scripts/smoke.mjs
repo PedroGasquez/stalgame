@@ -216,11 +216,14 @@ async function play(browser, url, device) {
       });
       await shot('15-rei');
 
-      /** Holds the picture on the first frame where the page says so, skipping his walks. */
+      /**
+       * Holds the picture on the first frame where the page says so. His moves are drawn by lot and last
+       * long on a machine without a GPU, so every other one ends at once.
+       */
       const holdWhen = async (condition) => {
         await page.waitForFunction(`(() => {
           const { world } = window.__jogo;
-          if (world.king?.move === 'anda') world.king.left = 0;
+          if (world.king && world.king.move !== 'mira') world.king.left = 0;
           if (!(${condition})) return false;
           window.__congelar(true);
           return true;
@@ -724,7 +727,8 @@ async function main() {
 main().then(
   (code) => process.exit(code),
   (error) => {
-    console.error(error.message);
+    // The whole stack: a wait that ran out says nothing without its line.
+    console.error(error.stack ?? error.message);
     process.exit(1);
   },
 );
