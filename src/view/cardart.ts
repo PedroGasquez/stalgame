@@ -1,9 +1,10 @@
 import { CARDS } from '../sim/data';
-import type { CardId, HordeKind } from '../sim/types';
+import type { CardId, EnemyKind, HordeKind } from '../sim/types';
 
-// The six cards, drawn as SVG text. A common card is a window of cloth over a day of its creature;
-// a golden one has no window: the picture takes the whole card. A card not found yet is a sewing
-// pattern: the outline of the creature on brown paper, waiting to be made.
+// The seven cards, drawn as SVG text. A common card is a window of cloth over a day of its creature;
+// a golden one has no window: the picture takes the whole card. The one of the Rei has velvet, ermine
+// and gold around it, and he does not fit inside. A card not found yet is a sewing pattern: the
+// outline of the creature on brown paper, waiting to be made.
 
 const INK = '#45220f';
 const LINEN = '#fbf0d6';
@@ -151,7 +152,57 @@ function relojim({ id, golden }: Paint): string {
     ${face(43, 18, 18, 0.95, 'M-8 0q8 9 16 0')}`;
 }
 
-const CREATURES: Record<HordeKind, (paint: Paint) => string> = { bulim, novelo, relojim };
+/** What is on one side of the king is on the other too. */
+const twice = (inside: string) => `${inside}<g transform="scale(-1 1)">${inside}</g>`;
+/** A coat hanger of gold, standing on its bar. */
+const hanger = (x: number, y: number, size: number, turn = 0) =>
+  at(x, y, cord('M0-12V-16C0-20 6-19 6-24C6-29-2-30-4-25', '#ffe08a', 3.4, 2.6) + cord('M-15 0L0-12L15 0z', '#f0b440', 4, 2.6), size, turn);
+
+/** The wardrobe who is king. His middle is on 0; he is about 180 wide with the cloak, and 200 high with the crown. */
+function rei({ id }: Paint): string {
+  const [wood, door, gold, wine] = ['wood', 'door', 'brass', 'wine'].map((name) => `url(#${id}${name})`);
+  const teeth = 'M0 6L-6 12L6 19L-6 26L6 33L-6 40L6 47L-6 54L0 60';
+  const sleeve = 'M50-26C76-24 88 2 56 22';
+  const ticks = Array.from({ length: 11 }, (_, i) => {
+    const x = (i - 5) * 5.8;
+    return `M${x.toFixed(1)} ${(-62.5 - 6 * (x / 32) ** 2).toFixed(1)}v${i % 2 ? 4.5 : 7.5}`;
+  }).join('');
+  const eye = (x: number) => at(x, -20,
+    inked('<circle r="16" fill="#fff6e0"/>', 2.6) +
+    shape('M-4.5 1A6.4 6.4 0 1 1 4.5 1L7 12H-7z', '#2c1713') + dot(-2.4, -6.5, 2.4, 2.6, '#fff') +
+    // Heavy lids: nobody here is worth opening them.
+    inked(shape('M-16.5-3C-15-22 15-22 16.5-3C8-6-8-6-16.5-3z', '#a3552c'), 2.6) + line('M-11-10C-6-15 4-15 9-12', '#d88a4e', 2.6, 'opacity=".8" stroke-linecap="round"'));
+  return `<defs>${linear(`${id}wood`, ['#a04a26', '#74311b', '#4b1c12'])}${linear(`${id}door`, ['#e08c44', '#c06c30', '#8f441d'])}
+      ${linear(`${id}brass`, ['#fff3b0', '#f7bd3a', '#b8690f'])}${linear(`${id}wine`, ['#d8405a', '#a01c38', '#5a1028'])}
+      ${round(`${id}velvet`, ['#f0647c', '#c02a46', '#6e1230'])}${round(`${id}nose`, ['#ffb08a', '#e0603c', '#96301a'])}${round(`${id}slipper`, ['#6fd0cf', '#23818b', '#0f4752'])}</defs>
+    ${inked(shape('M0-46C62-46 78 10 90 66C60 84-60 84-90 66C-78 10-62-46 0-46z', wine))}
+    ${twice(line('M60-14C68 12 72 40 73 70M76 24C79 38 81 52 82 66', '#4a0c22', 2.6, 'opacity=".6" stroke-linecap="round"') +
+      cord('M46-40C68-30 80 14 90 66C80 72 66 76 52 78', '#fff6e2', 9, 3) +
+      line('M67-9l4-2M76 18l4-1M83 44l4-1M72 74l1 4M58 76l0 4', INK, 3.4, 'stroke-linecap="round"'))}
+    ${inked(at(-73, 44, '<rect x="-7" y="-7" width="14" height="14" rx="2" fill="#2f9aa2"/>', 1, 12) + at(71, 56, '<rect x="-6" y="-6" width="12" height="12" rx="2" fill="#f0b440"/>', 1, -9), 2)}
+    ${twice(inked(dot(23, 78, 20, 13, `url(#${id}slipper)`) + '<circle cx="25" cy="73" r="7" fill="#fff6e2"/>') + line('M8 79C9 74 12 71 16 70', '#fff', 2.6, 'opacity=".5" stroke-linecap="round"'))}
+    ${inked(shape('M-50-40H50V67C36 62 26 75 0 75C-26 75-36 62-50 67z', wood))}
+    ${inked(`<rect x="-44" y="5" width="44" height="56" rx="3" fill="${door}"/><rect x="0" y="5" width="44" height="56" rx="3" fill="${door}"/>`)}
+    ${twice(inked(shape('M12 40C12 35 20 36 24 32C28 36 36 35 36 40V55H12z', '#9a4e20'), 2) + line('M39 11V55', '#ffcf8e', 2.4, 'opacity=".55" stroke-linecap="round"') + line('M18 42V51M24 40V52M30 42V51', '#c67a3c', 1.8, 'stroke-linecap="round"'))}
+    ${cord(teeth, '#fff6e2', 5, 2.4)}
+    ${twice(inked(shape('M0 13C8 6 20 8 27 12C35 17 42 12 40 3C53 7 54 22 41 29C27 37 8 33 0 22z', gold)))}
+    ${line('M-30 16C-22 11-12 10-5 14M8 14C14 11 22 13 28 17', '#fff', 2.8, 'opacity=".8" stroke-linecap="round"')}
+    ${inked(`<rect x="-46" y="-38" width="92" height="36" fill="#4b1c12"/><rect x="-53" y="-4" width="106" height="8.5" rx="4" fill="${gold}"/>`)}
+    ${twice(eye(22))}${inked(`<circle cx="0" cy="2" r="10" fill="url(#${id}nose)"/>`)}${dot(-3.4, -2, 3, 2.4, '#fff', 'opacity=".85"')}
+    ${twice(cord(sleeve, '#fff6e2', 15) + line(sleeve, '#23818b', 15, 'stroke-dasharray="7 7"') + inked(dot(56, 23, 5, 10, '#23818b', 'transform="rotate(52 56 23)"')) +
+      inked(shape('M44-44C58-50 72-40 68-30C70-20 58-14 51-20C44-20 42-26 44-32z', '#fff6e2')) + line('M55-38l3 3M61-28l2 3M51-28l1 4', INK, 3.2, 'stroke-linecap="round"'))}
+    ${cord('M-39-37L-12-40', '#f7bd3a', 6.5, 2.6)}${cord('M12-46L39-40', '#f7bd3a', 6.5, 2.6)}
+    ${inked(shape('M-45-66H45L60-51H-60z', '#b05a2e') + shape('M-60-51H60L55-40C36-43-36-43-55-40z', wood))}
+    ${line('M-55-50H54', '#ffcf8e', 2.4, 'opacity=".7" stroke-linecap="round"')}
+    ${hanger(-24, -82, 0.8, -9)}${hanger(24, -82, 0.8, 9)}
+    ${inked(shape('M-29-66C-42-92-18-101 0-101C18-101 42-92 29-66C14-58-14-58-29-66z', `url(#${id}velvet)`) + `<circle cx="0" cy="-102" r="6" fill="${gold}"/>`)}
+    ${line('M-3-95C-7-86-7-76-6-68M-17-94C-25-84-25-74-21-66M12-96C22-86 24-76 21-66', '#6e1230', 2.4, 'opacity=".65" stroke-linecap="round"')}
+    ${inked(shape('M-34-73C-18-63 18-63 34-73L31-56C16-47-16-47-31-56z', '#ffdc62'))}${line(ticks, INK, 2, 'opacity=".85"')}
+    ${line('M-33-71C-17-62 17-62 33-71M-31-58C-16-49 16-49 31-58', '#c77d16', 2.4)}
+    ${hanger(-24, -67, 0.72, -5)}${hanger(24, -67, 0.72, 5)}${hanger(0, -61, 0.8)}`;
+}
+
+const CREATURES: Record<EnemyKind, (paint: Paint) => string> = { bulim, novelo, relojim, rei };
 
 // ---------------------------------------------------------------- places
 
@@ -181,9 +232,6 @@ const hill = (d: string, fill: string, edge: string) => shape(`${d}V280H0z`, fil
 const steam = (x: number, y: number, size: number, turn = 0) =>
   at(x, y, `<g opacity=".92" stroke-linecap="round">${line('M0 0C-12-8 10-16-1-26C-10-34 2-44 9-38C13-33 7-28 3-31', '#fff', 6)}</g>`, size, turn);
 
-/** Provisional: the Rei borrows the drawing of the Relojim until it has its own. */
-const drawnAs = (card: CardId): HordeKind => (CARDS[card].from === 'rei' ? 'relojim' : (CARDS[card].from as HordeKind));
-
 /** The place of each common card: the meadow by day. */
 const DAY: Record<HordeKind, (id: string) => string> = {
   bulim: (id) => `<defs>${linear(`${id}sky`, ['#6cc6e6', '#b5e6ea', '#f3f6d2'])}${linear(`${id}far`, ['#a9d873', '#7dbb4f'])}${linear(`${id}near`, ['#8fcb55', '#4f9a3c'])}</defs>
@@ -210,7 +258,7 @@ const DAY: Record<HordeKind, (id: string) => string> = {
 };
 
 /** The place of each golden card: one great light behind the creature. */
-const GREAT: Record<HordeKind, (id: string) => string> = {
+const GREAT: Record<EnemyKind, (id: string) => string> = {
   // The sun goes down behind the hills.
   bulim: (id) => `<defs>${linear(`${id}sky`, ['#5b2457', '#b83a5e', '#f47b52', '#ffc46b'])}${halo(`${id}halo`, '#fff0b0')}${linear(`${id}near`, ['#8a2f55', '#3d1638'])}</defs>
     ${all(`url(#${id}sky)`)}${rays(100, 128, 18, 230, '#ffe6a0', 0.24)}<circle cx="100" cy="128" r="112" fill="url(#${id}halo)"/>
@@ -239,13 +287,31 @@ const GREAT: Record<HordeKind, (id: string) => string> = {
     ${hill('M0 206C56 184 146 186 200 204', `url(#${id}near)`, '#b9a2ee')}
     ${shape('M0 236C50 224 90 244 130 234C160 228 182 236 200 232V256C160 262 120 250 80 258C50 264 24 254 0 260z', '#6fb7e0', 'opacity=".75"')}${line('M20 246H52M92 248H126M150 244H180', '#fff', 2.4, 'opacity=".8" stroke-linecap="round"')}
     ${tuft(26, 226, 1, '#110f33')}${tuft(178, 226, 1.1, '#110f33')}`,
+  // The attic where he receives: morning in the round window, curtains and a carpet.
+  rei: (id) => {
+    const drape = shape('M-4-4H70C68 60 52 104 27 130C40 168 38 214 34 262H-4z', `url(#${id}drape)`) +
+      line('M52 10C50 60 38 100 20 126M34 10C32 60 24 96 12 124M16 136C24 170 24 214 21 256M8 136C11 170 11 214 9 256', '#5a0d28', 3.4, 'opacity=".55"') +
+      line('M61 12C59 58 48 96 30 122M29 146C33 180 32 214 30 254', '#ff8f9c', 2.4, 'opacity=".6"');
+    const tie = cord('M-4 122C10 134 22 134 31 126', '#f7bd3a', 6, 2.4) + inked(shape('M22 136L17 160H33L28 136z', '#f7bd3a') + '<circle cx="25" cy="135" r="6" fill="#ffe08a"/>', 2.4) + line('M22 144L20 158M25 144V158M28 144L30 158', '#a5651d', 1.8);
+    const side = inked(drape) + tie;
+    return `<defs>${linear(`${id}wall`, ['#241043', '#4d1c56', '#7c2a4e'])}${linear(`${id}pane`, ['#8fd8e0', '#e6f3cf', '#fff1b8', '#ffd47a'])}${halo(`${id}halo`, '#fff8d8')}
+        ${linear(`${id}drape`, ['#ef4f68', '#b3213f', '#6e1230'])}${linear(`${id}floor`, ['#b8703a', '#54260f'])}</defs>
+      ${all(`url(#${id}wall)`)}<circle cx="100" cy="104" r="86" fill="${INK}"/><circle cx="100" cy="104" r="81" fill="#f0b440"/><circle cx="100" cy="104" r="74" fill="${INK}"/><circle cx="100" cy="104" r="72" fill="url(#${id}pane)"/>
+      ${cloud(66, 68, 0.6, '#fff', '#cfeaea')}${cloud(142, 88, 0.7, '#fff', '#cfeaea')}
+      ${line('M100 32V176M28 104H172M49 53L151 155M151 53L49 155', '#8a4a22', 4.4)}<circle cx="100" cy="104" r="72" fill="none" stroke="#fff3b0" stroke-width="2.4"/>
+      ${rays(100, 104, 16, 230, '#fff3c4', 0.2)}<circle cx="100" cy="104" r="104" fill="url(#${id}halo)" opacity=".8"/>
+      ${shape('M0 206H200V280H0z', `url(#${id}floor)`)}${line('M0 206H200', INK, 3)}${line('M58 206L20 280M142 206L180 280M30 206L-30 280M170 206L230 280', '#4a1f0c', 2.2, 'opacity=".6"')}
+      ${inked(shape('M66 206H134L166 284H34z', '#b3213f'))}${line('M73 206L45 284M127 206L155 284', '#ffd76a', 3.4)}
+      ${side}<g transform="translate(200 0) scale(-1 1)">${side}</g>`;
+  },
 };
 
 /** Where each creature stands on its card, and how large. */
-const STAND: Record<HordeKind, { day: [number, number, number]; great: [number, number, number] }> = {
+const STAND: Record<EnemyKind, { day: [number, number, number]; great: [number, number, number] }> = {
   bulim: { day: [101, 150, 0.88], great: [99, 178, 0.98] },
   novelo: { day: [98, 144, 1.02], great: [98, 176, 1.2] },
   relojim: { day: [103, 146, 0.88], great: [104, 180, 0.94] },
+  rei: { day: [100, 158, 0.86], great: [100, 156, 0.94] },
 };
 
 /** The cloth of the frame, its shade and the stitches. */
@@ -261,6 +327,9 @@ const EMBLEM: Record<HordeKind, string> = {
   novelo: `<path d="M-11-14H11V-9H-11zM-11 9H11V14H-11z"/><path d="M-7-7H7V7H-7z"/><path d="M-7-3.500L7-6M-7 1.500L7-1M-7 6L7 4" stroke="${LINEN}" stroke-width="1.8"/><path d="M7 4C16 6 22-2 17-7C13-10 11-3 17 0" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>`,
   relojim: `<path fill-rule="evenodd" d="M-3-14H3L4-9L8-12L12-8L9-4L14-3V3L9 4L12 8L8 12L4 9L3 14H-3L-4 9L-8 12L-12 8L-9 4L-14 3V-3L-9-4L-12-8L-8-12L-4-9zM0-5A5 5 0 1 0 0 5A5 5 0 1 0 0-5z"/>`,
 };
+
+/** And on the one of the king, a crown of hangers. */
+const CREST = `<path d="M-19 14H19V8H-19z"/><path d="M-17 4L-11-5L-5 4zM-7 4L0-7L7 4zM5 4L11-5L17 4z" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/><path d="M-11-5V-7C-11-10-8-9-8-12M0-7V-10C0-13 4-12 4-15.5C4-19-1-19-2-16M11-5V-7C11-10 14-9 14-12" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>`;
 
 const box = (inset: number, radius: number, more: string) =>
   `<rect x="${inset}" y="${inset}" width="${200 - inset * 2}" height="${280 - inset * 2}" rx="${radius}" ${more}/>`;
@@ -300,8 +369,32 @@ function golden(from: HordeKind, id: string): string {
     ${spark(166, 116, 1.3)}${spark(34, 160, 0.8)}${spark(176, 158, 0.6)}${spark(120, 34, 0.6)}`;
 }
 
+/** The card of the king. */
+function royal(id: string): string {
+  const [x, y, size] = STAND.rei.great;
+  const gold = `url(#${id}gold)`;
+  // The black tails of the ermine, all around.
+  const tails = [...Array.from({ length: 11 }, (_, i) => [[29 + i * 14.2, 17.5], [29 + i * 14.2, 262.5]]), ...Array.from({ length: 16 }, (_, i) => [[17.5, 29.5 + i * 14.7], [182.5, 29.5 + i * 14.7]])]
+    .flat().map(([tx, ty], i) => `M${tx.toFixed(1)} ${(ty - 2).toFixed(1)}l${i % 2 ? 1 : -1} 4`).join('');
+  const corner = (cx: number, cy: number, turn: number) =>
+    at(cx, cy, inked([0, 90, 22, 68].map((way) => dot(17, 0, 13, 5.5, gold, `transform="rotate(${way})"`)).join('') + dot(20, 0, 15, 7.5, gold, 'transform="rotate(45)"') + '<circle r="10.5" fill="#23a3a6"/>', 2.4) +
+      dot(-3, -3.5, 3.4, 2.6, '#fff', 'opacity=".9"'), 1, turn);
+  const court = (kind: HordeKind, cx: number, cy: number, tall: number) => shadow(cx, cy + 52 * tall, tall * 0.8) + at(cx, cy, CREATURES[kind]({ id: `${id}${kind}`, golden: false }), tall);
+  return `<defs>${linear(`${id}gold`, ['#fff6bd', '#f7bd3a', '#c77d16', '#ffe58a', '#b86a10'], false)}${linear(`${id}cloth`, ['#d8324f', '#8e1836', '#4f0d28'])}<clipPath id="${id}window">${box(17.5, 9, '')}</clipPath></defs>
+    ${box(3, 17, `fill="url(#${id}cloth)" stroke="${INK}" stroke-width="5"`)}${box(8.5, 13, `fill="none" stroke="${gold}" stroke-width="3" stroke-dasharray="1 6" stroke-linecap="round"`)}
+    <g clip-path="url(#${id}window)">${GREAT.rei(id)}${shadow(x, y + 82 * size, size)}</g>
+    ${box(17.5, 9, `fill="none" stroke="${INK}" stroke-width="14"`)}${box(17.5, 9, `fill="none" stroke="${gold}" stroke-width="10.5"`)}${box(17.5, 9, 'fill="none" stroke="#fff6e2" stroke-width="7"')}
+    ${line(tails, INK, 2.6, 'stroke-linecap="round"')}
+    ${corner(14, 14, 0)}${corner(186, 14, 90)}${corner(186, 266, 180)}${corner(14, 266, 270)}
+    ${at(x, y, CREATURES.rei({ id, golden: true }), size)}
+    ${court('bulim', 42, 230, 0.27)}${court('novelo', 160, 229, 0.34)}
+    ${inked(shape('M56 249L46 260L56 271H144L154 260L144 249z', gold))}${line('M60 253H140M60 267H140', '#fffbe0', 1.6, 'stroke-dasharray="3 4" stroke-linecap="round"')}
+    <g transform="translate(100 260) scale(.72)" fill="#7c1431" color="#7c1431">${CREST}</g>${spark(72, 260, 0.6, '#7c1431')}${spark(128, 260, 0.6, '#7c1431')}
+    ${spark(166, 62, 1.3)}${spark(36, 84, 0.8)}${spark(152, 34, 0.7)}${spark(52, 38, 0.6)}`;
+}
+
 /** A pattern on brown paper: the creature is still to be sewn. */
-function missing(from: HordeKind, rare: boolean, id: string): string {
+function missing(from: EnemyKind, rare: boolean, id: string): string {
   const [x, y, size] = STAND[from].day;
   const chalk = rare ? '#ffdf7a' : '#fff4dc';
   const marks = Array.from({ length: 12 }, (_, i) => `M10 ${26 + i * 20.5}h${i % 2 ? 6 : 11}`).join('');
@@ -319,23 +412,21 @@ let drawings = 0;
 
 /** The picture of a card, as SVG text with a side of 200 by 280. */
 export function cardArt(card: CardId, found: boolean): string {
-  const from = drawnAs(card);
-  const { golden: rare } = CARDS[card];
+  const { from, golden: rare } = CARDS[card];
   const id = `card${++drawings}`;
-  const picture = !found ? missing(from, rare, id) : rare ? golden(from, id) : common(from, id);
+  const picture = !found ? missing(from, rare, id) : from === 'rei' ? royal(id) : rare ? golden(from, id) : common(from, id);
   return `<svg xmlns="http://www.w3.org/2000/svg" class="card-art" viewBox="0 0 200 280" aria-hidden="true">${picture}</svg>`;
 }
 
 /** Where the face of each creature is, from its middle, and how much of it a small picture shows. */
-const CLOSE_UP: Record<HordeKind, [number, number, number]> = { bulim: [0, -4, 62], novelo: [4, -8, 60], relojim: [22, -4, 68] };
+const CLOSE_UP: Record<EnemyKind, [number, number, number]> = { bulim: [0, -4, 62], novelo: [4, -8, 60], relojim: [22, -4, 68], rei: [0, -38, 66] };
 
 /** The creature of a card alone, on a square, for the small places of the interface. */
 export function cardFace(card: CardId): string {
-  const from = drawnAs(card);
-  const { golden: rare } = CARDS[card];
+  const { from, golden: rare } = CARDS[card];
   const id = `card${++drawings}`;
   const [x, y, size] = STAND[from][rare ? 'great' : 'day'];
   const [dx, dy, reach] = CLOSE_UP[from];
   const [left, top, side] = [x + (dx - reach) * size, y + (dy - reach) * size, reach * 2 * size];
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="card-face${rare ? ' golden' : ''}" viewBox="${left.toFixed(1)} ${top.toFixed(1)} ${side.toFixed(1)} ${side.toFixed(1)}" aria-hidden="true">${(rare ? GREAT : DAY)[from](id)}${at(x, y, CREATURES[from]({ id, golden: rare }), size)}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="card-face${rare ? ' golden' : ''}" viewBox="${left.toFixed(1)} ${top.toFixed(1)} ${side.toFixed(1)} ${side.toFixed(1)}" aria-hidden="true">${from === 'rei' || rare ? GREAT[from](id) : DAY[from](id)}${at(x, y, CREATURES[from]({ id, golden: rare }), size)}</svg>`;
 }
