@@ -249,7 +249,7 @@ Com 2 cartas já encaixadas, nenhuma classe deve passar de cerca de 80% de vitó
 | Relojim | 50% | 33% | 33% |
 | Relojim Dourado | 33% | 58% | 33% |
 
-Os outros pares foram medidos antes de o Rei existir. Os 11 mais fortes, então, em 80 partidas por classe (sementes 1101 a 1180):
+Os outros pares foram medidos antes de o Rei existir. Os dois mais fortes, medidos de novo com ele em 32 partidas por classe (1101 a 1132), ficaram em 56%, 50% e 50% (Bulim Dourado e Novelo Dourado) e em 56%, 50% e 44% (Bulim e Novelo Dourado). Os 11 mais fortes, então, em 80 partidas por classe (sementes 1101 a 1180):
 
 | Cartas | Espadachim | Mago | Arqueiro |
 |---|---|---|---|
