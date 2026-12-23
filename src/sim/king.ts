@@ -13,6 +13,8 @@ const TRIES = 8;
 const WAYS = 16;
 /** Seconds to notice a new circle, for the way out. */
 const NOTICE = 0.3;
+/** Opening, in radians, of the arc in front of the doors where the summoned appear. */
+const SUMMON_ARC = 4.2;
 const RADIUS = ENEMIES.rei.radius;
 /** The farthest from the middle of the arena its centre goes. */
 const LIMIT = ARENA_RADIUS - RADIUS;
@@ -149,19 +151,24 @@ function rush(w: World, e: Enemy, dt: number): void {
   hurtHero(w, KING.charge.damage);
 }
 
-/** Whether the hero, running in a straight line, can still be outside every circle when it lands. */
+/**
+ * Whether the hero, running in a straight line, can still be outside every circle when it lands, the new one
+ * even after taking a moment to notice it. A circle already too late to leave is lost either way.
+ */
 function hasWayOut(w: World, pos: Vec): boolean {
   const hero = w.player.pos;
-  const circles = [...w.hangers, { pos, radius: KING.hangers.radius, left: KING.hangers.fall }];
+  const { radius, fall } = KING.hangers;
+  const open = w.hangers.filter((h) => h.radius - distance(hero, h.pos) < HERO.speed * h.left);
   for (let i = 0; i < WAYS; i++) {
     const angle = (i / WAYS) * Math.PI * 2;
-    const clear = circles.every((h) => {
-      const run = HERO.speed * Math.max(0, h.left - NOTICE);
-      const x = hero.x + Math.cos(angle) * run;
-      const z = hero.z + Math.sin(angle) * run;
-      return Math.hypot(x, z) <= ARENA_RADIUS && Math.hypot(x - h.pos.x, z - h.pos.z) > h.radius;
-    });
-    if (clear) return true;
+    const x = Math.cos(angle);
+    const z = Math.sin(angle);
+    const outside = (circle: Vec, size: number, time: number) => {
+      const end = { x: hero.x + x * HERO.speed * time, z: hero.z + z * HERO.speed * time };
+      return Math.hypot(end.x, end.z) <= ARENA_RADIUS && distance(end, circle) > size;
+    };
+    if (!outside(pos, radius, fall - NOTICE) || !outside(pos, radius, fall)) continue;
+    if (open.every((h) => outside(h.pos, h.radius, h.left))) return true;
   }
   return false;
 }
@@ -199,17 +206,27 @@ function updateHangers(w: World, dt: number): void {
   });
 }
 
-/** Creatures in a ring around it. They cannot hurt while they are still coming out of the doors. */
+/** Creatures around it, in front of the doors. They cannot hurt while they are still coming out. */
 function summon(w: World, e: Enemy): void {
   const { kind, count, countRage } = KING.summon;
   const total = w.king!.rage ? countRage : count;
   const ring = RADIUS + ENEMIES[kind].radius + 0.3;
-  const start = w.rng() * Math.PI * 2;
+  const { dir } = w.king!;
+  const front = Math.atan2(dir.z, dir.x);
   for (let i = 0; i < total && w.enemies.length < SPAWN.maxAlive; i++) {
-    const angle = start + (i / total) * Math.PI * 2;
+    const angle = front + ((i + 0.5) / total - 0.5) * SUMMON_ARC;
     const pos = { x: e.pos.x + Math.cos(angle) * ring, z: e.pos.z + Math.sin(angle) * ring };
     spawnEnemy(w, kind, pos).contactTimer = CONTACT_COOLDOWN;
   }
+}
+
+const rageDue = (w: World, e: Enemy) => !w.king!.rage && e.hp <= e.maxHp * KING.rage.at;
+
+/** The roar, at half of its life and only once. Charging and dizzy are let to end first. */
+function rage(w: World, e: Enemy): void {
+  w.king!.rage = true;
+  w.king!.toThrow = 0;
+  startMove(w, e, 'furia');
 }
 
 /** What follows each move when its time is over. */
@@ -226,22 +243,11 @@ function finish(w: World, e: Enemy): void {
         return startMove(w, e, 'mira');
       }
       return startMove(w, e, 'tonto');
-    case 'invoca':
-      summon(w, e);
-      return startMove(w, e, 'anda');
+    case 'tonto':
+      return rageDue(w, e) ? rage(w, e) : startMove(w, e, 'anda');
     default:
       return startMove(w, e, 'anda');
   }
-}
-
-/** At half of its life, once. A charge and the dizziness after it are let to end first. */
-function enrage(w: World, e: Enemy): void {
-  const king = w.king!;
-  if (king.rage || e.hp > e.maxHp * KING.rage.at) return;
-  if (king.move === 'mira' || king.move === 'investe' || king.move === 'tonto') return;
-  king.rage = true;
-  king.toThrow = 0;
-  startMove(w, e, 'furia');
 }
 
 function touch(w: World, e: Enemy, dt: number): void {
@@ -274,7 +280,7 @@ export function updateKing(w: World, { move }: Intent, dt: number): void {
   const e = king && w.enemies.find((enemy) => enemy.id === king.enemyId);
   if (!king || !e) return;
   updateHangers(w, dt);
-  enrage(w, e);
+  if (rageDue(w, e) && king.move !== 'mira' && king.move !== 'investe' && king.move !== 'tonto') rage(w, e);
   if (king.move === 'anda') walk(w, e, dt);
   king.left -= dt;
   if (king.move === 'investe') rush(w, e, dt);
@@ -287,6 +293,9 @@ export function updateKing(w: World, { move }: Intent, dt: number): void {
       king.throwTimer += KING.hangers.every;
     }
   }
+  // The doors burst open halfway through.
+  const half = king.time / 2;
+  if (king.move === 'invoca' && king.left <= half && king.left + dt > half) summon(w, e);
   touch(w, e, dt);
   if (king.left <= EPSILON) finish(w, e);
 }
