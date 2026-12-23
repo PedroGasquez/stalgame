@@ -298,6 +298,41 @@ Para repetir: `npm run balance -- 801 840`, ou com cartas, `npm run balance -- 1
 
 Uma pessoa joga diferente do jogador automático, então a dificuldade ainda precisa ser sentida jogando.
 
+### A vila: preços e força
+
+Sem nada comprado a partida é a mesma de antes da vila, passo a passo (`tests/gear.test.ts` compara com números tirados antes dela).
+
+Cada nível de arma dá 5% a mais de dano. Uma partida rende ao jogador automático entre 500 e 1.000 de sucata (mais com arma melhor; o Mago é o que menos junta) e, em cartas repetidas, uns 4 a 7 retalhos.
+
+| Arma | Chance | Sucata | Retalhos | Tentativas, em média | Sucata esperada | Retalhos esperados | Sucata somada | Retalhos somados |
+|---|---|---|---|---|---|---|---|---|
+| +1 | 100% | 200 | 0 | 1 | 200 | 0 | 200 | 0 |
+| +2 | 100% | 400 | 0 | 1 | 400 | 0 | 600 | 0 |
+| +3 | 100% | 600 | 0 | 1 | 600 | 0 | 1.200 | 0 |
+| +4 | 100% | 800 | 0 | 1 | 800 | 0 | 2.000 | 0 |
+| +5 | 80% | 800 | 1 | 1,3 | 1.000 | 1,3 | 3.000 | 1,3 |
+| +6 | 70% | 800 | 1 | 2 | 1.571 | 2 | 4.571 | 3 |
+| +7 | 60% | 850 | 2 | 3 | 2.464 | 5 | 7.036 | 8 |
+| +8 | 50% | 850 | 2 | 5 | 4.164 | 9 | 11.200 | 17 |
+| +9 | 45% | 900 | 3 | 8 | 7.090 | 17 | 18.290 | 34 |
+| +10 | 40% | 900 | 4 | 15 | 12.885 | 36 | 31.174 | 70 |
+
+"Esperado" conta as falhas: o preço é pago do mesmo jeito e o nível perdido precisa ser refeito. Com os dois lugares de carta (2.400 de sucata e 25 retalhos), uma classe completa sai em média por 33.600 de sucata e 95 retalhos, o que dá de 34 a 42 partidas conforme a classe. A primeira melhoria cabe na primeira partida e o +4 leva 3 ou 4. Os retalhos sobram antes da sucata. A sorte pesa: em cada dez jogadores, um chega ao +10 gastando até 10.400 de sucata, a metade com até 24.200 e nove com até 61.450 (mais de 70 partidas), sem contar os lugares.
+
+Vitórias medidas com sementes que não serviram ao ajuste:
+
+| Condição | Espadachim | Mago | Arqueiro | Meta |
+|---|---|---|---|---|
+| +0, sem cartas (3001 a 3024) | 33% | 29% | 25% | 20% a 60% |
+| +4, sem cartas (2001 a 2024 e 3101 a 3124) | 60% | 67% | 69% | 55% a 80% |
+| +4, com Bulim e Relojim (3301 a 3320) | **90%** | 60% | 55% | 55% a 80% |
+| +10, Bulim Dourado, Novelo Dourado, Relojim Dourado e Rei (2101 a 2120 e 3201 a 3224) | **98%** | 84% | 93% | até uns 95% |
+| +10, Bulim, Novelo, Relojim e Relojim Dourado (3401 a 3420) | 90% | 75% | 85% | até uns 95% |
+
+O que não se cumpre: o **Espadachim passa das metas com cartas de defesa**. Ele já vence 95% com +0 e as quatro melhores cartas (20 partidas), então não é o nível da arma que o leva lá; mudar as cartas mudaria também o jogo sem a vila. E com arma melhor o jogador automático derrota o Rei quase sempre (de 80% a 100%).
+
+Para repetir: `npm run balance -- 3101 3124 armas=4`, ou `npm run balance -- 3201 3224 armas=10 espacos=4 cartas=bulimDourado,noveloDourado,relojimDourado,rei`.
+
 ## Créditos
 
 Os modelos 3D do Aprendiz e do Bulim foram gerados com o [Tripo](https://www.tripo3d.ai), no plano gratuito, a partir de descrições próprias deste jogo. Todo o resto é feito por código, em `scripts/bake/`: as roupas do Espadachim, do Mago e do Arqueiro, o Novelo, o Relojim, os movimentos, o balanço dos panos e as cores.

@@ -100,9 +100,9 @@ describe('o preço de tudo', () => {
     expect(matches).toBeLessThan(45);
   });
 
-  it('os retalhos não seguram: cabem nas cartas repetidas de 25 partidas', () => {
+  it('os retalhos não seguram: cabem nas cartas repetidas das partidas que a sucata pede', () => {
     const slots = SLOT_PRICES.reduce((sum, p) => sum + p.retalhos, 0);
-    // About 4 retalhos a match, less the first copy of each card, which is kept.
-    expect(expected(FORGE.retalhos, FORGE.maxLevel) + slots).toBeLessThan(25 * 4);
+    // At least 4 retalhos a match over some 34, less the first copy of each card (28), which is kept.
+    expect(expected(FORGE.retalhos, FORGE.maxLevel) + slots).toBeLessThan(34 * 4 - 28);
   });
 });
