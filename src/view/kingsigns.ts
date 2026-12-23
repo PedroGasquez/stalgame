@@ -23,7 +23,7 @@ export const NEWS: Record<'chegada' | 'derrota', readonly (readonly Line[])[]> =
 };
 /** Tallest letters of the news, and of the shout. */
 const NEWS_SIZE = { chegada: 56, derrota: 72 };
-const SHOUT = { most: 54, width: 0.42, height: 0.08 };
+const SHOUT = { most: 54, width: 0.42, height: 0.08, jump: 1.25 };
 /** Seconds between two ribbons of the same message. */
 const NEXT_LINE = 0.28;
 
@@ -85,18 +85,35 @@ export function placeLabel(hero: HeroBox, towards: Point, screen: Size): Point {
   return at;
 }
 
+/** The word that is shouted while he is dizzy, and what it takes of the screen. */
+const SHOUTED = 'AGORA!';
+export function shoutSize({ width, height }: Size): Size {
+  const wide = layOut(SHOUTED).width;
+  const letters = Math.min(SHOUT.most, height * SHOUT.height, (width * SHOUT.width * 100) / wide);
+  return { width: (wide * letters) / 100, height: letters * SHOUT.jump };
+}
+
+/** How far below his crown the middle of his doors is, in halves of him. */
+const DOORS = 1.45;
+
 /**
- * Where the middle of the shout goes, and to where its arrow points: over his crown, or at the side of his
- * head that is farther from the hero, if the bars are in the way. size is the one of the letters.
+ * Where the middle of the shout goes, and to where its arrow points: over his crown, or if the bars are in the way
+ * beside his head, on the side farther from the hero. A narrow screen has no room there, and it goes on his open doors:
+ * his eyes have to stay in sight, because they say that he is dizzy.
  */
-export function placeShout(crown: Point, half: number, size: Size, hero: HeroBox, screen: Size): Point & { arrow: 'down' | 'left' | 'right' } {
+export function placeShout(crown: Point, half: number, size: Size, hero: HeroBox, screen: Size): Point & { arrow?: 'down' | 'left' | 'right' } {
   const top = underTheBar(screen);
   const above = { x: crown.x, y: crown.y - size.height * 1.05 };
   if (above.y - size.height / 2 >= top) return { ...placeTotal(above, size, hero, screen, top), arrow: 'down' };
   const beside = half + size.width / 2 + size.height * 0.8;
   const fits = (side: number) => Math.abs(crown.x + side * beside - screen.width / 2) + size.width / 2 + 6 <= screen.width / 2;
   const away = crown.x < hero.x ? -1 : 1;
-  const side = fits(away) || !fits(-away) ? away : -away;
+  if (!fits(away) && !fits(-away)) {
+    const y = crown.y + half * DOORS;
+    const onHero = Math.abs(crown.x - hero.x) < size.width / 2 + hero.half && y + size.height / 2 > hero.head && y - size.height / 2 < hero.feet;
+    return placeTotal({ x: crown.x, y: onHero ? hero.feet + size.height / 2 : y }, size, hero, screen, top);
+  }
+  const side = fits(away) ? away : -away;
   const at = placeTotal({ x: crown.x + side * beside, y: crown.y + half * 0.7 }, size, hero, screen, top);
   return { ...at, arrow: side > 0 ? 'left' : 'right' };
 }
@@ -163,10 +180,10 @@ export function createKingSigns(ctx: CanvasRenderingContext2D, { ribbon }: Pick<
   /** "AGORA!" while he is dizzy, with an arrow to him. */
   function shout({ age, left }: NonNullable<KingSigns['chance']>, { screen, hero, crown, half, still }: View): void {
     golden ??= goldenFelt(ctx);
-    const words = 'AGORA!';
-    const { glyphs, width } = layOut(words);
-    const size = Math.min(SHOUT.most, screen.height * SHOUT.height, (screen.width * SHOUT.width * 100) / width);
-    const { x, y, arrow } = placeShout(crown, half, { width: (width * size) / 100, height: size * 1.25 }, hero, screen);
+    const { glyphs, width } = layOut(SHOUTED);
+    const box = shoutSize(screen);
+    const size = box.height / SHOUT.jump;
+    const { x, y, arrow } = placeShout(crown, half, box, hero, screen);
     const beat = still ? 0 : age * 7;
     ctx.save();
     ctx.globalAlpha = clamp(left / 0.15, 0, 1);
@@ -184,7 +201,7 @@ export function createKingSigns(ctx: CanvasRenderingContext2D, { ribbon }: Pick<
     const away = 10 * Math.abs(Math.sin(beat));
     const beside = width / 2 + 52 + away;
     const [arrowX, arrowY, turn] = arrow === 'down' ? [0, 118 + away, 0] : arrow === 'left' ? [-beside, 0, Math.PI / 2] : [beside, 0, -Math.PI / 2];
-    letter('↓', arrowX, arrowY, 60, 0.8 * popIn((age - 0.2) / 0.2), turn);
+    if (arrow) letter('↓', arrowX, arrowY, 60, 0.8 * popIn((age - 0.2) / 0.2), turn);
     glyphs.forEach(({ char, x, width: wide }, i) => {
       const jump = still ? 0 : -16 * Math.max(0, Math.sin(beat - i * 0.55));
       letter(char, x - width / 2 + wide / 2, jump, wide, popIn((age - i * 0.035) / 0.2), Math.sin(i * 2.4) * 0.09);

@@ -79,6 +79,14 @@ function fight(move?: KingMove): void {
   w.events.unshift(...started);
   fx.afterStep(w);
 }
+/** The last blow. */
+function beat(): void {
+  rei.hp = 0.1;
+  fx.beforeStep(w);
+  w.events = [];
+  hitEnemy(w, rei, 1, 'forca');
+  fx.afterStep(w);
+}
 /** What the latest picture has of a look: the middle and the two ends of the square, and how full it is. */
 const drawn = (look: number) =>
   marked.mock.calls.filter(([, one], i) => one === look && marked.mock.contexts[i] === danger).map(([matrix, , at, color, strength, extra = 0]) => {
@@ -269,12 +277,8 @@ describe('o que se diz do Rei', () => {
 
   it('a derrota tem a sua festa, que não para a partida e acaba', () => {
     fight();
-    rei.hp = 0.1;
     const fell = { ...rei.pos };
-    fx.beforeStep(w);
-    w.events = [];
-    hitEnemy(w, rei, 1, 'forca');
-    fx.afterStep(w);
+    beat();
     expect(w.kingStage).toBe('derrotado');
     run(1);
     expect(posed()).toMatchObject({ move: 'fim', ...fell });
@@ -288,17 +292,21 @@ describe('o que se diz do Rei', () => {
 
   it('a recompensa cai quando o clarão já passou, com o sol ainda atrás do que sobrou dele', () => {
     fight();
-    rei.hp = 0.1;
     const { x, z } = rei.pos;
-    fx.beforeStep(w);
-    w.events = [];
-    hitEnemy(w, rei, 1, 'forca');
-    fx.afterStep(w);
-    const flashes = () => marked.mock.calls.filter(([, look], i) => look === LOOK.flash && marked.mock.contexts[i] === kit.behind).length;
+    beat();
+    const flash = () => marked.mock.calls.filter(([, look], i) => look === LOOK.flash && marked.mock.contexts[i] === kit.behind);
     run(KING_BURST + 0.1);
-    expect([flashes(), w.drops]).toEqual([1, []]);
+    expect([flash().length, w.drops]).toEqual([1, []]);
+    const [[{ elements }, , , , strength]] = flash();
+    glow = 0.4;
+    marked.mockClear();
+    fx.draw(w, 1, 0);
+    const [[calm, , , , weak]] = flash(); // "Menos brilho"
+    expect(calm.elements[0]).toBeLessThan(elements[0] * 0.8);
+    expect(weak).toBeLessThan(strength * 0.8);
+    glow = 1;
     while (!w.drops.length) run(STEP);
-    expect(flashes()).toBe(0);
+    expect(flash()).toEqual([]);
     const [sun] = drawn(KING_LOOK.glory);
     expect([sun.x, sun.strength > 0.5, sun.color === DANGER]).toEqual([expect.closeTo(x, 5), true, false]);
     expect(sun.z).toBeLessThan(z - 1);

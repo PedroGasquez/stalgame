@@ -496,7 +496,10 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
     if (leaving <= 0) return;
     danger.add(pose(x, 0, z - 2.4, 7, 1, 7, FACING), KING_LOOK.glory, clamp01(since / 0.25), GOLD, strong() * leaving, since * 0.35);
     // Over him and the crowd, but never over the hero. It fades before it hollows out: at this size the hole looks like a window.
-    if (since < 0.3) behind.add(pose(x, 2.2, z, 5.8, 1, 5.8, FACING), LOOK.flash, Math.min(0.3, since / 0.4), GOLD, strong() * (1 - smoothstep(since, 0.12, 0.3)), 0.4);
+    if (since < 0.3) {
+      const size = lerp(2.8, 5.8, shine());
+      behind.add(pose(x, 2.2, z, size, 1, size, FACING), LOOK.flash, Math.min(0.3, since / 0.4), GOLD, lerp(0.45, 1, shine()) * (1 - smoothstep(since, 0.12, 0.3)), 0.4);
+    }
   }
 
   function drawFlights(alpha: number, dt: number): void {

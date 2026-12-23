@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { layOut } from '../src/view/lettering';
-import { fitLines, labelOn, type Line, NEWS, placeLabel, placeShout, underTheBar } from '../src/view/kingsigns';
+import { fitLines, labelOn, type Line, NEWS, placeLabel, placeShout, shoutSize, underTheBar } from '../src/view/kingsigns';
 import { RIBBON } from '../src/view/overlay';
 
-/** The three sizes, with the corner of the skill buttons that hud.css puts on them. */
+/** The three sizes, with the corner of the skill buttons that hud.css puts on them and half of the Rei. */
 const SCREENS = {
-  computador: { width: 1280, height: 720, buttons: { left: 1052, top: 601 } },
-  'celular em pé': { width: 390, height: 844, buttons: { left: 150, top: 715 } },
-  'celular deitado': { width: 844, height: 390, buttons: { left: 604, top: 261 } },
+  computador: { width: 1280, height: 720, buttons: { left: 1052, top: 601 }, half: 113 },
+  'celular em pé': { width: 390, height: 844, buttons: { left: 150, top: 715 }, half: 95 },
+  'celular deitado': { width: 844, height: 390, buttons: { left: 604, top: 261 }, half: 72 },
 };
 /** Where the hero is on each screen, about. */
 const heroOn = ({ width, height }: { width: number; height: number }) => {
@@ -36,11 +36,12 @@ describe.each(Object.entries(SCREENS))('avisos do Rei no %s', (_name, screen) =>
     }
   });
 
-  it('o "AGORA!" fica abaixo das barras, na tela, e nunca em cima do herói', () => {
-    const size = { width: Math.min(300, screen.width * 0.42), height: Math.min(66, screen.height * 0.1) };
+  it('o "AGORA!" fica abaixo das barras, na tela, e nunca em cima do herói nem dos olhos tontos do Rei', () => {
+    const size = shoutSize(screen);
+    const { half } = screen;
     for (let x = 60; x < screen.width - 60; x += 40) {
       for (let y = 20; y < screen.height - 60; y += 25) {
-        const at = placeShout({ x, y }, 60, size, hero, screen);
+        const at = placeShout({ x, y }, half, size, hero, screen);
         const where = `coroa em ${x}, ${y}`;
         expect(at.y - size.height / 2, where).toBeGreaterThanOrEqual(underTheBar(screen) - 0.01);
         expect(at.x - size.width / 2, where).toBeGreaterThanOrEqual(0);
@@ -49,6 +50,13 @@ describe.each(Object.entries(SCREENS))('avisos do Rei no %s', (_name, screen) =>
         const over = at.y + size.height / 2 > hero.head + 1 && at.y - size.height / 2 < hero.feet - 1;
         // Between the bars and the head there may be no room for the letters on a phone held sideways.
         if (hero.head - underTheBar(screen) >= size.height) expect(over && !beside, where).toBe(false);
+        // Neither is there for him, where the hero is inside of him.
+        const eyes = { across: half * 0.45, top: y + half * 0.72, bottom: y + half * 1.08 };
+        const inside = Math.abs(hero.x - x) < half * 0.6 + hero.half && hero.head < y + half * 1.7 && hero.feet > y;
+        if (!inside && eyes.top > underTheBar(screen) + size.height) {
+          const across = Math.abs(at.x - x) < size.width / 2 + eyes.across;
+          expect(across && at.y + size.height / 2 > eyes.top && at.y - size.height / 2 < eyes.bottom, where).toBe(false);
+        }
         if (at.arrow === 'left') expect(at.x, where).toBeGreaterThan(x);
         if (at.arrow === 'right') expect(at.x, where).toBeLessThan(x);
       }
