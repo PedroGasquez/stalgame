@@ -3,6 +3,8 @@
 //        npm run balance -- 41 80         other seeds
 //        npm run balance -- 1 20 mago     one class, with a line for each match
 //        npm run balance -- 1 20 cartas=bulim,relojim     starting with cards equipped
+//        npm run balance -- 1 20 itens=luvasDeForno:2,meiasGrossas  starting with items, and no parcels
+//        npm run balance -- 1 20 embrulhos=nao   the parcels are left on the ground
 //        npm run balance -- 1 20 armas=4 espacos=4 cartas=bulim,bulim,relojim,rei   with gear of the village
 //        taskset -c 0,1 npm run balance          on two cores only
 import { availableParallelism } from 'node:os';
@@ -21,8 +23,8 @@ const KING_FIGHT = [30, 80];
 if (isMainThread) await main();
 else {
   const { playMatch } = await import(workerData);
-  parentPort.on('message', ({ seed, classId, cards, gear }) =>
-    parentPort.postMessage(playMatch(seed, classId, cards, gear)),
+  parentPort.on('message', ({ seed, classId, cards, gear, options }) =>
+    parentPort.postMessage(playMatch(seed, classId, cards, gear, options)),
   );
 }
 
@@ -33,6 +35,13 @@ async function main() {
   const level = Number(option('armas') ?? 0);
   const slots = Number(option('espacos') ?? Math.max(2, cards.length));
   const gear = { slots, weapons: { espadachim: level, mago: level, arqueiro: level } };
+  // id or id:level, level 1 when absent. With items given, no parcel is taken unless embrulhos=sim.
+  const items = (option('itens')?.split(',') ?? []).map((text) => {
+    const [id, level = 1] = text.split(':');
+    return { id, level: Number(level) };
+  });
+  const parcels = (option('embrulhos') ?? (items.length ? 'nao' : 'sim')) === 'sim';
+  const options = { parcels, items };
   const args = all.filter((arg) => !arg.includes('='));
   const only = args.find((arg) => Number.isNaN(Number(arg)));
   const [first = 1, last = first + 39] = args.filter((arg) => arg !== only).map(Number);
@@ -43,7 +52,7 @@ async function main() {
   const started = performance.now();
   const seeds = Array.from({ length: last - first + 1 }, (_, i) => first + i);
   const classes = only ? [only] : Object.keys(CLASSES);
-  const matches = seeds.flatMap((seed) => classes.map((classId) => ({ seed, classId, cards, gear })));
+  const matches = seeds.flatMap((seed) => classes.map((classId) => ({ seed, classId, cards, gear, options })));
   const results = await playAll(matches, await bundle());
   if (only) printMatches(results.sort((a, b) => a.seed - b.seed));
   printSummary(classes, results, WINS[level]);
@@ -51,7 +60,24 @@ async function main() {
   const found = results.reduce((sum, r) => sum + r.cardsFound, 0);
   console.log(`\nCartas pegas por partida: ${(found / results.length).toFixed(2)}${cards.length ? `, começando com ${cards.join(', ')}` : ''}`);
   console.log(`Armas +${level}, ${slots} espaços de carta`);
+  printParcels(results, parcels, items);
   console.log(`\n${matches.length} partidas, sementes ${first} a ${last}, em ${((performance.now() - started) / 1000).toFixed(1)} s`);
+}
+
+function printParcels(results, parcels, items) {
+  if (items.length) console.log(`Começando com ${items.map((i) => `${i.id} nv. ${i.level}`).join(', ')}`);
+  if (!parcels) return console.log('Sem embrulhos');
+  const mean = (list, value) => (list.reduce((sum, r) => sum + value(r), 0) / Math.max(1, list.length)).toFixed(2);
+  const won = results.filter((r) => r.won);
+  const firsts = results.map((r) => r.firstParcelAt).filter((t) => t !== null).sort((a, b) => a - b);
+  console.log(`Embrulhos por partida: ${mean(results, (r) => r.parcels)} caídos, ${mean(results, (r) => r.opened)} abertos`);
+  if (won.length) {
+    const counts = won.map((r) => r.parcels);
+    console.log(`  nas vitórias: ${mean(won, (r) => r.parcels)} caídos (${Math.min(...counts)} a ${Math.max(...counts)}), ${mean(won, (r) => r.opened)} abertos`);
+  }
+  if (firsts.length) {
+    console.log(`  o primeiro: ${[firsts[0], firsts[firsts.length >> 1], firsts.at(-1)].map(clock).join(' ')} (menor, do meio, maior); sem nenhum: ${results.length - firsts.length}`);
+  }
 }
 
 /** The auto-player and the simulation as one module, in a URL the workers can import. */

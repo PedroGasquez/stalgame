@@ -1,8 +1,9 @@
 import { STEP } from '../src/clock';
-import { ARENA_RADIUS, CLASSES, DENSITY_RADIUS, ENEMIES, HERO, KING } from '../src/sim/data';
+import { ARENA_RADIUS, CLASSES, DENSITY_RADIUS, ENEMIES, HERO, ITEMS, KING } from '../src/sim/data';
+import { equip } from '../src/sim/items';
 import { choose } from '../src/sim/progression';
 import { createRng } from '../src/sim/rng';
-import type { CardId, ClassId, Enemy, Gear, Intent, Vec, World } from '../src/sim/types';
+import type { CardId, Choice, ClassId, Enemy, Fighter, Gear, HeldItem, Intent, ItemId, Vec, World } from '../src/sim/types';
 import { createWorld, step } from '../src/sim/world';
 
 /** Seconds between two decisions, about the reaction time of a person. */
@@ -32,6 +33,25 @@ const MARGIN = 0.3;
 /** Directions it looks at to get out of a danger. */
 const WAYS = 24;
 
+/** How much each item is worth to each class, from 1 to 5, as a player who knows the game would judge. */
+const WORTH: Record<ItemId, Record<Fighter, number>> = {
+  chapeuDeDedal: { espadachim: 3, mago: 3, arqueiro: 3 },
+  toucaDeDormir: { espadachim: 3, mago: 3, arqueiro: 3 },
+  oculosDeLupa: { espadachim: 3, mago: 4, arqueiro: 3 },
+  coleteAcolchoado: { espadachim: 4, mago: 4, arqueiro: 4 },
+  capaDeCortina: { espadachim: 2, mago: 3, arqueiro: 3 },
+  aventalDeBolsos: { espadachim: 2, mago: 2, arqueiro: 2 },
+  luvasDeForno: { espadachim: 5, mago: 5, arqueiro: 5 },
+  dedeiras: { espadachim: 4, mago: 3, arqueiro: 5 },
+  luvaDeIma: { espadachim: 1, mago: 2, arqueiro: 2 },
+  botasDeFeltro: { espadachim: 2, mago: 3, arqueiro: 3 },
+  meiasGrossas: { espadachim: 5, mago: 3, arqueiro: 2 },
+  patinsDeCarretel: { espadachim: 2, mago: 2, arqueiro: 2 },
+  botaoDaSorte: { espadachim: 3, mago: 3, arqueiro: 4 },
+  relogioDeBolso: { espadachim: 3, mago: 5, arqueiro: 4 },
+  agulhaDourada: { espadachim: 4, mago: 4, arqueiro: 4 },
+};
+
 export type Result = {
   seed: number;
   classId: ClassId;
@@ -49,6 +69,13 @@ export type Result = {
   /** Which they were. */
   found: CardId[];
   sucata: number;
+  /** Parcels that fell, and that were opened. */
+  parcels: number;
+  opened: number;
+  /** Seconds at which the first parcel fell, or null. */
+  firstParcelAt: number | null;
+  /** What the hero ended with. */
+  items: HeldItem[];
   /** The Rei arrived while the hero was alive. */
   kingMet: boolean;
   kingBeaten: boolean;
@@ -143,7 +170,8 @@ function decideMove({ player, enemies, drops, king }: World): Vec {
   // The fight is with the Rei: with nothing on top of it, it stays within reach of him.
   if (rei && gap > flee && distance(rei.pos, pos) - ENEMIES.rei.radius > range - 0.5) return towards(rei.pos);
   if (!threat || gap > flee) {
-    const cards = drops.filter((d) => d.kind === 'carta');
+    // Cards and parcels are what a player goes for first.
+    const cards = drops.filter((d) => d.kind === 'carta' || d.kind === 'embrulho');
     let goal = nearest(cards.length ? cards : drops, pos)?.pos;
     if (!goal) {
       const prey = nearest(enemies.filter((e) => e.calm), pos);
@@ -167,6 +195,18 @@ function decideMove({ player, enemies, drops, king }: World): Vec {
   return move;
 }
 
+/** The item that adds the most worth: improving one it has counts, and what leaves is taken off. */
+function pickItem({ pending, player }: World, classId: Fighter): number {
+  const gain = ({ id, kind, level = 1 }: Choice): number => {
+    if (kind !== 'item') return 0;
+    const item = id.slice('item:'.length) as ItemId;
+    const held = player.items[ITEMS[item].place];
+    return WORTH[item][classId] * level - (held ? WORTH[held.id][classId] * held.level : 0);
+  };
+  const gains = pending[0].map(gain);
+  return gains.indexOf(Math.max(...gains));
+}
+
 /** The card of the wanted class, or any card when the choice is another. */
 function pickCard({ pending }: World, classId: ClassId, rng: () => number): number {
   const wanted = pending[0].findIndex(({ id }) => id === `class:${classId}`);
@@ -174,8 +214,18 @@ function pickCard({ pending }: World, classId: ClassId, rng: () => number): numb
 }
 
 /** Plays a whole match with the real rules. The same seed and class always give the same result. */
-export function playMatch(seed: number, classId: ClassId, cards: CardId[] = [], gear?: Gear, { parcels = true } = {}): Result {
+export function playMatch(
+  seed: number,
+  classId: ClassId,
+  cards: CardId[] = [],
+  gear?: Gear,
+  { parcels = true, items = [] }: { parcels?: boolean; items?: HeldItem[] } = {},
+): Result {
   const w = createWorld(seed, cards, gear);
+  for (const { id, level } of items) equip(w, id, level);
+  let dropped = 0;
+  let opened = 0;
+  let firstParcelAt: number | null = null;
   const rng = createRng(seed + 1_000_000); // its own, so its choices do not disturb the match
   // The skills are held down: they go off as soon as they are ready and have a target.
   const intent: Intent = { move: { x: 0, z: 0 }, cast: [true, true] };
@@ -187,7 +237,7 @@ export function playMatch(seed: number, classId: ClassId, cards: CardId[] = [], 
   let fightEnd: number | null = null;
   while (w.status === 'playing' || w.status === 'choosing') {
     if (w.status === 'choosing') {
-      choose(w, pickCard(w, classId, rng));
+      choose(w, w.pendingKinds[0] === 'item' ? pickItem(w, classId as Fighter) : pickCard(w, classId, rng));
       continue;
     }
     if (w.time >= decideAt) {
@@ -197,7 +247,14 @@ export function playMatch(seed: number, classId: ClassId, cards: CardId[] = [], 
     step(w, intent, STEP);
     // Left unseen, a match is the same as before there were items.
     if (!parcels) w.drops = w.drops.filter((d) => d.kind !== 'embrulho');
-    for (const e of w.events) if (e.type === 'cardFound') found.push(e.card);
+    for (const e of w.events) {
+      if (e.type === 'cardFound') found.push(e.card);
+      else if (e.type === 'parcelOpened') opened++;
+      else if (e.type === 'parcelDrop' && parcels) {
+        dropped++;
+        firstParcelAt ??= w.time;
+      }
+    }
     if (w.king) arrivedAt ??= w.time;
     if (w.kingStage === 'derrotado') fightEnd ??= w.time;
     if (w.player.classLevel >= 10) classTenAt ??= w.time;
@@ -207,6 +264,7 @@ export function playMatch(seed: number, classId: ClassId, cards: CardId[] = [], 
   const { kills, maxHit } = w.stats;
   const won = w.status === 'won';
   return {
+    parcels: dropped, opened, firstParcelAt, items: Object.values(w.player.items),
     seed, classId, time: w.time, baseLevel, classLevel, classTenAt, classFifteenAt, kills, maxHit, won, cardsFound: found.length, found, sucata,
     kingMet: arrivedAt !== null,
     kingBeaten: w.kingStage === 'derrotado',
