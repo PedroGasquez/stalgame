@@ -573,7 +573,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     focus.x = lerp(focus.x, heroNow.x, follow);
     focus.z = lerp(focus.z, heroNow.z, follow);
     trauma = Math.max(0, trauma - dt * 2.4);
-    const shake = options.shake ? 0.4 * trauma * trauma : 0;
+    const shake = options.shake && dt > 0 ? 0.4 * trauma * trauma : 0; // still while paused
     camera.position.set(
       focus.x + randomBetween(-shake, shake),
       focus.y + Math.sin(TILT) * cameraDistance + randomBetween(-shake, shake),

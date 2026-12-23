@@ -5,6 +5,9 @@ import { createWorld } from '../src/sim/world';
 import { createScene } from '../src/view/scene';
 import { HeroMotion } from '../src/view/sprites';
 
+/** Where the camera was in each picture. */
+const views = vi.hoisted(() => [] as number[][]);
+
 // Everything but the graphics card and the pictures is the real thing.
 vi.mock('three', async (original) => ({
   ...(await original<typeof import('three')>()),
@@ -14,7 +17,9 @@ vi.mock('three', async (original) => ({
     setPixelRatio() {}
     setSize() {}
     clearDepth() {}
-    render() {}
+    render(_scene: unknown, camera: { position: { toArray(): number[] } }) {
+      views.push(camera.position.toArray());
+    }
   },
 }));
 vi.mock('../src/view/sprites', async (original) => {
@@ -74,4 +79,13 @@ it('uma partida nova não termina o golpe da anterior', () => {
   scene.reset();
   scene.render(createWorld(2), []);
   expect(shown()).toBe('parado');
+});
+
+it('com o jogo pausado, a câmera não treme depois de um golpe', () => {
+  scene.beforeStep(world);
+  world.events = [{ type: 'playerHit', amount: 5 }];
+  scene.afterStep(world);
+  scene.render(world, [], 1, 0);
+  scene.render(world, [], 1, 0);
+  expect(views.at(-1)).toEqual(views.at(-2));
 });

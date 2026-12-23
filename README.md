@@ -143,4 +143,24 @@ Uma pessoa joga diferente do jogador automático, então a dificuldade ainda pre
 
 Os modelos 3D do Aprendiz e do Bulim foram gerados com o [Tripo](https://www.tripo3d.ai), no plano gratuito, a partir de descrições próprias deste jogo. As cores do Bulim foram repintadas por código, e as sprites são feitas com `npm run sprites`.
 
+Para refazer as sprites são precisos os arquivos dos modelos, que não ficam no repositório, e o Playwright instalado:
+
+```bash
+npm run sprites -- aprendiz-animado.glb heroi-parado --clip slash --from 0 --motion idle --yaw -90 --height 1.9 --units-per-frame 2.11 --petrol
+```
+
+```bash
+npm run sprites -- aprendiz-animado.glb heroi-correr --clip run --from 0 --to 0.528 --yaw -90 --height 1.9 --units-per-frame 2.11 --petrol
+```
+
+```bash
+npm run sprites -- aprendiz-animado.glb heroi-atacar --clip slash --from 1.5 --to 2.05 --yaw -90 --height 1.9 --units-per-frame 2.11 --petrol
+```
+
+```bash
+npm run sprites -- bulim-pintado.glb bulim --yaw -90 --height 1.3
+```
+
+Se os quadros do herói mudarem, a posição da lanterna (`LANTERN_AT`, em `src/view/sprites.ts`) precisa ser refeita.
+
 As páginas do Tripo indicam que modelos do plano gratuito são públicos e não podem ter uso comercial. Antes de ganhar dinheiro com o jogo, refaça essa arte num plano pago ou confirme com o Tripo.
