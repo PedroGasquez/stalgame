@@ -120,6 +120,31 @@ kbd {
 }
 .pause-button svg { display: block; fill: var(--cream); }
 
+/* ---- fps label and crowd button, only with ?teste ---- */
+
+.test-panel {
+  position: absolute;
+  top: calc(var(--edge) + 80px + env(safe-area-inset-top));
+  left: calc(var(--edge) + env(safe-area-inset-left));
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.test-panel output {
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: rgb(15 47 56 / 85%);
+  font-variant-numeric: tabular-nums;
+}
+.test-panel button {
+  min-height: 46px;
+  padding: 6px 14px;
+  border: 2px solid var(--bark);
+  border-radius: 13px 10px 14px 9px;
+  background: var(--petrol);
+  cursor: pointer;
+}
+
 /* ---- skills ---- */
 
 .skills {

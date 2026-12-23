@@ -41,6 +41,14 @@ const DROP_TIME = 0.35;
 const FLASH_TIME = 0.13;
 /** Strongest blend towards white with "Menos brilho" on. */
 const SOFT_FLASH = 0.4;
+/** The same on a phone, where the creatures hit at once would merge into one white area. */
+const PHONE_FLASH = 0.6;
+
+/** Most pixels drawn per CSS pixel: the world costs far more than the numbers. */
+const MAX_RATIO = 2;
+const MAX_WORLD_RATIO_PHONE = 1.5;
+/** Middle of the hero's body, above the ground. */
+const HERO_MIDDLE = 0.9;
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const randomBetween = (a: number, b: number) => a + (b - a) * Math.random();
@@ -48,7 +56,7 @@ const randomBetween = (a: number, b: number) => a + (b - a) * Math.random();
 /** Overshoots a little before settling at 1. */
 const popIn = (t: number) => (t >= 1 ? 1 : 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2);
 
-export function createScene(canvas: HTMLCanvasElement) {
+export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(COLORS.dusk);
@@ -153,7 +161,8 @@ export function createScene(canvas: HTMLCanvasElement) {
   const forward = new THREE.Vector3(0, 0, 1);
   const direction = new THREE.Vector3();
   const lanternAt = new THREE.Vector3();
-  const screen = { x: 0, y: 0 };
+  const numberAt = { x: 0, y: 0 };
+  const heroAt = { x: 0, y: 0 };
 
   const pose = (
     x: number, y: number, z: number,
@@ -166,7 +175,7 @@ export function createScene(canvas: HTMLCanvasElement) {
   };
 
   const shine = () => (options.glow ? 1 : 0.4);
-  const flashLimit = () => (options.glow ? 1 : SOFT_FLASH);
+  const flashLimit = () => (!options.glow ? SOFT_FLASH : isPhone ? PHONE_FLASH : 1);
 
   const viewOf = (e: Enemy): EnemyView => {
     let view = enemyViews.get(e);
@@ -520,12 +529,15 @@ export function createScene(canvas: HTMLCanvasElement) {
     camera.updateMatrixWorld();
   }
 
-  const placeNumber = (n: NumberItem) => {
-    position.set(n.pos.x, 1.3, n.pos.z).project(camera);
-    screen.x = ((position.x + 1) / 2) * width;
-    screen.y = ((1 - position.y) / 2) * height;
-    return screen;
-  };
+  /** Writes in out where a point of the world is on the screen, in CSS pixels. */
+  function toScreen(x: number, y: number, z: number, out: { x: number; y: number }) {
+    position.set(x, y, z).project(camera);
+    out.x = ((position.x + 1) / 2) * width;
+    out.y = ((1 - position.y) / 2) * height;
+    return out;
+  }
+
+  const placeNumber = (n: NumberItem) => toScreen(n.pos.x, 1.3, n.pos.z, numberAt);
 
   /**
    * Draws the match. alpha says how far this frame is between the last two
@@ -551,14 +563,14 @@ export function createScene(canvas: HTMLCanvasElement) {
     renderer.render(scene, camera);
 
     overlayCtx.clearRect(0, 0, width, height);
-    paintNumbers(numbers, placeNumber);
+    paintNumbers(numbers, placeNumber, toScreen(heroNow.x, HERO_MIDDLE, heroNow.z, heroAt));
   }
 
   function resize(): void {
     width = canvas.clientWidth || window.innerWidth;
     height = canvas.clientHeight || window.innerHeight;
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
-    renderer.setPixelRatio(ratio);
+    const ratio = Math.min(MAX_RATIO, window.devicePixelRatio || 1);
+    renderer.setPixelRatio(isPhone ? Math.min(MAX_WORLD_RATIO_PHONE, ratio) : ratio);
     renderer.setSize(width, height, false);
     overlay.width = Math.round(width * ratio);
     overlay.height = Math.round(height * ratio);

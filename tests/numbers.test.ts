@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../src/sim/types';
-import { DamageNumbers, formatNumber, type NumberItem } from '../src/view/numbers';
+import { clearingAlpha, DamageNumbers, formatNumber, type NumberItem } from '../src/view/numbers';
 
 type Damage = GameEvent & { type: 'damage' };
 
@@ -89,6 +89,22 @@ describe('combo', () => {
     numbers.push(hit(5, 10, { total: 10 }));
     numbers.push(hit(5, 11, { total: 11 }));
     expect(numbers.update(0).map((item) => item.text)).toEqual(['10', '11']);
+  });
+});
+
+describe('clareira em volta do herói', () => {
+  it('perto do herói o número fica fraco, longe fica inteiro', () => {
+    for (const [dx, dy] of [[0, 0], [44, 0], [-44, 54], [0, -54]]) {
+      expect(clearingAlpha(dx, dy)).toBeCloseTo(0.2);
+    }
+    for (const [dx, dy] of [[60, 0], [0, 75], [-60, -75], [400, 10]]) {
+      expect(clearingAlpha(dx, dy)).toBe(1);
+    }
+  });
+
+  it('a passagem é gradual', () => {
+    expect(clearingAlpha(52, 0)).toBeGreaterThan(0.3);
+    expect(clearingAlpha(52, 0)).toBeLessThan(0.9);
   });
 });
 

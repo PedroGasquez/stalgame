@@ -39,6 +39,21 @@ describe('cartões de escolha', () => {
     expect(on.choose).not.toHaveBeenCalled();
     vi.advanceTimersByTime(310);
     cards()[2].click();
+    expect(on.choose.mock.calls).toEqual([[2]]);
+  });
+
+  it('um toque duplo escolhe uma vez só, mesmo antes do próximo quadro', () => {
+    gainXp(w, 60); // two base levels: another choice is waiting behind the first
+    hud.update(w, false);
+    vi.advanceTimersByTime(310);
+    cards()[2].click();
+    cards()[2].click();
+    press('Digit4');
+    expect(on.choose.mock.calls).toEqual([[2]]);
+    // The next cards can be picked as usual once they have been seen.
+    choose(w, 2);
+    hud.update(w, false);
+    vi.advanceTimersByTime(310);
     press('Digit4');
     expect(on.choose.mock.calls).toEqual([[2], [3]]);
   });

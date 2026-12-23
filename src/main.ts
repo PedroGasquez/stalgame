@@ -1,6 +1,6 @@
 import { LoopClock, STEP } from './clock';
 import { createInput } from './input/input';
-import { ENEMIES } from './sim/data';
+import { ENEMIES, SPAWN } from './sim/data';
 import { spawnEnemy } from './sim/enemies';
 import { choose } from './sim/progression';
 import type { EnemyKind, World } from './sim/types';
@@ -8,6 +8,7 @@ import { createWorld, step } from './sim/world';
 import { createHud } from './view/hud';
 import { DamageNumbers } from './view/numbers';
 import { createScene } from './view/scene';
+import { createTestPanel } from './view/testpanel';
 
 declare global {
   interface Window {
@@ -20,15 +21,17 @@ const MAX_NUMBERS = 80;
 /** On a phone more than this would bury the hero. */
 const MAX_NUMBERS_PHONE = 32;
 const FEWER_NUMBERS = 16;
+/** Creatures added by the button that ?teste shows. */
+const TEST_CROWD = 150;
 /** A screen whose shorter side has fewer CSS pixels than this is a phone. */
 const PHONE_SIDE = 500;
 
 function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
-  const scene = createScene(canvas);
+  const isPhone = Math.min(window.innerWidth, window.innerHeight) < PHONE_SIDE;
+  const scene = createScene(canvas, isPhone);
   const input = createInput(window, app);
 
   let world: World;
-  const isPhone = Math.min(window.innerWidth, window.innerHeight) < PHONE_SIDE;
   const maxNumbers = isPhone ? MAX_NUMBERS_PHONE : MAX_NUMBERS;
   let numberLimit = maxNumbers;
   let numbers = new DamageNumbers(numberLimit);
@@ -83,14 +86,15 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
 
   /** When each frame of the last second was drawn, in milliseconds. Kept only for the tests. */
   const frames: number[] = [];
+  let testPanel: ReturnType<typeof createTestPanel> | undefined;
 
   if (new URLSearchParams(location.search).has('teste')) {
-    window.__jogo = {
+    const jogo = {
       get world() {
         return world; // each match has its own
       },
       /** Puts n creatures, of every kind, on the visible ground around the hero. */
-      spawn(n) {
+      spawn(n: number) {
         const kinds = Object.keys(ENEMIES) as EnemyKind[];
         const { x, z } = world.player.pos;
         for (let i = 0; i < n; i++) {
@@ -102,6 +106,15 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       },
       fps: () => (frames.length < 2 ? 0 : ((frames.length - 1) * 1000) / (frames.at(-1)! - frames[0])),
     };
+    window.__jogo = jogo;
+    testPanel = createTestPanel(hudRoot, {
+      read: () => ({ fps: jogo.fps(), creatures: world.enemies.length }),
+      addCrowd() {
+        // Neither death nor cards may stop the measurement.
+        Object.assign(world.player, { hp: 1e5, maxHp: 1e5, baseXp: -1e9, classXp: -1e9 });
+        jogo.spawn(Math.min(TEST_CROWD, SPAWN.maxAlive - world.enemies.length));
+      },
+    });
   }
 
   function frame(now: number): void {
@@ -117,6 +130,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
     }
     scene.render(world, numbers.update(clock.elapsed), clock.alpha, clock.elapsed);
     hud.update(world, clock.paused);
+    testPanel?.update(now);
   }
   requestAnimationFrame(frame);
 }

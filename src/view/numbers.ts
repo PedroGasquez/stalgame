@@ -152,12 +152,25 @@ function createSheet() {
   return { canvas, widths, cell };
 }
 
+/** Around the hero, in CSS pixels, numbers are drawn faint so that they never hide it. */
+const HERO_CLEARING = { x: 45, y: 55, alpha: 0.2, edge: 0.3 };
+
+/** Opacity of a number whose centre is dx and dy pixels away from the hero. */
+export function clearingAlpha(dx: number, dy: number): number {
+  const { x, y, alpha, edge } = HERO_CLEARING;
+  const outside = Math.max(Math.abs(dx) / x, Math.abs(dy) / y) - 1;
+  // A soft edge: a rising number fades in instead of popping.
+  return alpha + (1 - alpha) * Math.max(0, Math.min(1, outside / edge));
+}
+
+type Point = { x: number; y: number };
+
 /** Draws the numbers on a 2D canvas laid over the world. */
 export function createNumberPainter(ctx: CanvasRenderingContext2D) {
   const sheet = createSheet();
 
   /** x and y are CSS pixels, the point of the screen where the creature was hit. */
-  function draw(n: NumberItem, x: number, y: number): void {
+  function draw(n: NumberItem, x: number, y: number, hero: Point): void {
     const row = styleOf(n);
     const { size, rise, pop } = STYLES[row];
     const life = lifeOf(n);
@@ -172,9 +185,12 @@ export function createNumberPainter(ctx: CanvasRenderingContext2D) {
 
     let width = 0;
     for (const glyph of n.text) width += sheet.widths[GLYPHS.indexOf(glyph)];
-    let left = x + drift - (width * scale) / 2;
-    const top = y - climb - (n.combo ? 22 : 0) - (SHEET_ROW * scale) / 2;
-    ctx.globalAlpha = Math.min(1, (1 - progress) * 3.5);
+    const centreX = x + drift;
+    const centreY = y - climb - (n.combo ? 22 : 0);
+    let left = centreX - (width * scale) / 2;
+    const top = centreY - (SHEET_ROW * scale) / 2;
+    ctx.globalAlpha =
+      Math.min(1, (1 - progress) * 3.5) * clearingAlpha(centreX - hero.x, centreY - hero.y);
     for (const glyph of n.text) {
       const i = GLYPHS.indexOf(glyph);
       ctx.drawImage(
@@ -193,12 +209,12 @@ export function createNumberPainter(ctx: CanvasRenderingContext2D) {
   }
 
   /** Important numbers are drawn last, on top of the others. */
-  return (numbers: NumberItem[], place: (n: NumberItem) => { x: number; y: number }) => {
+  return (numbers: NumberItem[], place: (n: NumberItem) => Point, hero: Point) => {
     for (let row = 0; row < STYLES.length; row++) {
       for (const n of numbers) {
         if (styleOf(n) !== row) continue;
         const { x, y } = place(n);
-        draw(n, x, y);
+        draw(n, x, y, hero);
       }
     }
     ctx.globalAlpha = 1;

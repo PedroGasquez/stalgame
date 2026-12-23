@@ -4,17 +4,59 @@ Roguelite de sobrevivência contra hordas que roda no navegador. No Vale do Sót
 
 Esta é a primeira etapa: o combate, com formas provisórias. Já existem duas classes (Aprendiz e Acendedora), três criaturas (Bulim, Novelo e Relojim) e quatro skills. Chefe, cartas, vila, som e progresso salvo ainda não existem. O plano completo está em `docs/superpowers/specs/`.
 
-## Como rodar
+## Como abrir o jogo no PC
 
-Precisa do Node.js 22 ou mais novo.
+Não é preciso saber programar. Os passos 1 a 4 são feitos uma vez só.
 
-```sh
-npm install
-npm run dev       # abre em http://localhost:5173
-npm run build     # gera a versão final em dist/
-```
+1. **Instale o Node.js.** Entre em [nodejs.org](https://nodejs.org), baixe a versão marcada como **LTS** e instale com as opções que já vêm marcadas. Se você já tem o Node.js, ele precisa ser 22.22.2 ou mais novo na versão 22, 24.15 ou mais novo na versão 24, ou 26 em diante.
 
-Para jogar no celular, na mesma rede Wi-Fi: `npm run dev -- --host` e abra no celular o endereço "Network" que aparecer.
+2. **Baixe o jogo.** Use [este arquivo ZIP](https://github.com/PedroGasquez/stalgame/archive/refs/heads/claude/admiring-gates-vy8o2s.zip). Depois extraia tudo: no Windows, clique com o botão direito no arquivo e escolha **Extrair tudo**.
+
+3. **Abra um terminal na pasta do jogo**, que é a pasta onde está o arquivo `package.json`.
+   - No Windows: abra essa pasta no Explorador de Arquivos, clique na barra de endereço no alto da janela, apague o que está escrito, digite `cmd` e aperte Enter. Uma janela preta se abre.
+   - No Mac: abra o aplicativo Terminal, digite `cd` e um espaço, arraste a pasta para dentro da janela e aperte Enter.
+
+4. **Instale as peças do jogo.** Digite o comando abaixo, aperte Enter e espere terminar. Precisa de internet.
+
+   ```sh
+   npm install
+   ```
+
+5. **Ligue o jogo.**
+
+   ```sh
+   npm run dev
+   ```
+
+6. **Abra no navegador o endereço que aparecer** ao lado de "Local". Normalmente é `http://localhost:5173/`.
+
+7. **Para desligar**, volte ao terminal e aperte Ctrl+C. Se ele perguntar se deseja finalizar, responda `S` e aperte Enter.
+
+Para jogar outro dia, repita só os passos 3, 5 e 6. O terminal precisa ficar aberto enquanto você joga.
+
+Se aparecer que `npm` não foi reconhecido, feche o terminal e abra outro. Se continuar, reinicie o PC.
+
+## Como jogar no celular
+
+O jogo roda no PC e o celular abre pelo Wi-Fi. Faça antes os passos 1 a 4 acima.
+
+1. Conecte o PC e o celular na **mesma rede Wi-Fi**.
+
+2. No terminal, na pasta do jogo, use este comando no lugar de `npm run dev`:
+
+   ```sh
+   npm run celular
+   ```
+
+3. Se o Windows mostrar um aviso do firewall sobre o Node.js, marque **Redes privadas** e clique em **Permitir acesso**.
+
+4. No navegador do celular, digite o endereço que aparecer ao lado de "Network", inteiro, com `http://` e o número do final. Ele se parece com `http://192.168.0.10:5173/`. Se aparecer mais de um, tente cada um.
+
+Se a página não abrir no celular:
+
+- No Windows, procure por **Permitir um aplicativo pelo Firewall do Windows** no menu Iniciar, clique em **Alterar configurações** e marque **Privada** na linha do Node.js. Se ele não estiver na lista, use **Permitir outro aplicativo** e escolha `C:\Program Files\nodejs\node.exe`.
+- Nas configurações de Wi-Fi do Windows, confira se a rede está como **Rede privada**.
+- Redes de visitantes costumam impedir que um aparelho veja o outro. Use a rede principal da casa.
 
 ## Como jogar
 
@@ -32,7 +74,27 @@ Para jogar no celular, na mesma rede Wi-Fi: `npm run dev -- --host` e abra no ce
 - Depois disso, cada nível de classe oferece 3 reforços.
 - A pausa tem opções para menos números, sem tremor e menos brilho. Trocar de aba pausa o jogo.
 
-## Testes
+## Como medir a fluidez (fps)
+
+fps é quantas imagens o jogo desenha por segundo: quanto mais, mais suave. As metas são:
+
+| Aparelho | Criaturas | Meta |
+|---|---|---|
+| PC comum | 300 | 60 fps |
+| Celular mediano | 150 | 30 fps |
+
+**Elas ainda não foram comprovadas em aparelhos reais**, e a sua medida ajuda. Não precisa instalar nada:
+
+1. Abra o jogo com `?teste` no fim do endereço: `http://localhost:5173/?teste` no PC, ou o endereço "Network" com `?teste` no celular.
+2. Embaixo das barras, no canto esquerdo, aparecem os fps, o número de criaturas e o botão **+150 criaturas**.
+3. Aperte o botão uma vez no celular, ou duas vezes no PC. A partir daí o herói tem vida de sobra e não sobe de nível, para nada interromper a medida.
+4. Espere uns 5 segundos e anote os fps e o número de criaturas. Se muitas já tiverem morrido, aperte o botão de novo. O máximo é 300.
+
+O número não passa do limite da tela, que costuma ser 60. No celular, desligue a economia de bateria antes de medir, porque ela pode reduzir os fps. Para voltar ao jogo normal, abra o endereço sem `?teste`.
+
+## Para quem programa
+
+`npm run build` confere os tipos e gera a versão final em `dist/`. Ela precisa de um servidor: `npx vite preview` abre uma prévia.
 
 | Comando | O que faz |
 |---|---|
@@ -40,24 +102,9 @@ Para jogar no celular, na mesma rede Wi-Fi: `npm run dev -- --host` e abra no ce
 | `npm run smoke` | gera o build e joga nele em um navegador de verdade, em 1280x720 e em 390x844 com toque. Leva cerca de um minuto |
 | `npm run balance` | um jogador automático joga as sementes 1 a 20 e mostra uma tabela. Outras sementes: `npm run balance -- 21 40` |
 
-O `smoke` precisa do Playwright instalado fora do projeto: `npm install --global playwright && playwright install chromium`. Se ele não for encontrado, rode com `NODE_PATH="$(npm root -g)"`. As capturas vão para `.smoke/`, ou para a pasta em `SMOKE_OUT`.
+O `smoke` precisa do Playwright instalado fora do projeto: `npm install --global playwright && playwright install chromium`. Se ele não for encontrado, rode com `NODE_PATH="$(npm root -g)"`. As capturas vão para `.smoke/`, ou para a pasta em `SMOKE_OUT`. Os fps que ele mostra só valem em uma máquina com placa de vídeo.
 
-Com `?teste` no endereço, a página expõe `window.__jogo` (`world`, `spawn(n)` e `fps()`).
-
-### fps: falta medir em aparelho real
-
-As metas são 60 fps com 300 criaturas em um PC comum e 30 fps com 150 em um celular mediano. **Elas ainda não foram comprovadas.** O `smoke` foi rodado em uma máquina sem placa de vídeo, onde o desenho é feito pelo processador e fica em torno de 4 fps, o que não diz nada sobre um aparelho real.
-
-Para medir, abra o jogo com `?teste` no endereço e, no console do navegador:
-
-```js
-// Para não morrer nem subir de nível durante a medida:
-Object.assign(__jogo.world.player, { hp: 1e9, maxHp: 1e9, baseXp: -1e9, classXp: -1e9 });
-__jogo.spawn(300); // 150 no celular
-__jogo.fps();      // alguns segundos depois
-```
-
-No celular, o console abre pelo PC, com o aparelho ligado por USB (`chrome://inspect` no Chrome).
+Com `?teste` no endereço, a página também expõe `window.__jogo` (`world`, `spawn(n)` e `fps()`).
 
 ## Balanceamento
 
@@ -83,7 +130,7 @@ O jogador automático foge do grupo mais próximo, recolhe itens quando está li
 | | Meta | Sementes 1 a 20 | Sementes 21 a 40 |
 |---|---|---|---|
 | Base 5 entre 60 e 120 s | todas | 20 de 20 | 20 de 20 |
-| Maior golpe acima de 1.000, em partidas de mais de 8 min | todas | 15 de 15 | 19 de 19 |
-| Vitórias | 20% a 60% | 9 de 20 (45%) | 6 de 20 (30%) |
+| Maior golpe acima de 1.000, em partidas de mais de 8 min | todas | 15 de 15 | 18 de 18 |
+| Vitórias | 20% a 60% | 9 de 20 (45%) | 8 de 20 (40%) |
 
 Uma pessoa joga diferente do jogador automático, então a dificuldade ainda precisa ser sentida jogando.

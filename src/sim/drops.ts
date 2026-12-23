@@ -11,9 +11,15 @@ function collect(w: World, { kind, value }: Drop): void {
   w.events.push({ type: 'pickup', kind, value });
 }
 
-/** Puts an item on the ground. With the ground full, the oldest one is collected at once. */
+/** The oldest item that is not a potion, which would be wasted at full HP; else the oldest. */
+function takeOldest(w: World): Drop {
+  const index = w.drops.findIndex((d) => d.kind !== 'pocao');
+  return w.drops.splice(Math.max(0, index), 1)[0];
+}
+
+/** Puts an item on the ground. With the ground full, an old one is collected at once. */
 export function dropItem(w: World, kind: Drop['kind'], value: number, pos: Vec): void {
-  if (w.drops.length >= DROPS.maxOnGround) collect(w, w.drops.shift()!);
+  if (w.drops.length >= DROPS.maxOnGround) collect(w, takeOldest(w));
   w.drops.push({ id: w.nextId++, kind, value, pos, pulled: false });
 }
 

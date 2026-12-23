@@ -232,6 +232,13 @@ async function play(browser, url, device) {
     const gained = (await read('world.time')) - before;
     const real = (performance.now() - resumedAt) / 1000;
     check('Continuar retoma sem cobrar o tempo parado', gained <= real + 0.1, `+${gained.toFixed(2)} s`);
+
+    const crowd = await read('world.enemies.length');
+    await press('.test-panel button');
+    await page.waitForFunction((n) => window.__jogo.world.enemies.length > n + 100, crowd);
+    await page.waitForFunction(() => /^[1-9]\d* fps, \d+ criaturas$/.test(document.querySelector('.test-panel output').textContent));
+    check('o botão de teste põe mais criaturas e o fps aparece', true, await page.textContent('.test-panel output'));
+    await shot('8-teste');
   } catch (error) {
     check('roteiro completo', false, String(error.message).split('\n')[0]);
     await shot('erro').catch(() => {});
@@ -241,13 +248,13 @@ async function play(browser, url, device) {
   return checks;
 }
 
-/** Without ?teste the page must not expose the match. */
+/** Without ?teste the page must not expose the match nor show the test panel. */
 async function checkNormalPage(browser, url) {
   const { context, page, errors } = await openPage(browser, url, DEVICES[0]);
   await page.waitForFunction(() => Number(document.querySelector('.clock strong')?.textContent.split(':')[1]) >= 1);
-  const exposed = await page.evaluate(() => '__jogo' in window);
+  const exposed = await page.evaluate(() => '__jogo' in window || document.querySelector('.test-panel') !== null);
   await context.close();
-  return [{ what: 'sem ?teste o jogo roda e __jogo não existe', ok: !exposed && !errors.length, detail: errors.join(' | ') }];
+  return [{ what: 'sem ?teste o jogo roda, sem __jogo nem painel de teste', ok: !exposed && !errors.length, detail: errors.join(' | ') }];
 }
 
 /** Average fps over a few seconds of combat with the given number of creatures. */

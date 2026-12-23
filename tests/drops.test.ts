@@ -219,6 +219,28 @@ describe('limite no chão', () => {
     expect(w.events).toEqual([{ type: 'pickup', kind: 'sucata', value: 3 }]);
   });
 
+  it('uma poção não é gasta: sai o item mais antigo que não é poção', () => {
+    const w = createWorld(1);
+    dropItem(w, 'pocao', 0.25, { x: 30, z: 0 });
+    dropItem(w, 'sucata', 3, { x: 30, z: 0 });
+    for (let i = 0; i < 248; i++) dropItem(w, 'xp', 4, { x: 30, z: 0 });
+    dropItem(w, 'xp', 4, { x: 30, z: 0 });
+    expect(w.drops).toHaveLength(250);
+    expect(w.drops[0].kind).toBe('pocao');
+    expect(w.events).toEqual([{ type: 'pickup', kind: 'sucata', value: 3 }]);
+  });
+
+  it('se só houver poções, sai a mais antiga', () => {
+    const w = createWorld(1);
+    for (let i = 0; i < 250; i++) dropItem(w, 'pocao', 0.25, { x: 30, z: 0 });
+    const [oldest, second] = w.drops.map((d) => d.id);
+    dropItem(w, 'xp', 4, { x: 30, z: 0 });
+    expect(w.drops).toHaveLength(250);
+    expect(w.drops[0].id).toBe(second);
+    expect(w.drops.some((d) => d.id === oldest)).toBe(false);
+    expect(w.events).toEqual([{ type: 'pickup', kind: 'pocao', value: 0.25 }]);
+  });
+
   it('limite de 250 preserva o valor em 400 mortes', () => {
     const w = createWorld(1);
     for (let i = 0; i < 400; i++) {

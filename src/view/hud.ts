@@ -226,7 +226,9 @@ export function createHud(
   const armed = () => performance.now() >= armedAt;
 
   const pickCard = (index: number) => {
-    if (screen === 'cards' && cards?.[index] && armed()) on.choose(index);
+    if (screen !== 'cards' || !cards?.[index] || !armed()) return;
+    cards = null; // the next cards are not on screen yet, so a second tap must not pick one
+    on.choose(index);
   };
 
   panel.addEventListener('click', (e) => {
