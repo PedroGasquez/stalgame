@@ -171,7 +171,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       then();
     });
 
-  const villageView = createVillageView(scene.renderer, isPhone);
+  const villageView = createVillageView(scene.renderer, isPhone, () => scene.keepPace('vila'));
   const villageHud = createVillageHud(
     villageRoot,
     save,
