@@ -229,7 +229,7 @@ export const GIANTS: Giant[] = [
 ];
 
 /** Big buttons lost in the grass of the arena, flat on the ground. */
-const LOST = [
+export const LOST = [
   { x: -5.4, z: -7.4, r: 1.25, tint: 0xfff1d2 }, { x: 20, z: 19.5, r: 1.5, tint: 0xb9604f }, { x: -34, z: -8, r: 1.6, tint: 0x5f93a6 },
   { x: 6, z: -35, r: 1.4, tint: 0xe5c37a }, { x: -8, z: 40, r: 1.55, tint: 0xd9c9b0 }, { x: 45, z: -15, r: 1.45, tint: 0x8a6f9c },
 ];

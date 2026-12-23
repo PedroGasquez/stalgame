@@ -4,7 +4,7 @@ import { ARENA_RADIUS } from '../src/sim/data';
 import { CARDS } from '../src/view/fieldcards';
 import { drawWay, FORD, heightAt, inside, insidePaths, LAND_SIZE, LAND_TEXELS, ledgeAt, PATHS, STREAM } from '../src/view/fieldmap';
 import { growPlants, hidesArena } from '../src/view/fieldplants';
-import { buildProps } from '../src/view/fieldprops';
+import { buildProps, LOST } from '../src/view/fieldprops';
 import { createField } from '../src/view/ground';
 
 const START = { x: 0, z: 0 };
@@ -131,6 +131,16 @@ describe('o desenho do campo', () => {
     const tile = tileFrom(17);
     expect(tile[0]).toBeGreaterThan(40);
     for (const height of [17.2, 13, 16.9, 17]) expect(tileFrom(height)).toEqual(tile);
+  });
+
+  it('nenhum mato atravessa os botões perdidos, que são marcados no mapa como um caminho', () => {
+    const { data } = (draw(false, 0).seen[0].material as THREE.ShaderMaterial).uniforms.land.value.image;
+    const texel = (value: number) => Math.floor((value / LAND_SIZE + 0.5) * LAND_TEXELS);
+    const pathAt = (x: number, z: number) => data[(texel(z) * LAND_TEXELS + texel(x)) * 4];
+    for (const { x, z, r } of LOST) for (const [dx, dz] of [[0, 0], [r - 0.5, 0], [0, r - 0.5]]) expect(pathAt(x + dx, z + dz)).toBeGreaterThan(128);
+    // The mark is no larger than the button.
+    const [{ x, z, r }] = LOST;
+    expect(pathAt(x, z + r + 1)).toBeLessThan(110);
   });
 
   it('é pintado uma vez só, mesmo que a cena seja feita de novo', () => {

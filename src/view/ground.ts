@@ -5,7 +5,7 @@ import { CARDS_SIZE, paintCards } from './fieldcards';
 import { drawWay, heightAt, LAND_SIZE, LAND_TEXELS, ledgeAt, PATHS, STREAM } from './fieldmap';
 import { noiseField, noiseTexture, paintEarth, paintGrass, texture } from './fieldpaint';
 import { growPlants, type Plant } from './fieldplants';
-import { buildProps, FENCE } from './fieldprops';
+import { buildProps, FENCE, LOST } from './fieldprops';
 import { butterflyMaterial, cardMaterial, carpetMaterial, type FieldUniforms, groundMaterial, propMaterial, waterMaterial } from './fieldshaders';
 import { SUN } from './light';
 import { TILT } from './sprites';
@@ -138,6 +138,8 @@ function landTexture(shade: Float32Array): THREE.DataTexture {
     }
   }
   for (const path of PATHS) drawWay(texels, 0, path);
+  // Like on a path, no grass grows through the lost buttons, and more of it around them.
+  drawWay(texels, 0, LOST.map(({ x, z, r }) => ({ x, z, half: r - 0.1, along: 0 })));
   drawWay(texels, 1, STREAM);
   return texture(texels, LAND_TEXELS, LAND_TEXELS, false, THREE.NoColorSpace);
 }

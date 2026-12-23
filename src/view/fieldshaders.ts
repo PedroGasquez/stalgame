@@ -113,6 +113,27 @@ export function groundMaterial(shared: FieldUniforms, strokes: THREE.Texture, ea
         return mix(a, b, smoothstep(0.25, 0.75, t + 0.8 * (b.g - a.g)));
       }
 
+      /** A wall of stones, one for each square, lit from the left and above. */
+      vec3 stonesAt(vec2 p) {
+        vec2 square = floor(p);
+        vec2 to = vec2(9.0);
+        float next = 9.0;
+        float own = 0.0;
+        for (int i = 0; i < 9; i++) {
+          vec2 other = square + vec2(i % 3, i / 3) - 1.0;
+          vec2 luck = fract(sin(vec2(dot(other, vec2(12.7, 31.1)), dot(other, vec2(26.9, 18.3)))) * 437.5);
+          vec2 away = other + 0.5 + (luck - 0.5) * 0.75 - p;
+          if (length(away) < length(to)) {
+            next = length(to);
+            to = away;
+            own = luck.x;
+          } else next = min(next, length(away));
+        }
+        float lit = smoothstep(-0.55, 0.6, 0.5 * to.x - 0.95 * to.y) * 0.85 + 0.15 * own;
+        vec3 stone = mix(${tone(0x8b7865)}, ${tone(0xe2d1ae)}, lit) * mix(vec3(0.90, 0.95, 0.94), vec3(1.05, 1.0, 0.94), own);
+        return mix(${tone(0x75624a)}, stone, smoothstep(0.02, 0.15, next - length(to)));
+      }
+
       void main() {
         vec2 p = vAt;
         vec4 here = landAt(p);
@@ -145,10 +166,8 @@ export function groundMaterial(shared: FieldUniforms, strokes: THREE.Texture, ea
         if (vStep.y > 0.1 && face > -0.3 && face < 1.2) {
           float hangs = 1.0 - 0.42 * texture2D(noise, vec2(vStep.z * 0.8, 0.2)).a - 0.22 * texture2D(noise, vec2(vStep.z * 2.7, 0.6)).a - 0.2 * max(0.0, tall) - face;
           float cliff = smoothstep(-0.03, 0.03, min(hangs, face - 0.02 - 0.12 * max(0.0, tall))) * smoothstep(0.35, 0.6, vStep.y + small.r);
-          // Columns of stone and earth, light where they come forward.
-          float column = texture2D(noise, vec2(vStep.z * 0.62, vHigh / 26.0)).a * 0.65 + texture2D(noise, vec2(vStep.z * 1.7 + 0.3, vHigh / 11.0)).a * 0.35;
-          vec3 rock = mix(${tone(0x8a6d4e)}, ${tone(0xd9bd8e)}, smoothstep(0.38, 0.62, column)) * mix(0.8, 1.15, textureLod(earth, vec2(vStep.z, vHigh / 5.5), 0.0).g);
-          rock *= mix(vec3(0.42, 0.50, 0.46), vec3(1.0), smoothstep(0.0, 0.2, hangs)) * mix(0.66, 1.0, smoothstep(0.0, 0.4, face));
+          vec3 rock = stonesAt(vec2(vStep.z * 7.6 + 0.35 * small.r, vHigh / 0.72 + 0.5 * small.a)) * mix(0.86, 1.12, textureLod(earth, vec2(vStep.z, vHigh / 5.5), 0.0).g);
+          rock *= mix(vec3(0.42, 0.50, 0.46), vec3(1.0), smoothstep(0.0, 0.24, hangs)) * mix(0.62, 1.0, smoothstep(0.0, 0.35, face));
           color = mix(color, rock, cliff);
         }
 
