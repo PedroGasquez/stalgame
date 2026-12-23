@@ -3,6 +3,14 @@
  * curtain between the places. Cloth, stitches and buttons come from hud.css, which is read first.
  */
 
+/* What a notch takes from each side, for the badges that are drawn with the square. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
 /* No z-index here: the curtain has to pass over #hud, and the panels of #hud over everything else. */
 #village { position: absolute; inset: 0; pointer-events: none; }
 #village :is(button, .v-layer) { pointer-events: auto; }
@@ -43,7 +51,7 @@
   bottom: 9%;
   left: 50%;
   width: max-content;
-  max-width: min(86vw, 480px);
+  max-width: min(86vw, 560px);
   margin: 0;
   padding: 9px 18px;
   border: 2px solid var(--ink);
@@ -51,6 +59,7 @@
   background: var(--weave), var(--linen);
   box-shadow: 0 3px 0 rgb(69 34 15 / 45%);
   text-align: center;
+  text-wrap: balance;
   translate: -50%;
   animation: v-hint 12s both;
 }
@@ -241,8 +250,8 @@
 .v-strikes { display: flex; justify-content: center; gap: 16px; }
 .v-strikes i { width: 30px; height: 30px; border: 3px solid var(--ink); border-radius: 50%; background: var(--linen-deep); }
 .v-strikes .on { background: radial-gradient(circle at 40% 34%, #fff2b0, #ff9a2e 62%, #e4551b); animation: v-strike 0.3s; }
-@keyframes v-strike { from { transform: scale(1.9); } }
-.v-window .v-skip { margin: 9px 0 0; font-size: 14px; color: var(--faded); }
+@keyframes v-strike { from { transform: scale(1.45); } }
+.v-window .v-skip { margin: 11px 0 0; font-size: 14px; color: var(--faded); }
 .v-window .v-outcome { margin-bottom: 0; font-size: 20px; line-height: 1.25; }
 .v-outcome.success { color: #2f5f17; }
 .v-outcome.failure { color: #8c2214; }

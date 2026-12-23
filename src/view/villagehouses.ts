@@ -52,9 +52,11 @@ export function forge(site: Site): void {
   const fire = here.at(-0.45, 1.14, 0.12);
   fire.put(tube(0.86, 0.94, 0.62, 18), { color: 0xa8553c, weave: 'brick', print: 0xdcc3a0, times: [2, 0.5] });
   fire.put(tube(0.94, 0.94, 0.1, 18), { ...IRON }, 0, 0.6, 0);
-  for (let i = 0; i < 16; i++) {
-    const [a, r] = [i * 2.4, 0.17 * Math.sqrt(i)];
-    fire.put(ball(0.2, 0.13, 0.18, 7), { color: [0xff8a2a, 0xff5a1a, 0xffc24a, 0x8a2c1c][i % 4], glow: i % 4 === 3 ? 0.4 : 1 }, Math.cos(a) * r, 0.7, Math.sin(a) * r);
+  // Coals: black on top, and red where one touches the other.
+  fire.put(new THREE.CircleGeometry(0.84, 18).rotateX(-Math.PI / 2), { color: 0xff5a1a, glow: 1 }, 0, 0.69, 0);
+  for (let i = 0; i < 22; i++) {
+    const [a, r] = [i * 2.4, 0.165 * Math.sqrt(i)];
+    fire.put(new THREE.IcosahedronGeometry(0.17 + 0.03 * (i % 3), 0).scale(1, 0.7, 0.85), { color: [0x4a2420, 0x6a2a1c, 0x3a2028, 0xb0401c][i % 4], glow: i % 4 === 3 ? 0.7 : 0.16 }, Math.cos(a) * r, 0.7 + 0.03 * (i % 2), Math.sin(a) * r, i * 1.7, 0, 0.3 * (i % 5));
   }
   const flame = new THREE.Shape();
   flame.moveTo(0, 0).bezierCurveTo(0.42, 0.02, 0.42, 0.42, 0.18, 0.66).bezierCurveTo(0.1, 0.78, 0.12, 0.9, 0.06, 1.06).bezierCurveTo(-0.06, 0.8, -0.36, 0.6, -0.36, 0.32).bezierCurveTo(-0.36, 0.1, -0.2, 0, 0, 0);
@@ -338,7 +340,7 @@ export function gate(site: Site): void {
     for (const y of [0.36, 0.76]) here.put(new THREE.BoxGeometry(2.8, 0.16, 0.08), { ...PINE, color: 0xd9a868 }, side * 3.55, y, 0.06, 0, 0, side * 0.01);
   }
   // Which way the valley is.
-  const post = here.at(-1.35, 0, 0.55, 0.15);
+  const post = here.at(-1.78, 0, 0.42, 0.15);
   post.put(tube(0.07, 0.08, 1.5, 7), OAK);
   post.put(cut(outline([[-0.5, 0], [0.38, 0], [0.6, 0.17], [0.38, 0.34], [-0.5, 0.34]]), 0.07, 0.02), { ...PINE, color: 0xe6bd78 }, 0.05, 1.08, 0.08, 0, 0, 0.5);
 }
@@ -356,8 +358,8 @@ export function well(site: Site): void {
   here.put(new THREE.RingGeometry(0.5, 0.56, 24).rotateX(-Math.PI / 2), { color: 0xd8f2ee, glow: 0.4 }, 0.1, 0.81, 0.05);
   // Two crochet hooks hold the needle.
   for (const side of [-1, 1]) {
-    here.put(tube(0.07, 0.09, 1.25, 8), { color: side < 0 ? 0xd98a4a : 0x8a68ad, shine: 0.4 }, side * 1.26, 1.0, 0);
-    here.put(hoop(0.12, 0.05, 10, 6, 4.4), { color: side < 0 ? 0xd98a4a : 0x8a68ad, shine: 0.4 }, side * 1.26, 2.34, 0, Math.PI / 2, 0, 0.6);
+    here.put(tube(0.07, 0.09, 1.55, 8), { color: side < 0 ? 0xd98a4a : 0x8a68ad, shine: 0.4 }, side * 1.26, 1.0, 0);
+    here.put(hoop(0.12, 0.05, 10, 6, 4.4), { color: side < 0 ? 0xd98a4a : 0x8a68ad, shine: 0.4 }, side * 1.26, 2.62, 0, Math.PI / 2, 0, 0.6);
   }
   here.put(tube(0.05, 0.05, 3.1, 7).translate(0, -1.55, 0), { ...STEEL, shine: 1 }, 0, 2.3, 0, 0, 0, Math.PI / 2);
   here.put(tube(0.17, 0.17, 0.6, 12).translate(0, -0.3, 0), { color: 0xc8392f, weave: 'yarn', times: [1, 0.5] }, 0, 2.3, 0, 0, 0, Math.PI / 2);

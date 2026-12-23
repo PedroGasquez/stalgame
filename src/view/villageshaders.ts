@@ -34,11 +34,13 @@ export type VillageUniforms = {
   wind: THREE.IUniform<number>;
   /** How hot the forge burns: 1 at rest. */
   forge: THREE.IUniform<number>;
+  /** The middle of the hero. */
+  hero: THREE.IUniform<THREE.Vector3>;
 };
 
 export const createUniforms = (): VillageUniforms => ({
   time: { value: 0 }, weaves: { value: null }, sunMap: { value: null }, sunView: { value: new THREE.Matrix4() },
-  glow: { value: 1 }, wind: { value: 1 }, forge: { value: 1 },
+  glow: { value: 1 }, wind: { value: 1 }, forge: { value: 1 }, hero: { value: new THREE.Vector3(0, 0, 99) },
 });
 
 const COMMON = /* glsl */ `
@@ -79,8 +81,21 @@ const material = (uniforms: Record<string, THREE.IUniform>, vertexShader: string
     vertexShader, fragmentShader, fog: true, ...settings,
   });
 
-/** Houses and things (villagebuild.ts). */
-export const buildMaterial = (shared: VillageUniforms) => material(
+/** What comes between the eye and the hero opens around him, with a soft edge of points. */
+const OPENING = /* glsl */ `
+  vec3 eye = normalize(cameraPosition - hero);
+  vec3 off = vPlace - hero;
+  float ahead = dot(off, eye);
+  if (ahead > 0.5) {
+    off -= eye * ahead;
+    float around = length(vec2(off.x * 1.5, length(off.yz)));
+    float point = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (smoothstep(0.85, 1.35, around) <= point) discard;
+  }
+`;
+
+/** Houses and things (villagebuild.ts). opens is for what stands where the hero can pass behind. */
+export const buildMaterial = (shared: VillageUniforms, opens = false) => material(
   shared,
   /* glsl */ `
     attribute vec4 dye;   // colour, and its own light
@@ -92,12 +107,14 @@ export const buildMaterial = (shared: VillageUniforms) => material(
     varying vec3 vSky;
     varying vec4 vLit; // sun, warm light, shine, how much it faces between the sun and the eye
     varying float vGlow;
+    varying vec3 vPlace;
     flat varying float vWeave;
     #include <fog_pars_vertex>
     ${COMMON}
     ${SUN_VERTEX}
     void main() {
       vUv = uv;
+      vPlace = position;
       vDye = toLight(dye.rgb);
       vPrint = toLight(print.rgb);
       vGlow = dye.a;
@@ -127,11 +144,14 @@ export const buildMaterial = (shared: VillageUniforms) => material(
     varying vec3 vSky;
     varying vec4 vLit;
     varying float vGlow;
+    varying vec3 vPlace;
     flat varying float vWeave;
+    uniform vec3 hero;
     #include <fog_pars_fragment>
     ${COMMON}
     ${SUN_FRAGMENT}
     void main() {
+      ${opens ? OPENING : ''}
       vec2 stuff = texture(weaves, vec3(vUv, vWeave)).rg;
       vec3 own = mix(vDye, vPrint, stuff.r) * (0.5 + stuff.g);
       float reached = sunHere();

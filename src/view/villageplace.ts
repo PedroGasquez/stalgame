@@ -106,22 +106,31 @@ function shadows(build: Build, shade: Shade, from: number, to: number): void {
   }
 }
 
-export type Place = Awaited<ReturnType<typeof buildPlace>>;
+type Pause = () => unknown;
 
-/** pause lets the page breathe between one part and the next. */
-export async function buildPlace(scene: THREE.Scene, renderer: THREE.WebGLRenderer, isPhone: boolean, pause: () => Promise<unknown>) {
-  const shared = createUniforms();
-  const build = new Build();
-  const site: Site = { build, lamps: [], halos: [], chimneys: [], embers: [] };
+/** Every solid thing of the village. houses is how much of the mesh is houses: the small things come after. */
+export async function raise(pause: Pause = () => {}): Promise<{ site: Site; houses: number }> {
+  const site: Site = { build: new Build(), lamps: [], halos: [], chimneys: [], embers: [] };
   for (const house of [forge, atelier, stall, board, gate, well, kettle, books, bookHouse]) {
     house(site);
     await pause();
   }
-  const houses = build.index.length;
+  const houses = site.build.index.length;
   furnish(site);
   await pause();
+  return { site, houses };
+}
+
+/** pause lets the page breathe between one part and the next. */
+export async function buildPlace(scene: THREE.Scene, renderer: THREE.WebGLRenderer, isPhone: boolean, pause: Pause) {
+  const shared = createUniforms();
+  const { site, houses } = await raise(pause);
+  const { build } = site;
   build.light(site.lamps);
   const solid = build.shape();
+  // Houses never stand between the camera and the hero. A lamp or a string can, and opens for him.
+  solid.addGroup(0, houses, 0);
+  solid.addGroup(houses, build.index.length - houses, 1);
   await pause();
   const quilt = sewGround(site.lamps);
   await pause();
@@ -143,7 +152,7 @@ export async function buildPlace(scene: THREE.Scene, renderer: THREE.WebGLRender
   const sunMap = mapSun(renderer, [solid, leaves], { x: 17, z: 14 }, 6, shared);
   leaves.dispose();
 
-  const add = (shape: THREE.BufferGeometry, material: THREE.Material, order: number) => {
+  const add = (shape: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], order: number) => {
     const mesh = new THREE.Mesh(shape, material);
     mesh.frustumCulled = false;
     mesh.renderOrder = order;
@@ -152,7 +161,7 @@ export async function buildPlace(scene: THREE.Scene, renderer: THREE.WebGLRender
   };
   // What hides the most is drawn first; light and smoke come over everybody.
   const meshes = [
-    add(solid, buildMaterial(shared), -4),
+    add(solid, [buildMaterial(shared), buildMaterial(shared, true)], -4),
     add(quilt, quiltMaterial(shared), -3),
     add(lightShape(site.halos, site.embers), lightMaterial(shared), 12),
     add(smokeShape(site.chimneys), smokeMaterial(shared), 11),
@@ -170,6 +179,7 @@ export async function buildPlace(scene: THREE.Scene, renderer: THREE.WebGLRender
     darkAt,
     update(dt: number, hero: Vec): void {
       shared.time.value += dt;
+      shared.hero.value.set(hero.x, 0.85, hero.z);
       garden.update(dt * shared.wind.value, hero);
     },
     /** The light of the hour on whoever stands there. */
@@ -183,7 +193,7 @@ export async function buildPlace(scene: THREE.Scene, renderer: THREE.WebGLRender
       for (const mesh of meshes) {
         mesh.removeFromParent();
         mesh.geometry.dispose();
-        mesh.material.dispose();
+        for (const material of [mesh.material].flat()) material.dispose();
       }
       weaves.dispose();
       sunMap.depthTexture?.dispose();

@@ -70,22 +70,25 @@ export function growGarden(): Plant[] {
     const open = 5.2 + Math.max(0, -z - 17) * 0.34;
     if (Math.abs(x - 5.5) > open) tree(x, z);
   }
-  // At the sides and in front they stand farther apart.
-  for (let i = 0; i < 90; i++) tree((rng() < 0.5 ? -1 : 1) * (17.4 + rng() * 17), -14 + rng() * 40);
-  for (let i = 0; i < 40; i++) tree(around() * 20, 17 + rng() * 12);
+  // At the sides they stand farther apart, and in front there is only grass with flowers: an upright
+  // phone sees a good part of it, and a wall of leaves there would say nothing.
+  for (let i = 0; i < 90; i++) {
+    const [side, far, z] = [rng() < 0.5 ? -1 : 1, rng() * 17, -14 + rng() * 40];
+    if (z < 9 || far > 6) tree(side * (17.4 + far), z);
+  }
   // Bushes and tall grass where the blanket ends.
   for (let i = 0; i < 90; i++) {
     const [x, z] = [around() * 19, -15.5 + rng() * 30];
     const out = -insideBlanket(x, z);
     if (out > 1 && out < 3.6) bush(x, z, 0.42 + rng() * 0.3);
   }
-  for (let i = 0; i < 700; i++) {
-    const [x, z] = [(rng() - 0.5) * 60, -30 + rng() * 50];
+  for (let i = 0; i < 760; i++) {
+    const [x, z] = [(rng() - 0.5) * 60, -30 + rng() * 56];
     const out = -insideBlanket(x, z);
-    if (out > 0.5 && (out < 1.6 || i % 4 === 0)) clump(x, z, 0.55 + rng() * 0.35);
+    if (out > 0.5 && (out < 1.6 || i % (z > 12 ? 2 : 4) === 0)) clump(x, z, 0.55 + rng() * 0.35);
   }
-  for (let i = 0; i < 46; i++) {
-    const [x, z] = [(rng() - 0.5) * 50, -34 + rng() * 52];
+  for (let i = 0; i < 52; i++) {
+    const [x, z] = [(rng() - 0.5) * 50, -34 + rng() * 60];
     if (free(x, z, 0.7)) put(pick(CARDS.stones), x, z, 0.4 + rng() * 0.6, { sway: 0 });
   }
   return plants;

@@ -6,7 +6,7 @@ import { type Cover, matrix } from './villagebuild';
 import { COLOR_OF } from './villageground';
 import { PLACE } from './villagehouses';
 import { VALLEY } from './villageland';
-import { ball, block, BRASS, cord, cut, Hands, hoop, IRON, lathe, LINEN, LIT, OAK, outline, PINE, plank, type Site, STEEL, TAU, tube } from './villageshapes';
+import { ball, block, BRASS, cord, cut, Hands, hoop, lathe, LINEN, LIT, OAK, outline, PINE, plank, type Site, STEEL, TAU, tube } from './villageshapes';
 
 // What makes the square of Vila Retalho somebody's: clothes on the line, a cup with flowers, lamps
 // around the well, little flags from house to house, and the things of each one who lives there.
@@ -26,14 +26,14 @@ function streetLamp(site: Site, { x, z }: Vec, tint: number): void {
 
 /** A line of clothes in the wind. */
 function clothesline(site: Site): void {
-  const [from, to] = [new THREE.Vector3(-14.2, 2.3, 3.5), new THREE.Vector3(-10.1, 2.25, 2.5)];
+  const [from, to] = [new THREE.Vector3(-14.3, 3, 3.6), new THREE.Vector3(-9.9, 3, 2.6)];
   const here = handsAt(site, 0, 0);
   for (const [{ x, z }, tint] of [[from, 0xd98a4a], [to, 0x3f9a96]] as const) {
-    here.put(tube(0.075, 0.09, 2.35, 8), { color: tint, shine: 0.4 }, x, 0, z);
+    here.put(tube(0.075, 0.09, 3.05, 8), { color: tint, shine: 0.4 }, x, 0, z);
     here.put(lathe([[0.28, 0], [0.26, 0.1], [0.1, 0.16]], 12), PINE, x, 0, z);
-    here.put(ball(0.12), { color: tint, shine: 0.4 }, x, 2.38, z);
+    here.put(ball(0.13), { color: tint, shine: 0.4 }, x, 3.08, z);
   }
-  const at = (t: number) => from.clone().lerp(to, t).setY(2.25 - 0.28 * Math.sin(Math.PI * t));
+  const at = (t: number) => from.clone().lerp(to, t).setY(2.95 - 0.26 * Math.sin(Math.PI * t));
   here.put(cord([0, 0.25, 0.5, 0.75, 1].map((t) => at(t).toArray() as [number, number, number]), 0.018, 16, 4), LINEN);
   const turn = Math.atan2(from.z - to.z, to.x - from.x);
   const hang = (t: number, shape: THREE.BufferGeometry, cover: Cover, tall: number) => {
@@ -42,15 +42,15 @@ function clothesline(site: Site): void {
     here.put(shape, { ...cover, sway: (_x, up) => Math.min(0.42, 0.3 * (-up / tall) ** 1.3) }, x, y, z, turn);
   };
   const sheet = (wide: number, tall: number) => new THREE.PlaneGeometry(wide, tall, 5, 6).translate(0, -tall / 2, 0);
-  const shirt = new THREE.ShapeGeometry(outline([[-0.24, 0], [-0.1, -0.06], [0.1, -0.06], [0.24, 0], [0.56, -0.26], [0.42, -0.48], [0.27, -0.36], [0.29, -0.98], [-0.29, -0.98], [-0.27, -0.36], [-0.42, -0.48], [-0.56, -0.26]]));
-  const sock = new THREE.ShapeGeometry(outline([[-0.08, 0], [0.09, 0], [0.1, -0.4], [0.28, -0.5], [0.27, -0.62], [0.02, -0.62], [-0.08, -0.5]]));
-  hang(0.13, shirt, { color: 0x6f94b4, weave: 'stripes', print: 0xf3ead2, size: 0.7 }, 1);
-  hang(0.33, sheet(0.95, 1.15), { color: 0xe3b65a, weave: 'plaid', print: 0xfff0c8, size: 0.9 }, 1.15);
-  hang(0.51, sock, { color: 0xc8553f, weave: 'stripes', print: 0xf6ead0, size: 0.35 }, 0.62);
-  hang(0.585, sock, { color: 0xc8553f, weave: 'stripes', print: 0xf6ead0, size: 0.35 }, 0.62);
-  hang(0.75, sheet(0.8, 1.0), { color: 0xf6ead0, weave: 'flowers', print: 0xc25a78, size: 0.9 }, 1);
-  hang(0.91, sheet(0.42, 0.5), { color: 0x7fa58c, weave: 'dots', print: 0xf6ead0, size: 0.5 }, 0.5);
-  for (const t of [0.04, 0.21, 0.24, 0.43, 0.5, 0.58, 0.66, 0.84, 0.88, 0.95]) here.put(plank(0.045, 0.16, 0.05), PINE, at(t).x, at(t).y - 0.1, at(t).z, turn);
+  const shirt = new THREE.ShapeGeometry(outline([[-0.27, 0], [-0.11, -0.08], [0.11, -0.08], [0.27, 0], [0.62, -0.36], [0.47, -0.66], [0.31, -0.5], [0.34, -1.45], [-0.34, -1.45], [-0.31, -0.5], [-0.47, -0.66], [-0.62, -0.36]]));
+  const sock = new THREE.ShapeGeometry(outline([[-0.09, 0], [0.1, 0], [0.11, -0.58], [0.31, -0.72], [0.3, -0.88], [0.02, -0.88], [-0.09, -0.7]]));
+  hang(0.14, shirt, { color: 0x6f94b4, weave: 'stripes', print: 0xf3ead2, size: 0.7 }, 1.45);
+  hang(0.36, sheet(1.05, 1.75), { color: 0xe3b65a, weave: 'plaid', print: 0xfff0c8, size: 0.9 }, 1.75);
+  hang(0.525, sock, { color: 0xc8553f, weave: 'stripes', print: 0xf6ead0, size: 0.35 }, 0.88);
+  hang(0.6, sock, { color: 0xc8553f, weave: 'stripes', print: 0xf6ead0, size: 0.35 }, 0.88);
+  hang(0.78, sheet(0.95, 1.55), { color: 0xf6ead0, weave: 'flowers', print: 0xc25a78, size: 0.9 }, 1.55);
+  hang(0.94, sheet(0.36, 0.7), { color: 0x7fa58c, weave: 'dots', print: 0xf6ead0, size: 0.5 }, 0.7);
+  for (const t of [0.09, 0.19, 0.27, 0.45, 0.525, 0.6, 0.7, 0.86, 0.91, 0.97]) here.put(plank(0.045, 0.16, 0.05), PINE, at(t).x, at(t).y - 0.1, at(t).z, turn);
   // The basket, and a second line of thread waiting for tomorrow.
   const basket = handsAt(site, -12.7, 1.75);
   basket.put(lathe([[0.5, 0], [0.64, 0.42], [0.68, 0.44], [0.6, 0.42]], 16), { color: 0xc49a5c, weave: 'knit', times: [2.6, 0.7] });
@@ -88,7 +88,7 @@ function garden(site: Site): void {
   }
   for (let i = 0; i < 9; i++) cup.put(ball(0.36, 0.24, 0.32, 7), { color: i % 2 ? 0x6f9f4a : 0x86b454, sway: (_x, y) => 0.03 + 0.03 * y }, Math.cos(i * 2.4) * 0.3 * Math.sqrt(i), 1.32, Math.sin(i * 2.4) * 0.3 * Math.sqrt(i));
 
-  const bed = handsAt(site, 12.1, 1.35, -0.16);
+  const bed = handsAt(site, 12.35, 1.45, -0.16);
   bed.put(plank(2.7, 0.06, 1.05), OAK);
   for (const z of [-0.52, 0.52]) bed.put(plank(2.7, 0.44, 0.08), PINE, 0, 0, z);
   for (const x of [-1.31, 1.31]) bed.put(plank(0.08, 0.44, 1.05), PINE, x, 0, 0);
@@ -139,10 +139,9 @@ function strings(site: Site): void {
   string([-5.45, 4.3, -6.1], [-3.7, 3.9, -8.4], 0.35, true);
   string([0.4, 3.95, -8.7], [3.75, 4.3, -9.8], 0.5, false);
   string([8.05, 4.3, -9.8], [11.2, 4.65, -4.8], 0.75, false);
-  string([-14.2, 2.4, 3.5], [-11.8, 4.55, -4.0], 0.5, false);
-  string([-3.2, 2.95, -4.3], [4.6, 2.95, -3.2], 0.55, true);
-  string([-4.6, 2.95, 1.0], [-3.7, 3.05, -4.3], 0.35, true);
-  string([4.9, 2.95, 1.2], [5.1, 3.05, -3.2], 0.35, true);
+  string([-14.3, 3.05, 3.6], [-11.8, 4.55, -4.0], 0.5, false);
+  // From the well to the street lamps: a star of lights in the middle, that crosses nobody.
+  for (const { x, z } of LAMPS) string([Math.sign(x) * 1.26, 2.72, -0.5], [x, 3.0, z], 0.32, true);
 }
 
 /** The things of who lives in the square. */
@@ -167,14 +166,14 @@ function belongings(site: Site): void {
 
   // Her thread rolls across the square to the cushion of Bulim Manso.
   const { x, z } = PLACE.bulim;
-  const rolled = [[8.2, 0.34, 5.1], [7.6, 0.05, 5.9], [6.2, 0.05, 6.2], [4.8, 0.05, 5.6], [4.1, 0.05, 4.2], [4.9, 0.05, 3.1], [4.5, 0.05, 2.3], [x + 0.72, 0.05, z + 0.5]] as [number, number, number][];
+  const rolled = [[8.2, 0.34, 5.1], [7.6, 0.05, 5.9], [6.2, 0.05, 6.2], [4.8, 0.05, 5.6], [4.1, 0.05, 4.2], [4.9, 0.05, 3.1], [4.5, 0.05, 2.3], [x + 0.6, 0.05, z + 0.44]] as [number, number, number][];
   handsAt(site, 0, 0).put(cord(rolled, 0.05, 90, 5), { color: 0xc8392f, weave: 'yarn', times: [20, 1] });
-  handsAt(site, x + 0.95, z + 0.42).put(ball(0.24, 0.24, 0.24, 12), { color: 0xc8392f, weave: 'yarn', times: [1, 1] }, 0, 0.24, 0, 0, 0.5, 0.6);
+  handsAt(site, x + 0.69, z + 0.3).put(ball(0.24, 0.24, 0.24, 12), { color: 0xc8392f, weave: 'yarn', times: [1, 1] }, 0, 0.24, 0, 0, 0.5, 0.6);
 
   // Botão plays with bottle caps and a spinning top.
-  const toys = handsAt(site, PLACE.botao.x - 1.15, PLACE.botao.z + 0.75);
+  const toys = handsAt(site, -8.2, 5.62);
   toys.put(lathe([[0, 0], [0.03, 0.03], [0.2, 0.24], [0.22, 0.32], [0.16, 0.38], [0.04, 0.4], [0.035, 0.52], [0, 0.53]], 14), { color: 0xd8483f, weave: 'stripes', print: 0xf0c04a, times: [0.5, 1] }, 0, 0.02, 0, 0, 0.1, 0.42);
-  for (const [dx, dz, color] of [[0.6, 0.35, 0x3f9a96], [0.35, 0.62, 0xf0b93a], [-0.35, 0.5, 0xc25a78]]) toys.put(tube(0.13, 0.14, 0.06, 12), { color, shine: 0.6 }, dx, 0.02, dz);
+  for (const [dx, dz, color] of [[1.0, 0.2, 0x3f9a96], [0.75, 0.62, 0xf0b93a], [0.45, 0.25, 0xc25a78]]) toys.put(tube(0.13, 0.14, 0.06, 12), { color, shine: 0.6 }, dx, 0.02, dz);
 
   // Seats around the well for who has time.
   spoolSeat(site, -8.7, 6.2, 0x3f9a96);
@@ -185,7 +184,7 @@ function fence(site: Site): void {
   const here = handsAt(site, 0, 0);
   const tints = [0xe3b23c, 0x3f8c94, 0xc8553f, 0x8a68ad, 0x6f9f4a];
   const spots: [number, number][] = [];
-  for (let x = -14; x <= 14.1; x += 2) spots.push([x, x < -10.6 || x > 10.6 ? 9.0 : 11.35]);
+  for (let x = -14; x <= 14.1; x += 2) spots.push([x, x < -10.6 || x > 10.6 ? 10.05 : 11.35]);
   spots.forEach(([x, z], i) => {
     const tall = 0.62 + (i % 3) * 0.08;
     here.put(tube(0.11, 0.11, tall, 6), { color: tints[i % 5] }, x, 0, z, 0.3 * i, (i % 2 ? 1 : -1) * 0.04, (i % 3 - 1) * 0.05);
@@ -236,5 +235,4 @@ export function furnish(site: Site): void {
   fence(site);
   valley(site);
   cushion(site);
-  void IRON;
 }

@@ -7,7 +7,8 @@ import { COLOR_OF } from './villageground';
 // it leads there. Over whoever can be talked to now, the badge jumps on a golden arrow.
 
 type Point = { x: number; y: number };
-export type Size = { width: number; height: number };
+/** The page, and what a notch or a round corner takes from each side of it. */
+export type Size = { width: number; height: number; safe?: { left: number; right: number; top: number; bottom: number } };
 
 /** Drawings, in a square of 36. They are filled in cream over a dark line. */
 const DRAWINGS = {
@@ -26,10 +27,12 @@ const DRAWINGS = {
 } as const;
 
 /** Height of each badge over the ground: over the head of who lives there, or over the place. */
-const OVER: Partial<Record<PlaceId, number>> = { mural: 3.7, portao: 5.15 };
+const OVER: Partial<Record<PlaceId, number>> = { mural: 3.7, portao: 4.4 };
 /** Side of a badge on the screen, in CSS pixels, and how close to the edges its middle can be. */
-const BADGE = 50;
-export const MARGIN = { side: 34, top: 88, bottom: 96 };
+export const BADGE = 50;
+export const MARGIN = { side: 34, top: 40, bottom: 96 };
+/** The corner of the purse and of the menu, at the top and on the right: no badge covers them. */
+export const CORNER = { width: 292, height: 94 };
 
 const INK = '#3a1d12';
 const CREAM = '#fff3d6';
@@ -113,11 +116,19 @@ export type Placed = Point & { /** Where the place is from the badge, when it is
 
 /**
  * Where each badge goes on the screen: over its place, or at the edge that is closest to it. Those
- * at the edge give room to each other. free is how much of the screen the bars leave.
+ * at the edge give room to each other.
  */
-export function placeBadges(wanted: Point[], { width, height }: Size, margin = MARGIN): Placed[] {
+export function placeBadges(wanted: Point[], { width, height, safe }: Size): Placed[] {
+  const [left, right] = [MARGIN.side + (safe?.left ?? 0), width - MARGIN.side - (safe?.right ?? 0)];
+  const [top, bottom] = [MARGIN.top + (safe?.top ?? 0), height - MARGIN.bottom - (safe?.bottom ?? 0)];
+  const corner = { x: width - CORNER.width - (safe?.right ?? 0), y: CORNER.height + (safe?.top ?? 0) };
   const placed = wanted.map(({ x, y }): Placed => {
-    const at = { x: Math.min(width - margin.side, Math.max(margin.side, x)), y: Math.min(height - margin.bottom, Math.max(margin.top, y)) };
+    const at = { x: Math.min(right, Math.max(left, x)), y: Math.min(bottom, Math.max(top, y)) };
+    // Out of the corner of the purse by the shorter way.
+    if (at.x > corner.x && at.y < corner.y) {
+      if (corner.x < left || corner.y - at.y <= at.x - corner.x) at.y = corner.y;
+      else at.x = corner.x;
+    }
     const away = Math.hypot(x - at.x, y - at.y);
     // While a part of the place still shows, its badge only leans on the edge.
     return { ...at, points: away > BADGE * 0.6 ? Math.atan2(y - at.y, x - at.x) : null };
@@ -129,7 +140,7 @@ export function placeBadges(wanted: Point[], { width, height }: Size, margin = M
         const [dx, dy] = [other.x - one.x, other.y - one.y];
         if (Math.abs(dx) >= BADGE || Math.abs(dy) >= BADGE) continue;
         // Along the edge where they are.
-        const beside = one.x <= margin.side || one.x >= width - margin.side;
+        const beside = one.x <= left || one.x >= right;
         const push = (BADGE + 4 - Math.abs(beside ? dy : dx)) / 2;
         const axis = beside ? 'y' : 'x';
         const side = (beside ? dy : dx) >= 0 ? 1 : -1;

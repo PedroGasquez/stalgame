@@ -29,10 +29,13 @@ const PICTURES: Pictures = {
       lay(tone, 0.22 * smoothstep(0.35, 0.86, r) * fill(r - 0.86));
     }
     void spark() {
+      // Its head is up. A red edge keeps it in sight over the pale cloth.
       float along = 0.5 + 0.5 * vAt.y;
-      float across = abs(vAt.x) / (along * sqrt(max(0.0, 1.0 - pow(max(0.0, along - 0.75) / 0.25, 2.0))) + 0.001);
-      lay(tone, (1.0 - smoothstep(0.5, 1.0, across)) * along);
-      lay(PALE, (1.0 - smoothstep(0.1, 0.55, across)) * along * along);
+      float wide = along * sqrt(max(0.0, 1.0 - pow(max(0.0, along - 0.72) / 0.28, 2.0)));
+      float across = abs(vAt.x) / (wide + 0.001);
+      lay(vec3(0.86, 0.2, 0.02), (1.0 - smoothstep(0.75, 1.0, across)) * smoothstep(0.0, 0.3, along));
+      lay(tone, 1.0 - smoothstep(0.55, 0.75, across));
+      lay(PALE, (1.0 - smoothstep(0.2, 0.5, across)) * smoothstep(0.4, 0.8, along));
     }
     void flash() {
       float open = easeOut(min(1.0, t * 1.8));
@@ -60,20 +63,16 @@ const PICTURES: Pictures = {
       lay(PALE, 1.0 - smoothstep(0.62, 0.84, d));
     }
     void puff() {
-      float d = 9.0;
-      float lit = 0.0;
+      // Four round lumps that melt in each other, lit from the left.
+      float near = 0.0;
       for (int i = 0; i < 4; i++) {
         float turn = extra + float(i) * 1.7;
-        vec2 to = vAt - (i == 0 ? vec2(0.0) : 0.42 * vec2(cos(turn), sin(turn)));
-        float here = length(to) - (i == 0 ? 0.55 : 0.42);
-        if (here < d) lit = 0.5 - 0.7 * to.x + 0.7 * to.y;
-        d = min(d, here);
+        float here = length(vAt - (i == 0 ? vec2(0.0) : 0.4 * vec2(cos(turn), sin(turn)))) - (i == 0 ? 0.5 : 0.36);
+        near += exp(-9.0 * here);
       }
-      // It opens in holes while it goes away.
-      float hole = smoothstep(0.45, 1.0, t);
-      d = max(d, hole * 0.95 - length(vAt - 0.2 * vec2(sin(extra), cos(extra))));
-      lay(ink, 0.8 * fill(d - 0.05));
-      lay(mix(tone * 0.62, tone * 1.12, clamp(lit, 0.0, 1.0)), fill(d));
+      float d = -log(near) / 9.0;
+      float lit = clamp(0.5 - 0.5 * vAt.x + 0.6 * vAt.y, 0.0, 1.0);
+      lay(mix(tone * vec3(0.52, 0.5, 0.6), tone * 1.2, lit), (1.0 - smoothstep(-0.16, 0.1, d)) * (1.0 - smoothstep(0.4, 1.0, t)));
     }
     void scrap() {
       // A square of cloth that turns in the air: seen from its side it is a line.
@@ -139,9 +138,9 @@ export function createVillageFx(scene: THREE.Scene) {
     if (shake) trauma = 0.62 + n * 0.12;
     bit(LOOKS.flash, 0.2, 0.62 + n * 0.16, ANVIL.x, ANVIL.y + 0.12, ANVIL.z + 0.2, 0, 0, 0, 0, HONEY);
     bit(LOOKS.dust, 0.42, 1.1 + n * 0.15, ANVIL.x, 0.09, ANVIL.z, 0, 0, 0, 0, DUSTY);
-    burst(13 + n * 5, (a) => {
-      const speed = between(1.4, 3.9);
-      bit(LOOKS.spark, between(0.32, 0.62), between(0.05, 0.085), ANVIL.x, ANVIL.y + 0.1, ANVIL.z + 0.1, Math.cos(a) * speed, between(1.8, 5.2), Math.sin(a) * speed * 0.8, -13, pick(HOT));
+    burst(15 + n * 6, (a) => {
+      const speed = between(1.6, 4.4);
+      bit(LOOKS.spark, between(0.36, 0.74), between(0.075, 0.125), ANVIL.x, ANVIL.y + 0.1, ANVIL.z + 0.1, Math.cos(a) * speed, between(1.8, 5.2), Math.sin(a) * speed * 0.8, -13, pick(HOT));
     });
   }
 
@@ -154,8 +153,8 @@ export function createVillageFx(scene: THREE.Scene) {
 
   function fail({ shake }: Options): void {
     if (shake) trauma = 0.4;
-    burst(9, (a) => bit(LOOKS.puff, between(0.85, 1.35), between(0.3, 0.5), ANVIL.x + Math.cos(a) * 0.2, ANVIL.y + 0.2 + Math.random() * 0.2, ANVIL.z + 0.15, Math.cos(a) * between(0.4, 1.3), between(0.5, 1.5), Math.sin(a) * 0.5, 0.2, GREY, 1.6));
-    burst(6, (a) => bit(LOOKS.spark, between(0.4, 0.7), 0.05, ANVIL.x, ANVIL.y + 0.2, ANVIL.z + 0.1, Math.cos(a) * 1.4, between(1, 2.4), Math.sin(a), -9, EMBER));
+    burst(9, (a) => bit(LOOKS.puff, between(1, 1.6), between(0.34, 0.58), ANVIL.x + Math.cos(a) * 0.2, ANVIL.y + 0.2 + Math.random() * 0.2, ANVIL.z + 0.15, Math.cos(a) * between(0.4, 1.3), between(0.5, 1.5), Math.sin(a) * 0.5, 0.2, GREY, 1.6));
+    burst(6, (a) => bit(LOOKS.spark, between(0.4, 0.7), 0.08, ANVIL.x, ANVIL.y + 0.2, ANVIL.z + 0.1, Math.cos(a) * 1.4, between(1, 2.4), Math.sin(a), -9, EMBER));
   }
 
   return {
@@ -204,7 +203,7 @@ export function createVillageFx(scene: THREE.Scene) {
         if (p.look === LOOKS.spark) {
           // Its head goes ahead, as it is seen from the camera.
           const [sx, sy] = [p.vx, p.vy * Math.cos(TILT) - p.vz * Math.sin(TILT)];
-          marks.add(pose(p.x, p.y, p.z, p.size * (1 - 0.5 * age), p.size * (1.6 + Math.hypot(sx, sy) * 0.42), FACING, Math.atan2(sx, sy)), p.look, age, p.color, light < 1 ? 0.6 : 1);
+          marks.add(pose(p.x, p.y, p.z, p.size * (1 - 0.5 * age), p.size * (1.2 + Math.hypot(sx, sy) * 0.3), FACING, Math.atan2(sx, sy)), p.look, age, p.color, light < 1 ? 0.6 : 1);
         } else if (p.look === LOOKS.dust) marks.add(pose(p.x, p.y, p.z, p.size, p.size, FLAT), p.look, age, p.color, 0.9, p.seed);
         else if (p.look === LOOKS.scrap) marks.add(pose(p.x, p.y, p.z, p.size, p.size, FACING, p.seed), p.look, age, p.color, 1, p.seed + clock * p.spin);
         else if (p.look === LOOKS.star) marks.add(pose(p.x, p.y, p.z, p.size * Math.min(1, 3 * (1 - age))), p.look, age, p.color, light < 1 ? 0.6 : 1);
