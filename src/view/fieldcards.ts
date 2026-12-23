@@ -31,6 +31,9 @@ export const CARDS = {
   clumps: row(560, 8, 128, 112, 90, 10),
   stones: row(864, 6, 128, 80, 96, 14),
   boulders: row(944, 4, 192, 80, 40, 12),
+  // Both lie on the water, seen from above.
+  lilies: row(864, 2, 128, 80, 72, 36).map((cell) => ({ ...cell, x: cell.x + 768 })),
+  slabs: row(944, 2, 128, 80, 84, 30).map((cell) => ({ ...cell, x: cell.x + 768 })),
 };
 
 type Light = { x: number; y: number; z: number };
@@ -39,16 +42,19 @@ const FROM: Light = { x: -0.5, y: 0.52, z: 0.69 };
 const onBall = (u: number, v: number) => u * FROM.x - v * FROM.y + Math.sqrt(Math.max(0, 1 - u * u - v * v)) * FROM.z;
 
 const LEAVES = {
-  round: ['#28594a', '#37754a', '#55974a', '#7fb64f', '#abd062', '#d0e385'],
-  tall: ['#21504a', '#2d6a4c', '#458a4d', '#69a850', '#93c45c', '#bcd877'],
-  blossom: ['#33684a', '#4c8a4c', '#74ab50', '#9cc75c', '#c0dc74', '#dbe995'],
-  bush: ['#2b604a', '#3f804a', '#62a24b', '#8bbd53', '#b4d567', '#d2e488'],
+  round: ['#2f6b4c', '#41834c', '#62a24c', '#89bd52', '#b2d565', '#d6e78a'],
+  tall: ['#265a4a', '#357349', '#4f9049', '#76ae50', '#9dc85e', '#c4dc7c'],
+  blossom: ['#8f5a74', '#bb7590', '#dc97a8', '#f2bcbf', '#fcdcd6', '#fff5ea'],
+  bush: ['#30694a', '#468649', '#69a74c', '#92c156', '#b9d86b', '#d8e88e'],
 };
 const greens = (list: string[]): Rgb[] => list.map((color) => hex(parseInt(color.slice(1), 16)));
 
 type Puff = { x: number; y: number; r: number };
 
-/** Leaves in round masses, each with its own light, from the ones behind to the ones in front. */
+/**
+ * Leaves in round masses, from the ones behind to the ones in front. Each mass is painted first
+ * as a ball in the light, and then broken by bunches of leaves, most of them on its border.
+ */
 function foliage(sheet: Sheet, rng: Rng, puffs: Puff[], ramp: Rgb[], leaf: number): void {
   const left = Math.min(...puffs.map(({ x, r }) => x - r));
   const right = Math.max(...puffs.map(({ x, r }) => x + r));
@@ -56,17 +62,29 @@ function foliage(sheet: Sheet, rng: Rng, puffs: Puff[], ramp: Rgb[], leaf: numbe
   const low = Math.max(...puffs.map(({ y, r }) => y + r));
   const [cx, cy, rx, ry] = [(left + right) / 2, (top + low) / 2, (right - left) / 2, (low - top) / 2];
   for (const { x, y, r } of puffs) {
-    sheet.dab(x, y, r * 0.94, r * 0.94, 0, mix(ramp[0], ramp[1], 0.6));
-    const leaves = Array.from({ length: Math.round(((r * r) / (leaf * leaf)) * 4.4) }, () => {
-      const out = Math.sqrt(rng()) * 1.03;
-      const turn = rng() * Math.PI * 2;
-      const [u, v] = [Math.cos(turn) * out, Math.sin(turn) * out];
-      const whole = onBall(((x + u * r - cx) / rx) * 0.95, ((y + v * r - cy) / ry) * 0.95);
-      return { u, v, light: 0.2 + 0.4 * onBall(u * 0.97, v * 0.97) + 0.36 * whole + around(rng) * 0.13 };
-    }).sort((a, b) => a.light - b.light);
-    for (const { u, v, light } of leaves) {
-      const size = leaf * between(rng, 0.75, 1.15);
-      sheet.dab(x + u * r, y + v * r, size, size * 0.58, Math.atan2(v, u) + around(rng) * 1.1, shadeOf(ramp, light));
+    const lightAt = (u: number, v: number) =>
+      0.2 + 0.42 * onBall(u * 0.97, v * 0.97) + 0.34 * onBall(((x + u * r - cx) / rx) * 0.95, ((y + v * r - cy) / ry) * 0.95);
+    sheet.shape(x, y, r, r, ramp, (u, v, out) => {
+      out.inside = 1 - Math.sqrt(u * u + v * v);
+      out.light = lightAt(u, v) - 0.06;
+    });
+    const bunch = (u: number, v: number, count: number, spread: number) => {
+      const light = lightAt(u, v) + around(rng) * 0.16;
+      const turn = Math.atan2(v, u);
+      for (let i = 0; i < count; i++) {
+        const [du, dv] = [around(rng) * spread, around(rng) * spread];
+        const size = leaf * between(rng, 0.7, 1.1);
+        sheet.dab(x + (u + du) * r, y + (v + dv) * r, size, size * 0.56, turn + around(rng) * 1.2, shadeOf(ramp, light - dv * 0.5 - du * 0.3));
+      }
+    };
+    const rim = Math.round((r / leaf) * 3.4);
+    for (let i = 0; i < rim; i++) {
+      const turn = ((i + rng()) / rim) * Math.PI * 2;
+      bunch(Math.cos(turn) * 0.97, Math.sin(turn) * 0.97, 2, 0.07);
+    }
+    for (let i = 0; i < ((r * r) / (leaf * leaf)) * 0.42; i++) {
+      const [out, turn] = [Math.sqrt(rng()) * 0.9, rng() * Math.PI * 2];
+      bunch(Math.cos(turn) * out, Math.sin(turn) * out, 4, (1.3 * leaf) / r);
     }
   }
 }
@@ -75,20 +93,25 @@ function foliage(sheet: Sheet, rng: Rng, puffs: Puff[], ramp: Rgb[], leaf: numbe
 function crown(rng: Rng, cx: number, cy: number, rx: number, ry: number, count: number): Puff[] {
   const small = Math.min(rx, ry);
   const ring = Array.from({ length: count }, (_, i) => {
-    const turn = (i / count) * Math.PI * 2 + around(rng) * 0.2;
-    const r = small * between(rng, 0.36, 0.47);
+    const turn = (i / count) * Math.PI * 2 + around(rng) * 0.25;
+    const r = small * between(rng, 0.32, 0.46);
     return { x: cx + Math.cos(turn) * (rx - r * 0.95), y: cy + Math.sin(turn) * (ry - r * 0.95), r };
   });
-  const middle = [[-0.22, -0.2], [0.3, -0.05], [-0.05, 0.28]].map(([x, y]) => ({ x: cx + x * rx, y: cy + y * ry, r: small * 0.5 }));
+  const middle = [[-0.24, -0.2], [0.3, -0.05], [-0.05, 0.3]].map(([x, y]) => ({ x: cx + x * rx, y: cy + y * ry, r: small * 0.48 }));
   return [...ring, ...middle].sort((a, b) => a.y - b.y);
 }
 
+/** Strokes that open at the foot, as roots do, lit from the left. */
 function trunk(sheet: Sheet, rng: Rng, x: number, y: number, tall: number, wide: number): void {
-  const [dark, body, light] = [hex(0x5a3d33), hex(0x85603f), hex(0xb78c5b)];
-  for (let i = -4; i <= 4; i++) {
-    const at = i / 4;
-    const color = at < -0.3 ? light : at < 0.35 ? body : dark;
-    sheet.blade(x + at * wide * 0.72, y + around(rng) * 2 - Math.abs(at) * 3, -at * 0.16, tall, wide * 0.42, at * 0.1, mix(color, dark, 0.35), mix(color, dark, 0.15));
+  const bark = [hex(0x4d3531), hex(0x6d4a38), hex(0x926a46), hex(0xb98f5e), hex(0xd6b27c)];
+  for (let i = -9; i <= 9; i++) {
+    const at = i / 9;
+    const color = shadeOf(bark, 0.52 - at * 0.5 + around(rng) * 0.16);
+    sheet.blade(x + at * wide * 1.05, y + (1 - at * at) * 5 + around(rng) * 1.5, -at * 0.62, tall * between(rng, 0.94, 1), wide * 0.34, at * 0.62, mix(color, bark[0], 0.25), color);
+  }
+  for (let i = 0; i < 7; i++) {
+    const at = around(rng) * 0.6;
+    sheet.blade(x + at * wide * 0.8, y - rng() * tall * 0.4, -at * 0.1, tall * between(rng, 0.15, 0.4), 2.2, 0, bark[0], bark[1]);
   }
 }
 
@@ -97,61 +120,63 @@ function paintTrees(sheet: Sheet): void {
   const { roundTree, tallTree, blossomTree } = CARDS;
   const place = ({ x, y, width, height, foot }: Card) => ({ x: x + width / 2, y: y + height - foot, top: y });
   for (const [cell, ramp] of [[roundTree, LEAVES.round], [tallTree, LEAVES.tall], [blossomTree, LEAVES.blossom]] as const) {
-    sheet.fill(greens(ramp)[1], 0, cell.x, cell.y, cell.width, cell.height);
+    sheet.fill(greens(ramp)[2], 0, cell.x, cell.y, cell.width, cell.height);
   }
 
   let at = place(roundTree);
-  trunk(sheet, rng, at.x + 4, at.y, 120, 22);
-  foliage(sheet, rng, crown(rng, at.x, at.top + 184, 178, 160, 11), greens(LEAVES.round), 7.6);
+  trunk(sheet, rng, at.x + 4, at.y, 110, 21);
+  foliage(sheet, rng, crown(rng, at.x, at.top + 178, 182, 158, 11), greens(LEAVES.round), 6.6);
+  skirt(sheet, rng, at.x + 4, at.y + 3, 32, 20);
 
   at = place(tallTree);
-  trunk(sheet, rng, at.x, at.y, 130, 20);
+  trunk(sheet, rng, at.x, at.y, 120, 19);
   foliage(sheet, rng, [
-    ...crown(rng, at.x + 6, at.top + 120, 118, 104, 8),
-    ...crown(rng, at.x - 6, at.top + 232, 158, 108, 10),
-  ].sort((a, b) => a.y - b.y), greens(LEAVES.tall), 7.2);
+    ...crown(rng, at.x + 6, at.top + 118, 116, 104, 8),
+    ...crown(rng, at.x - 6, at.top + 230, 156, 108, 10),
+  ].sort((a, b) => a.y - b.y), greens(LEAVES.tall), 6.4);
+  skirt(sheet, rng, at.x, at.y + 3, 30, 20);
 
   at = place(blossomTree);
-  trunk(sheet, rng, at.x, at.y, 90, 14);
-  const branches = crown(rng, at.x, at.top + 134, 114, 112, 9);
-  foliage(sheet, rng, branches, greens(LEAVES.blossom), 6.8);
+  trunk(sheet, rng, at.x, at.y, 84, 13);
+  const branches = crown(rng, at.x, at.top + 134, 116, 112, 9);
+  foliage(sheet, rng, branches, greens(LEAVES.blossom), 5.6);
+  // Some leaves between the flowers.
   for (const { x, y, r } of branches) {
-    for (let i = 0; i < 13; i++) {
-      const [u, v] = [around(rng) * 0.8, around(rng) * 0.8];
-      const light = clamp01(0.55 + 0.5 * onBall(u, v));
-      const color = shadeOf([hex(0xd98f9c), hex(0xf6bfc0), hex(0xffe3da), hex(0xfffaf0)], light);
-      for (let petal = 0; petal < 4; petal++) {
-        sheet.dab(x + u * r + around(rng) * 6, y + v * r + around(rng) * 6, 3.6, 3.1, 0, color);
-      }
+    for (let i = 0; i < 4; i++) {
+      const [u, v] = [around(rng) * 0.9, around(rng) * 0.4 + 0.6];
+      sheet.dab(x + u * r, y + v * r, 4.6, 2.5, around(rng) * 1.4, shadeOf(greens(LEAVES.bush), 0.4 - u * 0.25));
     }
   }
+  skirt(sheet, rng, at.x, at.y + 3, 24, 17);
 }
 
 function paintBushes(sheet: Sheet): void {
   const rng = createRng(33);
   const flowers: (Rgb[] | undefined)[] = [
     undefined,
-    [hex(0xb99ad8), hex(0xd6c2ee), hex(0xf0e6fb)],
+    [hex(0x9c7cc4), hex(0xc4aae6), hex(0xefe4fb)],
     undefined,
-    [hex(0xe9dcc0), hex(0xfff7e4), hex(0xffffff)],
+    [hex(0xdfcfae), hex(0xfdf3dc), hex(0xffffff)],
   ];
   CARDS.bushes.forEach((cell, i) => {
-    sheet.fill(greens(LEAVES.bush)[1], 0, cell.x, cell.y, cell.width, cell.height);
+    sheet.fill(greens(LEAVES.bush)[2], 0, cell.x, cell.y, cell.width, cell.height);
     const [cx, base] = [cell.x + cell.width / 2, cell.y + cell.height - cell.foot];
-    const [rx, ry] = [[104, 58], [98, 62], [78, 52], [92, 56]][i];
-    const puffs = crown(rng, cx, base - ry + 4, rx, ry, 8);
-    foliage(sheet, rng, puffs, greens(LEAVES.bush), 7);
+    const [rx, ry] = [[106, 58], [100, 62], [80, 52], [94, 56]][i];
+    const puffs = crown(rng, cx, base - ry + 6, rx, ry, 9);
+    foliage(sheet, rng, puffs, greens(LEAVES.bush), 6);
     const petals = flowers[i];
     if (petals) {
-      for (const { x, y, r } of puffs) {
-        const [u, v] = [around(rng) * 0.45 - 0.1, around(rng) * 0.4 - 0.15];
-        for (let petal = 0; petal < 26; petal++) {
+      for (let head = 0; head < 26; head++) {
+        const [u, v] = [around(rng) * 0.95, around(rng) * 0.8 - 0.1];
+        if (Math.hypot(u, v) > 0.9) continue;
+        const size = between(rng, 6, 10);
+        for (let petal = 0; petal < 9; petal++) {
           const [du, dv] = [around(rng), around(rng)];
-          sheet.dab(x + (u + du * 0.42) * r, y + (v + dv * 0.36) * r, 3.3, 2.8, 0, shadeOf(petals, 0.55 - du * 0.3 - dv * 0.35));
+          sheet.dab(cx + u * rx + du * size, base - ry + 6 + v * ry + dv * size * 0.8, 3.1, 2.6, 0, shadeOf(petals, 0.6 - (du + dv) * 0.4 - (u + v) * 0.2));
         }
       }
     }
-    skirt(sheet, rng, cx, base, rx * 0.9, 26);
+    skirt(sheet, rng, cx, base, rx * 0.9, 24);
   });
 }
 
@@ -169,7 +194,7 @@ function fan(sheet: Sheet, rng: Rng, x: number, y: number, blades: number, tall:
   for (const side of list) {
     const light = clamp01(0.5 - side * 0.35 + around(rng) * 0.35);
     sheet.blade(
-      x + side * wide * 0.45, y + around(rng) * 3, side * 0.62 + around(rng) * 0.12,
+      x + side * wide * 0.45, y + (1 - side * side) * wide * 0.09 + around(rng) * 2, side * 0.62 + around(rng) * 0.12,
       tall * between(rng, 0.62, 1.05) * (1 - 0.35 * Math.abs(side)), width * between(rng, 0.8, 1.2), side * 0.5 + 0.12,
       mix(LAWN.root, LAWN.low, light * 0.8), mix(LAWN.body, LAWN.sun, light),
     );
@@ -249,36 +274,106 @@ function paintClumps(sheet: Sheet): void {
   });
 }
 
-/** Low, round stones with some moss, painted as wide as the card allows. */
+const ROCK = ['#4f5c62', '#717d7c', '#99a094', '#c2c3b0', '#e4e0ca', '#f7f2de'].map((color) => hex(parseInt(color.slice(1), 16)));
+
+/** A stone cut by flat faces, each with one light. flat is how much of it is its top. */
+function rock(sheet: Sheet, rng: Rng, x: number, y: number, rx: number, ry: number, flat: number): void {
+  const sides = Array.from({ length: 9 }, (_, i) => {
+    const turn = ((i + rng() * 0.7) / 9) * Math.PI * 2;
+    return { u: Math.cos(turn), v: Math.sin(turn), away: between(rng, 0.8, 0.97) };
+  });
+  const faces = Array.from({ length: 11 }, () => {
+    const [out, turn] = [Math.sqrt(rng()) * 0.95, rng() * Math.PI * 2];
+    const [u, v] = [Math.cos(turn) * out, Math.sin(turn) * out];
+    // Faces high on the stone look at the sky.
+    return { u, v, light: v < flat - 0.55 ? between(rng, 0.74, 0.9) : 0.34 + 0.42 * onBall(u * 0.95, v * 0.95) + around(rng) * 0.08 };
+  });
+  sheet.shape(x, y, rx, ry, ROCK, (u, v, out) => {
+    out.inside = 1;
+    for (const side of sides) out.inside = Math.min(out.inside, side.away - u * side.u - v * side.v);
+    let [first, second, light] = [9, 9, 0];
+    for (const face of faces) {
+      const away = (u - face.u) * (u - face.u) + (v - face.v) * (v - face.v) * 1.4;
+      if (away < first) [second, first, light] = [first, away, face.light];
+      else if (away < second) second = away;
+    }
+    // The edge between two faces catches some light.
+    out.light = light + (second - first < 0.035 ? 0.07 : 0) - Math.max(0, v - 0.45) * 0.3;
+  });
+  for (let i = 0; i < rx * 0.3; i++) {
+    const [u, v] = [around(rng) * 0.7, around(rng) * 0.6];
+    sheet.dab(x + u * rx, y + v * ry, between(rng, 1.5, 4), 1.2, around(rng) * 0.5, rng() < 0.5 ? ROCK[4] : ROCK[1], 0.35);
+  }
+}
+
+function moss(sheet: Sheet, rng: Rng, x: number, y: number, rx: number, ry: number, count: number): void {
+  for (let i = 0; i < count; i++) {
+    const [u, v] = [around(rng), around(rng)];
+    sheet.dab(x + u * rx, y + v * ry, between(rng, 2, 4.5), between(rng, 1.5, 2.8), 0, mix(hex(0x5f9148), hex(0xa9c95e), clamp01(0.5 - u * 0.3 - v * 0.5)), 0.9);
+  }
+}
+
 function paintStones(sheet: Sheet): void {
-  const rng = createRng(63);
-  const ramp = ['#5f6b6d', '#7f8a86', '#a5aa9d', '#c7c7b4', '#e6e2cd'].map((color) => hex(parseInt(color.slice(1), 16)));
+  const rng = createRng(65);
   for (const cell of [...CARDS.stones, ...CARDS.boulders]) {
-    sheet.fill(ramp[1], 0, cell.x, cell.y, cell.width, cell.height);
+    sheet.fill(ROCK[2], 0, cell.x, cell.y, cell.width, cell.height);
     const [cx, base] = [cell.x + cell.width / 2, cell.y + cell.height - cell.foot];
     const big = cell.width > 128;
-    const lumps = big ? 3 : 1 + Math.floor(rng() * 2);
-    for (let lump = 0; lump < lumps; lump++) {
-      const rx = (cell.width * between(rng, 0.24, 0.34)) / (lump ? 1.5 : 1);
-      const ry = rx * between(rng, 0.52, 0.62);
-      const x = cx + (lump ? (lump % 2 ? 1 : -1) * cell.width * 0.24 : -cell.width * 0.04);
-      const y = base - ry * 0.72 + (lump ? 3 : 0);
-      // A dark side, a flat top in the light, and a few strokes over both.
-      sheet.dab(x, y, rx, ry, 0, ramp[1]);
-      sheet.dab(x - rx * 0.05, y - ry * 0.2, rx * 0.93, ry * 0.76, 0, ramp[2]);
-      sheet.dab(x - rx * 0.12, y - ry * 0.32, rx * 0.74, ry * 0.52, 0, ramp[3], 0.9, 0.35);
-      sheet.dab(x - rx * 0.28, y - ry * 0.46, rx * 0.4, ry * 0.26, 0, ramp[4], 0.8, 0.6);
-      for (let i = 0; i < 14; i++) {
-        const [u, v] = [around(rng) * 0.7, around(rng) * 0.6];
-        sheet.dab(x + u * rx, y + v * ry, rx * 0.16, ry * 0.07, around(rng) * 0.5, shadeOf(ramp, 0.62 - u * 0.3 - v * 0.45), 0.4);
-      }
-      for (let i = 0; i < 12; i++) {
-        const u = -0.7 + around(rng) * 0.3;
-        sheet.dab(x + u * rx, y + (0.1 + around(rng) * 0.5) * ry, 3.5, 2.4, 0, mix(hex(0x6f9a48), hex(0xa4c45c), rng()), 0.85);
-      }
+    if (big) {
+      const lean = rng() < 0.5 ? -1 : 1;
+      rock(sheet, rng, cx + lean * 38, base - 20, 46, 26, 0.35);
+      rock(sheet, rng, cx - lean * 16, base - 26, 56, 36, 0.3);
+      rock(sheet, rng, cx + lean * 52, base - 6, 24, 14, 0.4);
+      moss(sheet, rng, cx - lean * 24, base - 44, 26, 7, 34);
+    } else {
+      const rx = between(rng, 30, 42);
+      rock(sheet, rng, cx - 6, base - rx * 0.4, rx, rx * 0.62, 0.35);
+      if (rng() < 0.6) rock(sheet, rng, cx + rx * 0.8, base - 5, rx * 0.44, rx * 0.3, 0.4);
+      if (rng() < 0.6) moss(sheet, rng, cx - 12, base - rx * 0.62, rx * 0.5, 4, 14);
     }
-    skirt(sheet, rng, cx, base + 2, cell.width * 0.32, big ? 14 : 18);
+    skirt(sheet, rng, cx, base + 2, cell.width * 0.32, big ? 14 : 16);
   }
+}
+
+/** Leaves on the water, with a notch, and stones to step on. */
+function paintWater(sheet: Sheet): void {
+  const rng = createRng(77);
+  const leaf = [hex(0x3f8a56), hex(0x5fa556), hex(0x8cc262), hex(0xb7da7c)];
+  CARDS.lilies.forEach((cell, i) => {
+    sheet.fill(leaf[1], 0, cell.x, cell.y, cell.width, cell.height);
+    const [cx, cy] = [cell.x + cell.width / 2, cell.y + cell.height - cell.foot];
+    const pads = i ? [[-24, 8, 26], [22, -8, 30], [28, 20, 15]] : [[-6, 2, 34], [36, 14, 17]];
+    for (const [x, y, r] of pads) {
+      const notch = between(rng, 0.2, 1.4);
+      sheet.shape(cx + x, cy + y, r, r * 0.68, leaf, (u, v, out) => {
+        const [away, turn] = [Math.sqrt(u * u + v * v), Math.atan2(v, u)];
+        out.inside = Math.min(1 - away, Math.max(-1, (Math.abs(turn - notch) - 0.2) * away));
+        out.light = 0.6 - u * 0.2 - v * 0.25 - (away > 0.86 ? 0.25 : 0) + (Math.abs(((turn * 7) / Math.PI) % 1) < 0.12 ? 0.12 : 0);
+      });
+    }
+    const [x, y] = [cx + pads[0][0], cy + pads[0][1]];
+    if (i) return;
+    for (let petal = 0; petal < 14; petal++) {
+      const a = (petal / 14) * Math.PI * 2 + (petal % 2) * 0.2;
+      const far = petal % 2 ? 6 : 10;
+      sheet.dab(x + Math.cos(a) * far, y - 6 + Math.sin(a) * far * 0.6, 6.5, 3.4, a, mix(hex(0xe59ab4), hex(0xffffff), clamp01(0.5 - Math.sin(a) * 0.3 - Math.cos(a) * 0.3)));
+    }
+    sheet.dab(x, y - 7, 4.5, 3.4, 0, hex(0xf6cf52));
+  });
+  CARDS.slabs.forEach((cell) => {
+    sheet.fill(ROCK[2], 0, cell.x, cell.y, cell.width, cell.height);
+    const [cx, cy] = [cell.x + cell.width / 2, cell.y + cell.height - cell.foot];
+    const corners = Array.from({ length: 8 }, (_, i) => ({ turn: ((i + rng() * 0.6) / 8) * Math.PI * 2, away: between(rng, 0.8, 0.96) }));
+    const cut = (u: number, v: number) => Math.min(...corners.map(({ turn, away }) => away - u * Math.cos(turn) - v * Math.sin(turn)));
+    // The side of the stone, wet, and then its top.
+    sheet.shape(cx, cy + 9, 52, 27, [hex(0x4b5a5e), hex(0x8a8f84)], (u, v, out) => { out.inside = cut(u, v); out.light = 0.5 - u * 0.5; });
+    sheet.shape(cx, cy, 52, 27, ROCK, (u, v, out) => {
+      out.inside = cut(u, v);
+      out.light = 0.7 - u * 0.08 - v * 0.1 + (out.inside < 0.09 && u + v < 0 ? 0.18 : 0);
+    });
+    for (let i = 0; i < 16; i++) sheet.dab(cx + around(rng) * 34, cy + around(rng) * 15, between(rng, 2, 7), 1.3, around(rng) * 0.4, rng() < 0.5 ? ROCK[2] : ROCK[5], 0.4);
+    moss(sheet, rng, cx - 22, cy - 9, 14, 5, 12);
+  });
 }
 
 export function paintCards(): Sheet {
@@ -289,5 +384,6 @@ export function paintCards(): Sheet {
   paintClumps(sheet);
   paintSmall(sheet);
   paintStones(sheet);
+  paintWater(sheet);
   return sheet;
 }

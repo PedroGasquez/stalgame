@@ -45,16 +45,16 @@ const LAND = /* glsl */ `
   /** What is left of the sun under the clouds, that go by slowly. */
   vec3 cloudsAt(vec2 p) {
     float cloud = smoothstep(0.52, 0.7, texture2D(noise, (p - time * vec2(1.15, -0.4)) / 126.0).g);
-    return mix(vec3(1.0), vec3(0.62, 0.76, 0.84), cloud);
+    return mix(vec3(1.0), vec3(0.66, 0.77, 0.80), cloud);
   }
-  vec3 shadeOf(float light) { return mix(vec3(0.40, 0.60, 0.62), vec3(1.0), light); }
+  vec3 shadeOf(float light) { return mix(vec3(0.42, 0.60, 0.60), vec3(1.0), light); }
 `;
 
 /**
  * Everything on the ground is drawn a little farther than it is, as if seen from the same eye but
  * larger, which changes nothing on the screen. So no tuft ever covers a creature, an item or a mark.
  */
-const FARTHER = { ground: 1.02, water: 1.016, cards: 1.011 };
+const FARTHER = { ground: 1.02, flat: 1.018, water: 1.016, cards: 1.011 };
 
 const FINISH = /* glsl */ `
   #include <colorspace_fragment>
@@ -72,11 +72,16 @@ export function groundMaterial(shared: FieldUniforms, strokes: THREE.Texture, ea
   return material(
     { ...shared, strokes: { value: strokes }, earth: { value: earth } },
     /* glsl */ `
+      attribute vec3 step;
       varying vec2 vAt;
       varying vec3 vLit;
+      varying vec3 vStep;
+      varying float vHigh;
       #include <fog_pars_vertex>
       void main() {
         vAt = position.xz;
+        vStep = step;
+        vHigh = position.y;
         // 1 on flat land: slopes towards the sun get more light, the others less and colder.
         float sun = dot(normal, vec3(${SUN.toArray().map(glsl).join(', ')})) / ${glsl(SUN.y)};
         vLit = mix(vec3(0.38, 0.52, 0.55), vec3(1.0), smoothstep(-0.2, 1.0, sun)) + vec3(0.42, 0.36, 0.12) * max(0.0, sun - 1.0);
@@ -88,6 +93,8 @@ export function groundMaterial(shared: FieldUniforms, strokes: THREE.Texture, ea
     /* glsl */ `
       varying vec2 vAt;
       varying vec3 vLit;
+      varying vec3 vStep;
+      varying float vHigh;
       uniform sampler2D strokes;
       uniform sampler2D earth;
       #include <fog_pars_fragment>
@@ -124,9 +131,24 @@ export function groundMaterial(shared: FieldUniforms, strokes: THREE.Texture, ea
         worn *= mix(vec3(0.60, 0.66, 0.64), vec3(1.0), smoothstep(-0.1, 0.22, sunny));
         color = mix(color, worn, smoothstep(-0.05, 0.05, path));
 
-        // Wet earth on the banks, wide in some places and under the grass in others.
-        float bank = insideOf(here.g) + 0.22 + small.r * 2.1 + small.a * 0.4 - tall * 0.6;
-        color = mix(color, dust * mix(vec3(0.62, 0.60, 0.52), vec3(0.88, 0.84, 0.74), smoothstep(0.5, -0.1, bank)), smoothstep(-0.05, 0.06, bank));
+        // The water runs lower than the land, so the bank that faces the camera shows its earth.
+        float stream = insideOf(here.g);
+        float faces = smoothstep(0.05, 0.4, insideOf(landAt(p + vec2(0.0, 0.45)).g) - stream);
+        float bank = stream + mix(0.12, 0.5, faces) + small.r * 0.8 + small.a * 0.4 - tall * 0.5;
+        vec3 wall = dust * mix(vec3(0.52, 0.50, 0.44), vec3(0.92, 0.86, 0.74), smoothstep(0.0, 0.16, bank) * smoothstep(0.75, 0.2, bank));
+        color = mix(color, wall, smoothstep(-0.04, 0.04, bank));
+
+        // Where the land steps up, grass hangs over a face of earth and stones.
+        float face = vStep.x;
+        float hangs = 0.98 - 0.55 * texture2D(noise, vec2(vStep.z * 1.3, 0.2)).a - 0.3 * max(0.0, tall) - face;
+        float cliff = smoothstep(-0.03, 0.03, min(hangs, face - 0.02 - 0.12 * max(0.0, tall))) * smoothstep(0.35, 0.6, vStep.y + small.r);
+        if (cliff > 0.0) {
+          // Columns of stone and earth, light where they come forward.
+          float column = texture2D(noise, vec2(vStep.z * 0.62, vHigh / 26.0)).a * 0.65 + texture2D(noise, vec2(vStep.z * 1.7 + 0.3, vHigh / 11.0)).a * 0.35;
+          vec3 rock = mix(${tone(0x8a6d4e)}, ${tone(0xd9bd8e)}, smoothstep(0.38, 0.62, column)) * mix(vec3(0.8), vec3(1.15), texture2D(earth, vec2(vStep.z, vHigh / 5.5)).g);
+          rock *= mix(vec3(0.42, 0.50, 0.46), vec3(1.0), smoothstep(0.0, 0.2, hangs)) * mix(0.66, 1.0, smoothstep(0.0, 0.4, face));
+          color = mix(color, rock, cliff);
+        }
 
         float gust = texture2D(noise, (p - time * vec2(4.2, -1.1)) / 52.0).b;
         color *= 1.0 + 0.5 * max(0.0, tall) * smoothstep(0.55, 0.8, gust);
@@ -163,29 +185,30 @@ export function waterMaterial(shared: FieldUniforms, earth: THREE.Texture): THRE
       void main() {
         vec2 p = vAt;
         vec4 small = texture2D(noise, p / 13.0) - 0.5;
-        float run = time * 0.5;
-        // Ripples, long in the way the water goes. Two of them, at different speeds.
-        float a = texture2D(noise, vec2(vFlow.x / 8.0, (vFlow.z - run * 1.7) / 30.0)).a;
-        float b = texture2D(noise, vec2(vFlow.x / 6.0 + 0.4, (vFlow.z - run) / 19.0)).a;
-        float deep = vFlow.y - abs(vFlow.x) + small.r * 0.9 + small.a * 0.4 + 0.04 * sin(time * 1.3 + vFlow.z * 1.7);
+        float deep = vFlow.y - abs(vFlow.x) + small.r * 0.9 + small.a * 0.4 + 0.035 * sin(time * 1.3 + vFlow.z * 1.7);
         if (deep < 0.0) discard;
 
-        // Clear and shallow: the bed shows, less in the middle.
-        vec2 bent = (vec2(a, b) - 0.5) * 0.06;
-        vec3 bed = min(texture2D(earth, p / 6.0 + bent).rgb, texture2D(earth, p.yx / 4.3 - bent).rgb * 1.12) * vec3(0.86, 0.92, 0.80);
-        vec3 water = mix(${tone(0x9ddccb)}, ${tone(0x54b1bd)}, smoothstep(0.2, 2.6, deep));
-        vec3 color = mix(bed, water, 0.30 + 0.46 * smoothstep(0.0, 1.9, deep));
-        color *= 0.92 + 0.22 * b;
+        // Clear and shallow: the bed shows, less where it is deep, under the net of the sun.
+        vec2 bent = small.ra * 0.5;
+        vec3 bed = texture2D(earth, p / 6.0 + bent * 0.1).rgb * vec3(0.90, 0.92, 0.80);
+        float net = min(texture2D(earth, (p + bent) / 5.3 + time * vec2(0.024, 0.010)).a, texture2D(earth, (p.yx - bent) / 6.6 - time * vec2(0.012, 0.021)).a);
+        vec3 water = mix(${tone(0xa9e2d2)}, ${tone(0x62bdc6)}, smoothstep(0.2, 1.5, deep));
+        water = mix(water, ${tone(0x4398b2)}, smoothstep(1.7, 4.0, deep));
+        vec3 color = mix(bed, water, 0.22 + 0.60 * smoothstep(0.0, 1.4, deep));
+        color += vec3(0.30, 0.34, 0.28) * net * smoothstep(0.1, 0.6, deep) * smoothstep(4.5, 0.8, deep);
         // The bank shades the water on the side of the sun.
-        color *= 1.0 - 0.30 * smoothstep(0.6, 0.0, deep) * smoothstep(-0.1, 0.1, vFlow.x);
-        // Thin lines of light, where the two ripples meet, and small sparks.
-        float open = smoothstep(0.25, 0.9, deep);
-        color = mix(color, vec3(0.80, 0.96, 0.93), 0.5 * open * smoothstep(0.030, 0.0, abs(a - b)));
-        float glint = texture2D(noise, vec2(vFlow.x / 1.9, (vFlow.z - run * 1.4) / 5.5)).a * a;
-        color = mix(color, vec3(1.0), 0.8 * open * smoothstep(0.50, 0.56, glint));
+        color *= 1.0 - 0.34 * smoothstep(0.55, 0.1, deep) * smoothstep(-0.1, 0.1, vFlow.x);
+
+        // Strokes that go down with the water, and sparks.
+        float open = smoothstep(0.3, 0.9, deep);
+        float stroke = texture2D(noise, vec2(vFlow.x / 3.4, (vFlow.z - time * 0.8) / 30.0)).a;
+        color = mix(color, vec3(0.84, 0.97, 0.95), 0.42 * open * smoothstep(0.66, 0.73, stroke));
+        float spark = texture2D(noise, vec2(vFlow.x / 1.7, (vFlow.z - time * 0.5) / 4.6)).a * (0.75 + 0.25 * sin(time * 2.0 + vFlow.z * 3.0));
+        color = mix(color, vec3(1.0), 0.85 * open * smoothstep(0.74, 0.79, spark));
         // Foam on the shore, here and there.
-        float foam = smoothstep(0.075, 0.02, abs(deep - 0.07 - 0.13 * b)) * smoothstep(0.38, 0.6, b);
-        color = mix(color, vec3(0.90, 0.97, 0.92), 0.75 * foam);
+        float b = texture2D(noise, vec2(vFlow.x / 6.0 + 0.4, (vFlow.z - time * 0.35) / 19.0)).a;
+        float foam = smoothstep(0.08, 0.02, abs(deep - 0.07 - 0.12 * b)) * smoothstep(0.36, 0.56, b);
+        color = mix(color, vec3(0.92, 0.98, 0.94), 0.8 * foam);
         // Whoever walks in leaves rings.
         float away = distance(p, hero);
         float ring = smoothstep(0.10, 0.0, abs(fract(away * 1.5 - time * 1.1) - 0.5) - 0.06) * smoothstep(1.7, 0.4, away);
@@ -195,6 +218,38 @@ export function waterMaterial(shared: FieldUniforms, earth: THREE.Texture): THRE
       }
     `,
     { transparent: true, depthWrite: false },
+  );
+}
+
+/** Solid things, with their light already in their colours. flat is for what lies in the arena. */
+export function propMaterial(shared: FieldUniforms, flat: boolean): THREE.ShaderMaterial {
+  return material(
+    shared,
+    /* glsl */ `
+      attribute vec3 color;
+      varying vec3 vColor;
+      varying vec3 vAt;
+      #include <fog_pars_vertex>
+      void main() {
+        vColor = color;
+        vAt = position;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * vec4(mvPosition.xyz * ${glsl(flat ? FARTHER.flat : 1)}, 1.0);
+        #include <fog_vertex>
+      }
+    `,
+    /* glsl */ `
+      varying vec3 vColor;
+      varying vec3 vAt;
+      #include <fog_pars_fragment>
+      ${LAND}
+      void main() {
+        // Uneven, as if by hand.
+        float brush = texture2D(noise, vAt.xz / 5.0 + vAt.y * vec2(0.31, 0.17)).a - 0.5;
+        gl_FragColor = vec4(vColor * (1.0 + 0.22 * brush) * cloudsAt(vAt.xz), 1.0);
+        ${FINISH}
+      }
+    `,
   );
 }
 
@@ -246,11 +301,15 @@ export function cardMaterial(shared: FieldUniforms, cards: THREE.Texture): THREE
         vec4 mvPosition = viewMatrix * vec4(place.xyz, 1.0);
         mvPosition.xy += corner;
         gl_Position = projectionMatrix * mvPosition;
-        // Flat to the camera, but with the depth of something standing.
-        vec4 standing = projectionMatrix * vec4(mvPosition.xy, mvPosition.z * ${glsl(FARTHER.cards)} + high * ${glsl(Math.tan(TILT))}, 1.0);
-        gl_Position.z = standing.z / standing.w * gl_Position.w;
+        // Flat to the camera. Outside the arena it has the depth of something standing, and hides
+        // what is behind it; inside, it never hides anything.
         vec2 p = place.xz;
-        vTint = look.rgb * mix(vec3(1.0), lawnTone(p, 0.0) / mean, look.a) * cloudsAt(p);
+        float outside = step(${glsl(ARENA_RADIUS + 0.5)}, length(p));
+        // What is painted below its foot lies on the ground, nearer than the foot.
+        float near = max(0.0, -corner.y) * ${glsl(1 / Math.tan(TILT))};
+        vec4 depth = projectionMatrix * vec4(mvPosition.xy, near + mix(mvPosition.z * ${glsl(FARTHER.cards)}, mvPosition.z + high * ${glsl(Math.tan(TILT))}, outside), 1.0);
+        gl_Position.z = depth.z / depth.w * gl_Position.w;
+        vTint = look.rgb * mix(vec3(1.0), lawnTone(p, 0.0) / mean * shadeOf(landAt(p).b), look.a) * cloudsAt(p);
         #include <fog_vertex>
       }
     `,

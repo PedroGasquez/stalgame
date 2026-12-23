@@ -9,9 +9,20 @@ export const SUN = new THREE.Vector3(-7, 9, 5).normalize();
 /** The air far away. It is also the background, where nothing is drawn. */
 export const HAZE = 0xcfe5cf;
 
+const SUN_LIGHT = { color: 0xfff1d6, strength: 2.4 };
+const SKY_LIGHT = { color: 0xdff1ff, below: 0x8fae6a, strength: 1.7 };
+
+/**
+ * The same light, for what has it painted in its colours: what a white wall gives back when it
+ * faces the sun, the sky or the ground.
+ */
+export const SUNLIGHT = new THREE.Color(SUN_LIGHT.color).multiplyScalar(SUN_LIGHT.strength / Math.PI);
+export const SKY = new THREE.Color(SKY_LIGHT.color).multiplyScalar(SKY_LIGHT.strength / Math.PI);
+export const SOIL = new THREE.Color(SKY_LIGHT.below).multiplyScalar(SKY_LIGHT.strength / Math.PI);
+
 export function addLight(scene: THREE.Scene): void {
-  scene.add(new THREE.HemisphereLight(0xdff1ff, 0x8fae6a, 1.7));
-  const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
+  scene.add(new THREE.HemisphereLight(SKY_LIGHT.color, SKY_LIGHT.below, SKY_LIGHT.strength));
+  const sun = new THREE.DirectionalLight(SUN_LIGHT.color, SUN_LIGHT.strength);
   sun.position.copy(SUN);
   scene.add(sun);
 }

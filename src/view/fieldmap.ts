@@ -74,18 +74,35 @@ const ramp = (from: number, to: number, value: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** Places outside the arena where the land is level, for what lies there. */
+export const CLEARINGS = [
+  { x: -9, z: -67.4, r: 6.4 }, { x: -39.7, z: -52.2, r: 3 }, { x: 66.6, z: 1, r: 5.4 }, { x: -61.8, z: 24, r: 3.6 },
+];
+
+/** Around the arena the land goes up by a step, that comes and goes: how far it is and how high. */
+export function ledgeAt(a: number): { away: number; high: number } {
+  const away = 67.2 + 1.7 * Math.sin(a * 3 + 1) + Math.sin(a * 7 + 2) + 0.5 * Math.sin(a * 17);
+  const [x, z] = [Math.cos(a) * away, Math.sin(a) * away];
+  const comes = Math.min(1, Math.max(0, 0.72 + 0.7 * Math.sin(a * 4 - 0.4) + 0.35 * Math.sin(a * 9)));
+  const open = CLEARINGS.reduce((least, place) => Math.min(least, ramp(place.r, place.r + 3, Math.hypot(x - place.x, z - place.z))), 1);
+  // Only where its face can be seen from the camera.
+  const seen = ramp(-0.2, -0.5, z / away);
+  return { away, high: 2.3 * comes * seen * open * ramp(-1, -4.5, insidePaths(x, z)) * ramp(-1, -5, inside(STREAM, x, z)) };
+}
+
 /**
- * Height of the land. The arena is flat; hills close it all around, open where the stream and
- * the paths go through, and low towards the camera, where they would hide the match.
+ * Height of the land. The arena is flat; steps and hills close it all around, open where the
+ * stream and the paths go through, and low towards the camera, where they would hide the match.
  */
-export function heightAt(x: number, z: number): number {
+export function heightAt(x: number, z: number, ledge = ledgeAt(Math.atan2(z, x))): number {
   const r = Math.hypot(x, z);
   if (r <= ARENA_RADIUS + 1.5) return 0;
   const a = Math.atan2(z, x);
-  const round = 5.2 + 1.9 * Math.sin(a * 3 + 0.8) + 1.3 * Math.sin(a * 7 + r * 0.06) + 0.7 * Math.sin(a * 15 - r * 0.1);
+  const round = 4.4 + 1.6 * Math.sin(a * 3 + 0.8) + 1.2 * Math.sin(a * 7 + r * 0.06) + 0.7 * Math.sin(a * 15 - r * 0.1);
   const near = 1 - 0.68 * ramp(0.1, 0.65, z / r);
   const gap = ramp(-1.2, -9, inside(STREAM, x, z)) * (0.2 + 0.8 * ramp(-0.5, -7, insidePaths(x, z)));
-  return round * near * gap * ramp(ARENA_RADIUS + 1.5, ARENA_RADIUS + 17, r);
+  const open = CLEARINGS.reduce((least, place) => Math.min(least, ramp(place.r, place.r + 7, Math.hypot(x - place.x, z - place.z))), 1);
+  return ledge.high * ramp(ledge.away - 0.1, ledge.away + 0.45, r) + round * near * gap * open * ramp(ledge.away - 2, ledge.away + 16, r);
 }
 
 /** Writes how far inside a way each texel is into one channel of the map. 128 is the edge. */

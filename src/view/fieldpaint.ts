@@ -81,6 +81,28 @@ export class Sheet {
   }
 
   /**
+   * An oval whose light is decided point by point. of gets u and v, from -1 to 1, and says the
+   * light, from 0 to 1 in ramp, and how far inside the edge the point is, in halves of the oval.
+   */
+  shape(x: number, y: number, rx: number, ry: number, ramp: Rgb[], of: (u: number, v: number, out: { light: number; inside: number }) => void): void {
+    const out = { light: 0, inside: 0 };
+    const sharp = Math.min(rx, ry) / 1.4;
+    const last = ramp.length - 1;
+    for (let row = Math.ceil(y - ry); row <= y + ry; row++) {
+      const v = (row - y) / ry;
+      for (let col = Math.ceil(x - rx); col <= x + rx; col++) {
+        of((col - x) / rx, v, out);
+        const cover = clamp01(out.inside * sharp + 0.5);
+        if (cover < 0.01) continue;
+        const at = clamp01(out.light) * last;
+        const i = at >= last ? last - 1 : Math.floor(at);
+        const [a, b, t] = [ramp[i], ramp[i + 1], at - i];
+        this.touch(col, row, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, cover);
+      }
+    }
+  }
+
+  /**
    * One stroke that grows thinner, from its root to its tip. turn 0 is up and bend leans the tip.
    * It is laid line by line, so it must not lie flat.
    */
@@ -244,15 +266,48 @@ export function paintGrass(size: number, units: number) {
   return { texture: sheet.texture(), average: sheet.average() };
 }
 
-/** Trodden earth with pebbles, for the paths, the banks and the bed of the stream. */
+/** The bright net that the sun draws on the bed of shallow water, from 0 to 1. It repeats. */
+function lightNet(size: number, cells: number): Float32Array {
+  const rng = createRng(14);
+  const points = Float32Array.from({ length: cells * cells * 2 }, rng);
+  const net = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    const v = (y / size) * cells;
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * cells;
+      const [cx, cy] = [Math.floor(u), Math.floor(v)];
+      let [first, second] = [9, 9];
+      for (let i = 0; i < 9; i++) {
+        const [col, row] = [cx + (i % 3) - 1, cy + Math.floor(i / 3) - 1];
+        const at = (((row + cells) % cells) * cells + ((col + cells) % cells)) * 2;
+        const [dx, dy] = [col + points[at] - u, row + points[at + 1] - v];
+        const away = Math.sqrt(dx * dx + dy * dy);
+        if (away < first) [second, first] = [first, away];
+        else if (away < second) second = away;
+      }
+      net[y * size + x] = Math.max(0, 1 - (second - first) * 2.4) ** 2;
+    }
+  }
+  return net;
+}
+
+/**
+ * Trodden earth with pebbles, for the paths, the banks and the bed of the stream. The net of
+ * light of the water is in its alpha.
+ */
 export function paintEarth(size: number, units: number) {
   const sheet = new Sheet(size, size, true);
   const rng = createRng(8);
   const px = size / units;
-  sheet.fill(hex(0xd3ae78), 1);
+  sheet.fill(hex(0xd2ae7b), 1);
   for (let i = 0; i < 130; i++) {
-    const color = rng() < 0.55 ? hex(0xe3c593) : hex(0xbd9460);
+    const color = rng() < 0.55 ? hex(0xe2c696) : hex(0xbf9866);
     sheet.dab(rng() * size, rng() * size, between(rng, 0.25, 0.9) * px, between(rng, 0.12, 0.4) * px, around(rng) * 0.4, color, 0.4, 0.8);
+  }
+  // Short strokes, where feet and rain moved the earth.
+  for (let i = 0; i < units * units * 9; i++) {
+    const color = rng() < 0.5 ? hex(0xebd3a6) : hex(0xb38b5b);
+    sheet.dab(rng() * size, rng() * size, between(rng, 0.05, 0.2) * px, between(rng, 0.012, 0.03) * px, around(rng) * 0.5, color, 0.42);
   }
   for (let i = 0; i < units * units * 2.4; i++) {
     const [x, y, r] = [rng() * size, rng() * size, between(rng, 0.025, 0.085) * px];
@@ -261,5 +316,13 @@ export function paintEarth(size: number, units: number) {
     sheet.dab(x, y, r, r * 0.75, around(rng), stone);
     sheet.dab(x - r * 0.25, y - r * 0.25, r * 0.5, r * 0.32, 0, mix(stone, [255, 250, 232], 0.6), 0.8);
   }
-  return { texture: sheet.texture(), average: sheet.average() };
+  const half = size / 2;
+  const net = lightNet(half, 7);
+  for (let i = 0; i < size * size; i++) {
+    const [x, y] = [i % size, Math.floor(i / size)];
+    const [a, b] = [(y >> 1) * half, (((y + 1) >> 1) % half) * half];
+    const [c, d] = [x >> 1, ((x + 1) >> 1) % half];
+    sheet.data[i * 4 + 3] = (net[a + c] + net[a + d] + net[b + c] + net[b + d]) * 63.75;
+  }
+  return sheet.texture();
 }
