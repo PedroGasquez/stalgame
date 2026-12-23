@@ -5,9 +5,10 @@ import { CLASSES, SKILLS } from '../sim/data';
 import { vagalumePositions } from '../sim/skills';
 import type { GameEvent, Projectile, SkillId, Vec, World, Zone } from '../sim/types';
 import { Batch, type newParticle, Pool } from './batches';
-import { LOOK, MarkBatch } from './marks';
+import { LOOK, type MarkBatch } from './marks';
+import type { RibbonBatch } from './ribbons';
 import { box, COLORS, CREAM, EMBER, FLAME, part, TAU, tube, WHITE } from './shapes';
-import { HERO_ORDER } from './sprites';
+import { HERO_ORDER, TILT } from './sprites';
 import { arrowParts } from './weapons';
 
 // What attacks and skills look like. The automatic skills go off all the time, so they are light
@@ -16,8 +17,11 @@ import { arrowParts } from './weapons';
 /** What the scene lends to the effects. */
 export type Kit = {
   solid: THREE.Material;
-  glows: Batch;
-  rings: Batch;
+  /** Pictures on the ground and among the crowd. */
+  marks: MarkBatch;
+  /** Pictures over the crowd. The hero still hides the ones behind him. */
+  over: MarkBatch;
+  ribbons: RibbonBatch;
   particles: Pool<ReturnType<typeof newParticle>>;
   pose(
     x: number, y: number, z: number, sx: number, sy?: number, sz?: number, pitch?: number, yaw?: number, roll?: number,
@@ -29,13 +33,19 @@ export type Kit = {
   shine(): number;
 };
 
+/** Turns a square of marks.ts to stand up, or to face the camera. Its +z goes up. */
+export const UPRIGHT = -Math.PI / 2;
+export const FACING = -Math.PI / 2 - TILT;
+
+// On a bright field the pale core and the dark edge are what is seen, and the colour is between them.
 const BLADE = new THREE.Color(0xd23c58);
-const STEEL = new THREE.Color(0xa9c3cf);
-const BREEZE = new THREE.Color(0x7fe8c0);
+const STEEL = new THREE.Color(0x7fb4d8);
+const SKY = new THREE.Color(0x5fa8dc);
 const DUST = new THREE.Color(0xcf9a63);
 const HEAT = new THREE.Color(0xff7a2a);
-const MOSS = new THREE.Color(0xa4c25a);
+const MOSS = new THREE.Color(0x8db13c);
 const AMBER = new THREE.Color(0xffb52e);
+const LINEN = new THREE.Color(0xf7c98a);
 const RUBBLE = [new THREE.Color(COLORS.bark), new THREE.Color(0x9a6b41), DUST];
 const SPLINTERS = [CREAM, new THREE.Color(0xb98a52)];
 const CLOTH = [0x9c2f45, 0x2b7f8c, 0xd9a441, 0x6d8444].map((color) => new THREE.Color(color));
@@ -51,7 +61,7 @@ const newMark = () => ({
   extra: 0, turn: 0, follows: false,
 });
 const newFlight = () => ({ age: 0, life: 0, arrow: false, from: new THREE.Vector3(), to: new THREE.Vector3() });
-const newRain = () => ({ age: 0, life: 0, x: 0, z: 0, tilt: 0, yaw: 0 });
+const newRain = () => ({ age: 0, life: 0, x: 0, z: 0, tilt: 0, yaw: 0, ember: false });
 const newGust = () => ({ age: 0, life: 0, x: 0, y: 0, z: 0, yaw: 0, length: 0 });
 
 /** Units per second of what the basic attack throws: its damage has already been done. */
@@ -59,10 +69,13 @@ const FLIGHT_SPEED = 48;
 /** Height at which arrows fly, and at which blades cut, over the heads of most of the crowd. */
 const WAIST = 0.85;
 const OVER = 1.15;
-/** Seconds an arrow of the storm falls, and stays in the ground. */
+/** Seconds what falls from the sky takes, and stays in the ground. */
 const RAIN_FALL = 0.32;
 const RAIN_STAY = 0.45;
 const RAIN_HEIGHT = 9;
+/** Things that fall per second. */
+const ARROWS = 85;
+const EMBERS = 70;
 const PANELS = 6;
 const BACK = new THREE.Matrix4().makeTranslation(0, 0, -1);
 
@@ -86,10 +99,8 @@ const seamShape = () => drape([
 ]);
 
 export function createSkillFx(scene: THREE.Scene, kit: Kit) {
-  const { pose, glows, rings, burst, ring, shine } = kit;
-  const marks = new MarkBatch(scene, 160, 3);
+  const { pose, marks, over, burst, ring, shine } = kit;
   const arrows = new Batch(scene, mergeGeometries(arrowParts()), new THREE.MeshBasicMaterial({ vertexColors: true }), 160);
-  const sparks = new Batch(scene, new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial(), 48);
   const candles = new Batch(scene, mergeGeometries([part(tube(0.13, 0.17, 0.6, 8), COLORS.cream, [0, 0.3, 0])]), kit.solid, 24);
   // Drawn after the hero, whose depth is the only one left: the crowd never hides the panels, and
   // the ones behind him stay behind.
@@ -102,7 +113,6 @@ export function createSkillFx(scene: THREE.Scene, kit: Kit) {
   const rainPool = new Pool(96, newRain);
   const gustPool = new Pool(32, newGust);
   let clock = 0;
-  let emberDebt = 0;
   let rainDebt = 0;
   let gustDebt = 0;
 
@@ -146,8 +156,8 @@ export function createSkillFx(scene: THREE.Scene, kit: Kit) {
   const CAST: Partial<Record<SkillId, (pos: Vec, dir: Vec | undefined) => void>> = {
     lampejo(pos) {
       const { radius } = SKILLS.lampejo;
-      mark(LOOK.flash, pos, OVER, radius * 1.1, 0.42, FLAME).extra = Math.random() * TAU;
-      burst(pos, 0.9, 6, [FLAME, CREAM], 5, 0.1);
+      mark(LOOK.flash, pos, OVER, radius * 1.1, 0.42, AMBER).extra = Math.random() * TAU;
+      burst(pos, 0.9, 6, [EMBER, CREAM], 5, 0.1);
     },
     redemoinho(pos) {
       const blades = mark(LOOK.blades, pos, OVER, SKILLS.redemoinho.radius * 1.05, 0.42, STEEL);
@@ -169,7 +179,7 @@ export function createSkillFx(scene: THREE.Scene, kit: Kit) {
       kit.shake(0.2);
     },
     ventoAFavor(pos) {
-      ring(pos, 0.3, 3, 0.4, BREEZE);
+      ring(pos, 0.3, 3, 0.4, SKY);
       ring(pos, 0.2, 1.8, 0.3, CREAM);
     },
     tempestadeDeFlechas(pos) {
@@ -181,8 +191,8 @@ export function createSkillFx(scene: THREE.Scene, kit: Kit) {
   };
 
   function ignite(pos: Vec, reach: number): void {
-    ring(pos, reach * 0.3, reach * 1.5, 0.45, FLAME);
-    ring(pos, 0.1, reach, 0.3, CREAM);
+    mark(LOOK.flash, pos, 0.4, reach * 1.25, 0.45, EMBER).extra = Math.random() * TAU;
+    ring(pos, reach * 0.3, reach * 1.5, 0.45, EMBER);
     burst(pos, 0.3, 26, [EMBER, FLAME, CREAM], 9, 0.18);
     kit.shake(0.55);
   }
@@ -214,7 +224,7 @@ export function createSkillFx(scene: THREE.Scene, kit: Kit) {
       at.lerpVectors(f.from, f.to, t);
       const trail = Math.min(distance * t, 3);
       if (f.age + dt >= f.life) {
-        ring(f.to, 0.2, 0.9, 0.16, f.arrow ? CREAM : EMBER);
+        ring(f.to, 0.2, 0.9, 0.2, f.arrow ? CREAM : EMBER);
         burst(f.to, 0.7, f.arrow ? 3 : 5, f.arrow ? SPLINTERS : [EMBER, FLAME], 4, 0.09);
       }
       if (f.arrow) {
@@ -222,9 +232,8 @@ export function createSkillFx(scene: THREE.Scene, kit: Kit) {
         return;
       }
       at.y += Math.sin(t * Math.PI) * 0.35;
-      sparks.add(pose(at.x, at.y, at.z, 0.17, 0.17, 0.17, 0, f.age * 30), FLAME, 1.5);
-      glows.add(pose(at.x, at.y, at.z, 0.7), EMBER, 1.1 * shine());
-      streak(0.5, trail, EMBER, 1);
+      streak(0.6, trail, EMBER, 1);
+      over.add(pose(at.x, at.y, at.z, 0.62, 1, 0.62, FACING, 0, f.age * 20), LOOK.star, 0, EMBER, 1);
       const p = kit.particles.take(); // it leaves sparks on the way
       Object.assign(p, {
         life: randomBetween(0.18, 0.34), x: at.x, y: at.y, z: at.z, vx: randomBetween(-1, 1), vy: randomBetween(0, 2),
@@ -244,7 +253,7 @@ export function createSkillFx(scene: THREE.Scene, kit: Kit) {
     const there = presence(flown, p.left, 0.8, 1.2);
     if (p.skill === 'corteDeVento') {
       const size = radius * 1.3 * lerp(0.6, 1, there);
-      marks.add(pose(x, OVER, z, size, 1, size, 0, yaw), LOOK.moon, 0, BREEZE, there * lerp(0.6, 1, shine()));
+      marks.add(pose(x, OVER, z, size, 1, size, 0, yaw), LOOK.moon, 0, SKY, there * lerp(0.6, 1, shine()));
       return;
     }
     way.set(p.dir.x, 0, p.dir.z);
@@ -252,7 +261,6 @@ export function createSkillFx(scene: THREE.Scene, kit: Kit) {
     if (p.skill === 'flechaPerfurante') {
       const long = Math.min(flown, 4.5);
       arrow(1.6, long, AMBER, there);
-      glows.add(pose(x, WAIST, z, 0.8), AMBER, 0.7 * there * shine());
     } else {
       arrow(1, Math.min(flown, 1.8), MOSS, there);
     }
@@ -267,29 +275,24 @@ export function createSkillFx(scene: THREE.Scene, kit: Kit) {
       const oz = light.z - w.player.pos.z;
       const x = hero.x + ox * cos - oz * sin;
       const z = hero.z + ox * sin + oz * cos;
-      const beat = 1 + Math.sin(clock * 14 + ox) * 0.15;
-      sparks.add(pose(x, 0.85, z, 0.2 * beat, 0.26 * beat, 0.2 * beat, 0, clock * 5), FLAME, 1.6);
-      glows.add(pose(x, 0.09, z, SKILLS.vagalumes.contactRadius * beat), FLAME, 0.5 * shine());
+      const beat = 1 + Math.sin(clock * 14 + ox) * 0.08;
+      const y = 0.95 + Math.sin(clock * 5 + ox) * 0.1;
+      way.set(hero.z - z, 0, x - hero.x).normalize(); // they fly in a circle around him
+      at.set(x, y, z);
+      streak(0.5, 1.5, AMBER, 0.85);
+      over.add(pose(x, y, z, 0.95 * beat, 1, 0.95 * beat, FACING), LOOK.firefly, 0, AMBER, lerp(0.75, 1, shine()), clock * 60);
     }
   }
 
-  function drawEmbers({ pos, radius }: Zone, dt: number): void {
-    emberDebt += dt * 110;
-    for (; emberDebt >= 1; emberDebt--) {
-      const p = kit.particles.take();
+  /** Drops from the sky into a zone, leaning to the same side. */
+  function rain({ pos, radius }: Zone, count: number, ember: boolean): void {
+    for (let i = 0; i < count; i++) {
       const angle = Math.random() * TAU;
-      const out = radius * Math.sqrt(Math.random());
-      p.life = randomBetween(0.34, 0.42);
-      p.x = pos.x + Math.cos(angle) * out + 1.2;
-      p.y = 8;
-      p.z = pos.z + Math.sin(angle) * out;
-      p.vx = -3;
-      p.vy = -20;
-      p.vz = 0;
-      p.size = randomBetween(0.06, 0.11);
-      p.stretch = 9;
-      p.gravity = 0;
-      p.color = Math.random() < 0.5 ? EMBER : FLAME;
+      const out = radius * 0.96 * Math.sqrt(Math.random());
+      Object.assign(rainPool.take(), {
+        life: ember ? RAIN_FALL : RAIN_FALL + RAIN_STAY, x: pos.x + Math.cos(angle) * out, z: pos.z + Math.sin(angle) * out,
+        tilt: randomBetween(1.18, 1.32), yaw: (ember ? -0.9 : 0.9) + randomBetween(-0.12, 0.12), ember,
+      });
     }
   }
 
@@ -301,37 +304,37 @@ export function createSkillFx(scene: THREE.Scene, kit: Kit) {
       const flicker = 1 + Math.sin(clock * 16 + i * 2.1) * 0.2 + pulse * 0.6;
       const tall = 1 + (i % 3) * 0.25;
       candles.add(pose(x, 0, z, 1.2 * there, there * tall, 1.2 * there), WHITE);
-      sparks.add(pose(x, (0.6 * tall + 0.2) * there, z, 0.11 * there, 0.24 * flicker * there, 0.11 * there), FLAME, 1.5);
-    }
-  }
-
-  /** Arrows fall leaning to the same side, and stay in the ground for a moment. */
-  function drawStorm(zone: Zone, dt: number, there: number, pulse: number): void {
-    const { x, z } = zone.pos;
-    const strength = there * (0.75 + 0.35 * pulse) * lerp(0.7, 1, shine());
-    marks.add(pose(x, 0.1, z, zone.radius), LOOK.seam, 0.48, MOSS, strength, clock * 0.05);
-    if (zone.left < RAIN_FALL) return;
-    rainDebt += dt * 85;
-    for (; rainDebt >= 1; rainDebt--) {
-      const angle = Math.random() * TAU;
-      const out = zone.radius * 0.96 * Math.sqrt(Math.random());
-      Object.assign(rainPool.take(), {
-        life: RAIN_FALL + RAIN_STAY, x: x + Math.cos(angle) * out, z: z + Math.sin(angle) * out,
-        tilt: randomBetween(1.18, 1.32), yaw: 0.9 + randomBetween(-0.12, 0.12),
-      });
+      const high = 0.34 * flicker * there;
+      marks.add(
+        pose(x, 0.6 * tall * there + high * 0.8, z, 0.24 * there, 1, high, FACING), LOOK.fire, 0, EMBER, 1, clock + i * 1.7,
+      );
     }
   }
 
   function drawRain(dt: number): void {
     rainPool.each(dt, (r) => {
       const t = Math.min(1, r.age / RAIN_FALL);
-      const gone = clamp01((r.life - r.age) / 0.15);
       const level = Math.cos(r.tilt);
       way.set(Math.sin(r.yaw) * level, -Math.sin(r.tilt), Math.cos(r.yaw) * level);
+      if (r.ember) {
+        at.set(r.x, 0.1, r.z).addScaledVector(way, -((1 - t) * RAIN_HEIGHT) / Math.sin(r.tilt));
+        streak(0.42, 2.2, EMBER, 1);
+        if (r.age + dt >= r.life) burst(r, 0.1, 2, [EMBER, FLAME], 3.5, 0.1);
+        return;
+      }
+      const gone = clamp01((r.life - r.age) / 0.15);
       // Its tip is what reaches the ground, and goes in.
       at.set(r.x, t < 1 ? 0.05 : -0.22, r.z).addScaledVector(way, -0.5 - ((1 - t) * RAIN_HEIGHT) / Math.sin(r.tilt));
-      arrow(1.15 * gone, t < 1 ? 2.8 : 0, AMBER, 1.3);
+      arrow(1.15 * gone, t < 1 ? 2.8 : 0, AMBER, 1);
     });
+  }
+
+  /** How many of a kind of rain fall now, from what is owed since the last frame. */
+  function falling(rate: number, dt: number): number {
+    rainDebt += dt * rate;
+    const count = Math.floor(rainDebt);
+    rainDebt -= count;
+    return count;
   }
 
   function drawZones(w: World, dt: number): void {
@@ -339,15 +342,20 @@ export function createSkillFx(scene: THREE.Scene, kit: Kit) {
       const { duration, interval } = SKILLS[zone.skill];
       const there = presence(duration - zone.left, zone.left, 0.15, 0.3);
       const pulse = Math.max(0, zone.tick / interval); // 1 right after it hurts
-      if (zone.skill === 'tempestadeDeFlechas') {
-        drawStorm(zone, dt, there, pulse);
-        continue;
-      }
       const { x, z } = zone.pos;
-      glows.add(pose(x, 0.1, z, zone.radius * 1.5), EMBER, there * (0.8 + 0.6 * pulse) * shine());
-      rings.add(pose(x, 0.12, z, zone.radius), FLAME, there * (0.35 + 0.5 * pulse) * shine());
-      if (zone.skill === 'chuvaDeBrasas') drawEmbers(zone, dt);
-      else drawCandles(zone, there, pulse);
+      const bright = lerp(0.65, 1, shine());
+      const more = zone.left > RAIN_FALL;
+      if (zone.skill === 'tempestadeDeFlechas') {
+        marks.add(pose(x, 0.1, z, zone.radius), LOOK.seam, 0.48, MOSS, there * (0.8 + 0.2 * pulse) * bright, clock * 0.05);
+        if (more) rain(zone, falling(ARROWS, dt), false);
+      } else if (zone.skill === 'chuvaDeBrasas') {
+        marks.add(pose(x, 0.09, z, zone.radius * 1.08), LOOK.scorch, pulse, EMBER, there * bright, clock * 2);
+        if (more) rain(zone, falling(EMBERS, dt), true);
+      } else {
+        // The candles stand on a crochet doily, which the light goes through.
+        marks.add(pose(x, 0.09, z, zone.radius * 1.12), LOOK.lace, there, LINEN, (0.8 + 0.2 * pulse) * there * bright, clock * 0.06);
+        drawCandles(zone, there, pulse);
+      }
     }
   }
 
@@ -373,7 +381,7 @@ export function createSkillFx(scene: THREE.Scene, kit: Kit) {
 
   function drawWind(hero: Vec, moved: Vec, left: number, dt: number): void {
     const there = presence(SKILLS.ventoAFavor.duration - left, left, 0.2, 0.5);
-    marks.add(pose(hero.x, OVER, hero.z, 2), LOOK.wind, 0, BREEZE, 1.1 * there * lerp(0.6, 1, shine()), clock * 7);
+    marks.add(pose(hero.x, OVER, hero.z, 2), LOOK.wind, 0, SKY, there * lerp(0.65, 1, shine()), clock * 7);
     const speed = Math.hypot(moved.x, moved.z);
     if (speed < 0.5) return;
     gustDebt += dt * 34;
@@ -405,14 +413,14 @@ export function createSkillFx(scene: THREE.Scene, kit: Kit) {
       const t = g.age / g.life;
       at.set(g.x, g.y, g.z);
       way.set(Math.sin(g.yaw), 0, Math.cos(g.yaw));
-      streak(0.26, g.length * Math.min(1, t * 3), BREEZE, 1.3 * (1 - t));
+      streak(0.3, g.length * Math.min(1, t * 3), SKY, 1 - t * t);
     });
     markPool.each(dt, (m) => {
       const { x, z } = m.follows ? hero : m;
       const strength = m.strength * lerp(0.55, 1, shine());
       marks.add(pose(x, m.y, z, m.size * m.side, 1, m.size, 0, m.yaw), m.look, m.age / m.life, m.color, strength, m.extra + m.turn * m.age);
     });
-    for (const batch of [marks, arrows, sparks, candles, panels, seams]) batch.flush();
+    for (const batch of [arrows, candles, panels, seams]) batch.flush();
   }
 
   return {
@@ -423,7 +431,7 @@ export function createSkillFx(scene: THREE.Scene, kit: Kit) {
     /** Forgets the previous match. */
     clear(): void {
       for (const pool of [markPool, flightPool, rainPool, gustPool]) pool.clear();
-      emberDebt = rainDebt = gustDebt = 0;
+      rainDebt = gustDebt = 0;
     },
   };
 }

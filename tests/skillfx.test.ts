@@ -4,8 +4,9 @@ import { STEP } from '../src/clock';
 import { SKILLS } from '../src/sim/data';
 import type { SkillId, World, ZoneSkillId } from '../src/sim/types';
 import { createWorld } from '../src/sim/world';
-import { Batch, newParticle, Pool } from '../src/view/batches';
+import { newParticle, Pool } from '../src/view/batches';
 import { LOOK, MarkBatch } from '../src/view/marks';
+import { RibbonBatch } from '../src/view/ribbons';
 import { createSkillFx } from '../src/view/skillfx';
 
 const HERE = { x: 0, z: 0 };
@@ -22,10 +23,11 @@ beforeEach(() => {
   glow = 1;
   marked.mockClear();
   const plain = new THREE.MeshBasicMaterial();
-  const batch = () => new Batch(new THREE.Scene(), new THREE.BoxGeometry(), plain, 64);
+  const elsewhere = new THREE.Scene();
   const [position, turn, size] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
   fx = createSkillFx(scene, {
-    solid: plain, glows: batch(), rings: batch(), particles: new Pool(64, newParticle),
+    solid: plain, marks: new MarkBatch(elsewhere, 200, 3), over: new MarkBatch(elsewhere, 64, 13),
+    ribbons: new RibbonBatch(elsewhere, 8), particles: new Pool(64, newParticle),
     pose: (x, y, z, sx, sy = sx, sz = sx, pitch = 0, yaw = 0, roll = 0) =>
       new THREE.Matrix4().compose(
         position.set(x, y, z), turn.setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')), size.set(sx, sy, sz),

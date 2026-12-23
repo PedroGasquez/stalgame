@@ -6,7 +6,9 @@ import type { ClassId, Drop, Enemy, EnemyKind, Vec, World } from '../sim/types';
 import { Batch, FlashBatch, flashMaterial, newBolt, newGhost, newParticle, newRing, Pool } from './batches';
 import { createField } from './ground';
 import { addLight, HAZE } from './light';
+import { LOOK, MarkBatch } from './marks';
 import { createNumberPainter, type NumberItem } from './numbers';
+import { RibbonBatch } from './ribbons';
 import {
   box,
   CLASS_COLORS,
@@ -15,9 +17,7 @@ import {
   DEBRIS,
   DROP_COLOR,
   DROP_SHAPES,
-  EMBER,
   FLAME,
-  glowDisc,
   heroParts,
   KINDS,
   ROSE,
@@ -27,7 +27,7 @@ import {
   TURQUOISE,
   WHITE,
 } from './shapes';
-import { createSkillFx } from './skillfx';
+import { createSkillFx, FACING } from './skillfx';
 import {
   creatureMaterial, directionIndex, frameIndex, HERO_ORDER, HeroSprite, loadBulim, loadHero, SpriteBatch, SpriteSource,
   TILT,
@@ -90,11 +90,8 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
   const bright = new THREE.MeshBasicMaterial({ vertexColors: true });
   const plain = new THREE.MeshBasicMaterial();
-  const light = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false };
-  const softLight = new THREE.MeshBasicMaterial({ ...light, vertexColors: true });
-  const hardLight = new THREE.MeshBasicMaterial(light);
   const shade = new THREE.MeshBasicMaterial({
-    color: 0x1a0f14, transparent: true, opacity: 0.34, depthWrite: false,
+    color: 0x16382c, transparent: true, opacity: 0.38, depthWrite: false,
   });
   const field = createField(scene, isPhone);
 
@@ -113,9 +110,9 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     ]),
   ) as Record<Drop['kind'], Batch>;
   const shadows = new Batch(scene, flat(new THREE.CircleGeometry(1, 16)), shade, SPAWN.maxAlive + 1, 1);
-  const glows = new Batch(scene, glowDisc(), softLight, 96, 2);
-  const rings = new Batch(scene, flat(new THREE.RingGeometry(0.94, 1, 48)), hardLight, 40, 3);
-  const bolts = new Batch(scene, box().translate(0, 0, 0.5), hardLight, 40, 4);
+  const marks = new MarkBatch(scene, 360, 3);
+  const over = new MarkBatch(scene, 120, HERO_ORDER + 3);
+  const ribbons = new RibbonBatch(scene, 24);
   const particles = new Batch(scene, box(), plain, 700);
 
   const particlePool = new Pool(700, newParticle);
@@ -196,7 +193,13 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   };
 
   const shine = () => (options.glow ? 1 : 0.4);
+  /** The same for a picture that also hides what is behind: it can lose less. */
+  const strong = () => (options.glow ? 1 : 0.65);
   const flashLimit = () => (!options.glow ? SOFT_FLASH : isPhone ? PHONE_FLASH : 1);
+
+  /** The sun is on the left and in front, so shadows fall to the right and away. */
+  const shadow = (x: number, z: number, radius: number) =>
+    shadows.add(pose(x + radius * 0.18, 0.05, z - radius * 0.12, radius * 1.08, 1, radius * 0.95), WHITE);
 
   const viewOf = (e: Enemy): EnemyView => {
     let view = enemyViews.get(e);
@@ -239,7 +242,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   }
 
   const fx = createSkillFx(scene, {
-    solid, glows, rings, particles: particlePool, pose, burst, ring, shine,
+    solid, marks, over, ribbons, particles: particlePool, pose, burst, ring, shine,
     shake: (amount) => (trauma = Math.min(1, trauma + amount)),
   });
 
@@ -275,12 +278,12 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
           const aim = Math.atan2(target.x - w.player.pos.x, target.z - w.player.pos.z);
           if (heroArt.current?.attack(heroSpeed(w), e.classId)) heroYaw = aim;
           const side = held.attack(aim);
-          if (e.classId === 'aprendiz') bolt(target, CREAM, 0.13);
+          if (e.classId === 'aprendiz') bolt(target, FLAME, 0.24);
           else fx.attack(e, held.source, side);
           break;
         }
         case 'damage':
-          if (e.total !== undefined) bolt(e.pos, TURQUOISE, 0.14); // only Fagulhas adds up
+          if (e.total !== undefined) bolt(e.pos, TURQUOISE, 0.22); // only Fagulhas adds up
           if (e.crit) burst(e.pos, 0.8, 4, [FLAME], 6, 0.13);
           break;
         case 'kill': {
@@ -359,7 +362,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       view.direction = directionIndex(yaw, view.direction);
       // The walk itself is in the pictures; each creature is at a moment of its own.
       sprites.add(spot, view.direction, frameIndex(t + e.id * 0.37, sprites.frames), f * view.glare * flashLimit(), wide, tall);
-      shadows.add(pose(x, 0.05, z, radius * 1.15 * grow), WHITE);
+      shadow(x, z, radius * 1.15 * grow);
       return;
     }
     let long = wide;
@@ -390,7 +393,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       }
     }
     creatures[e.kind].addFlashing(pose(x, y, z, wide, tall, long, pitch, yaw, roll), f * view.glare * flashLimit());
-    shadows.add(pose(x, 0.05, z, radius * 1.15 * grow * (1 - y * 0.25)), WHITE);
+    shadow(x, z, radius * 1.15 * grow * (1 - y * 0.25));
   }
 
   function drawDrop(d: Drop, alpha: number): void {
@@ -416,7 +419,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     const tilt = d.kind === 'sucata' ? -0.5 : 0;
     const spin = d.kind === 'pocao' ? Math.sin(clock * 2) * 0.4 : clock * 2.2 + d.id;
     drops[d.kind].add(pose(x, y, z, size, size, size, tilt, spin), WHITE);
-    if (d.kind === 'pocao') glows.add(pose(x, 0.07, z, 1), ROSE, 0.6 * shine());
+    if (d.kind === 'pocao') marks.add(pose(x, 0.07, z, 0.95), LOOK.glow, 0, ROSE, 0.7 * strong());
   }
 
   function drawHero(w: World, dt: number): void {
@@ -443,13 +446,10 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     if (fallen) held.hide();
     else held.draw(dt, { classId, yaw: sprite?.yaw ?? heroYaw, moving, nextAttack: attackTimer });
 
-    shadows.add(pose(heroNow.x, 0.05, heroNow.z, 0.55), WHITE);
-    if (!fallen) {
+    shadow(heroNow.x, heroNow.z, 0.55);
+    if (!fallen && (classId === 'aprendiz' || classId === 'mago')) {
       const flicker = 1 + Math.sin(clock * 11) * 0.03 + Math.sin(clock * 17) * 0.02;
-      glows.add(pose(heroNow.x, 0.06, heroNow.z, 6.5 * flicker), EMBER, 0.55 * shine());
-      if (classId === 'aprendiz' || classId === 'mago') {
-        glows.add(pose(held.source.x, 0.08, held.source.z, 1.8 * flicker), FLAME, 0.45 * shine());
-      }
+      marks.add(pose(held.source.x, 0.08, held.source.z, 1.5 * flicker), LOOK.glow, 0, FLAME, 0.4 * shine());
     }
   }
 
@@ -499,7 +499,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     ringPool.each(dt, (r) => {
       const t = r.age / r.life;
       const radius = lerp(r.from, r.to, 1 - (1 - t) ** 2);
-      rings.add(pose(r.x, 0.14, r.z, radius), r.color, (1 - t) * shine());
+      marks.add(pose(r.x, 0.14, r.z, radius), LOOK.ring, 0, r.color, (1 - t * t) * strong());
     });
     boltPool.each(dt, (b) => {
       const t = b.age / b.life;
@@ -507,11 +507,13 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       const length = direction.length() || 1;
       quaternion.setFromUnitVectors(forward, direction.divideScalar(length));
       // The tail runs after the head, so a still picture reads as something thrown.
-      const tail = t * 0.75;
-      position.copy(b.from).addScaledVector(direction, length * tail);
-      const thickness = b.width * (1 - t * 0.6);
-      matrix.compose(position, quaternion, scale.set(thickness, thickness, length * (1 - tail)));
-      bolts.add(matrix, b.color, (1.5 - t) * shine());
+      const head = length * Math.min(1, 0.35 + t * 1.6);
+      const long = head - length * Math.max(0, t * 1.5 - 0.5);
+      position.copy(b.from).addScaledVector(direction, head - long / 2);
+      matrix.compose(position, quaternion, scale.set(b.width, 1, long / 2));
+      over.add(matrix, LOOK.streak, 0, b.color, strong());
+      const size = 0.75 * Math.sin(Math.PI * Math.min(1, 0.2 + t * 0.9));
+      over.add(pose(b.to.x, b.to.y, b.to.z, size, 1, size, FACING, 0, b.age * 6), LOOK.star, 0, b.color, strong());
     });
     ghostPool.each(dt, (g) => {
       const t = g.age / g.life;
@@ -576,7 +578,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       creatureArt[kind]?.loaded?.end();
     }
     for (const kind of DROP_KINDS) drops[kind].flush();
-    for (const batch of [shadows, glows, rings, bolts, particles]) batch.flush();
+    for (const batch of [shadows, marks, over, ribbons, particles]) batch.flush();
     placeCamera(dt);
     field.update(dt, heroNow);
     renderer.render(scene, camera);

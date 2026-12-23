@@ -184,16 +184,3 @@ export const DROP_SHAPES: Record<Drop['kind'], () => THREE.BufferGeometry[]> = {
     part(ball(6), 0xfff4ee, [-0.12, 0.1, 0.22], [0.07, 0.09, 0.04]),
   ],
 };
-
-/** A disc that fades to black at the edge, so additive blending makes it a soft glow. */
-export function glowDisc(): THREE.BufferGeometry {
-  const g = new THREE.RingGeometry(0, 1, 40, 8).rotateX(-Math.PI / 2);
-  const at = g.getAttribute('position');
-  const colors = new Float32Array(at.count * 3);
-  for (let i = 0; i < at.count; i++) {
-    const fade = Math.max(0, 1 - Math.hypot(at.getX(i), at.getZ(i))) ** 2;
-    colors.fill(fade, i * 3, i * 3 + 3);
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  return g;
-}
