@@ -155,6 +155,8 @@ export function createCardDrops(scene: THREE.Scene, kit: Kit, upload: (texture: 
       const reach = size * (golden ? 2.1 : 1.9) * grown;
       const fade = golden ? lerp(1, 0.5, calm) : 1 - calm;
       behind.add(pose(x, 0.75 * size, z, reach, 1, reach, FACING), LOOK.rays, 1, tone, strong() * fade, age * 0.5);
+      // The one of the Rei has a second wheel of light, of his colour, that turns the other way.
+      if (CARDS[card].from === 'rei') behind.add(pose(x, 0.75 * size, z, reach * 1.45, 1, reach * 1.45, FACING), LOOK.rays, 1, TONES.rei, strong() * fade, -age * 0.35);
     }
     const open = easeOut(clamp01((age - JUMP * 0.7) / 0.35));
     marks.add(pose(x, 0.07, z, size * 0.95), LOOK.lace, open, tone, strong(), age * 0.25);
@@ -167,6 +169,7 @@ export function createCardDrops(scene: THREE.Scene, kit: Kit, upload: (texture: 
       const tone = toneOf(card);
       burst(at, 0.5, golden ? 30 : 16, golden ? GOLDS : [tone, CREAM], golden ? 9 : 7, golden ? 0.2 : 0.16);
       ring(at, 0.4, golden ? 4.6 : 3, 0.5, tone);
+      if (CARDS[card].from === 'rei') ring(at, 0.4, 7, 0.8, TONES.rei);
       if (golden) shake(0.25);
     },
     /** The hero took one. */

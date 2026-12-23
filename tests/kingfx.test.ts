@@ -247,19 +247,19 @@ describe('o que se diz do Rei', () => {
   it('avisa que ele está chegando, e onde vai cair só no fim', () => {
     warn();
     run(1);
-    const { news, whereabouts } = fx.signs(w, 1);
-    expect([news?.of, whereabouts]).toEqual(['chegada', null]);
+    const { news, mood } = fx.signs(w, 1);
+    expect([news?.of, mood]).toEqual(['chegada', null]);
     run(WAIT - 2);
-    expect(fx.signs(w, 1)).toMatchObject({ news: null, whereabouts: w.kingFall!.pos });
+    expect(fx.signs(w, 1)).toMatchObject({ news: null, mood: 'calm', place: w.kingFall!.pos });
   });
 
   it('grita só enquanto ele está tonto, e o anel no chão conta o tempo que falta', () => {
     fight();
-    expect(fx.signs(w, 1)).toMatchObject({ chance: null, whereabouts: { mood: 'calm' } });
+    expect(fx.signs(w, 1)).toMatchObject({ chance: null, mood: 'calm', place: rei.pos });
     fight('tonto');
     run(KING.dizzy.time / 2);
     expect(fx.signs(w, 1).chance!.left).toBeCloseTo(KING.dizzy.time / 2, 1);
-    expect(fx.signs(w, 1).whereabouts!.mood).toBe('dizzy');
+    expect(fx.signs(w, 1).mood).toBe('dizzy');
     expect(drawn(KING_LOOK.dizzy)[0].at).toBeCloseTo(0.5, 1);
     run(KING.dizzy.time / 2 + 0.1);
     expect([fx.signs(w, 1).chance, drawn(KING_LOOK.dizzy)]).toEqual([null, []]);
@@ -281,7 +281,7 @@ describe('o que se diz do Rei', () => {
     expect(fx.signs(w, 1).news).toMatchObject({ of: 'derrota' });
     run(KING_END + 1.5);
     expect(posed()).toBeNull();
-    expect(fx.signs(w, 1)).toEqual({ news: null, chance: null, whereabouts: null });
+    expect(fx.signs(w, 1)).toMatchObject({ news: null, chance: null, mood: null });
   });
 
   it('uma partida nova começa sem nada dele', () => {

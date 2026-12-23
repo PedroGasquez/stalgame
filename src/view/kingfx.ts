@@ -18,10 +18,13 @@ import { TILT } from './sprites';
 
 /** What is said about him over the world, and where he is, for the arrow at the edge of the screen. */
 export type KingSigns = {
+  /** Where he is, or was beaten, or is about to fall. */
+  place: Vec;
   news: { of: 'chegada' | 'derrota'; age: number; left: number } | null;
   /** Dizzy: seconds since it started and until it ends. */
   chance: { age: number; left: number } | null;
-  whereabouts: { x: number; z: number; mood: KingMood } | null;
+  /** He is in the field, or falls in a moment, and looks like this. */
+  mood: KingMood | null;
 };
 
 const color = (hex: number) => new THREE.Color(hex);
@@ -55,6 +58,8 @@ const TIP = { away: 1.058, turn: 1.078 };
 export const FLIGHT = 0.42;
 /** Seconds that the ribbons of the arrival and of the defeat stay. */
 const NEWS = { chegada: 3.6, derrota: 3 };
+/** How far from him his reward falls, at most. */
+const REWARD_REACH = 4;
 /** Seconds that the flattened grass takes to stand up again, and the ground to close where he fell. */
 const TRACK = 4;
 const CRATER = { life: 7, size: 3.3 };
@@ -74,7 +79,7 @@ const newRoar = () => ({ age: 0, life: 0, x: 0, z: 0, reach: 0, color: DUST });
 const newCrater = () => ({ age: 0, life: 0, x: 0, z: 0, seed: 0 });
 
 export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeof createKing>) {
-  const { pose, marks, behind, over, burst, ring, shake, shine } = kit;
+  const { pose, marks, behind, burst, ring, shake, shine } = kit;
   const puffs = new Pool(72, newPuff);
   const things = new Pool(72, newThing);
   const stuck = new Pool(14, newHanger);
@@ -486,10 +491,11 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
     if (since < 0) return;
     const flashed = since / 0.55;
     const { x, z } = now;
-    if (flashed < 1) over.add(pose(x, 2.2, z + 1, 6.4, 1, 6.4, FACING), LOOK.flash, flashed, GOLD, strong(), 0.4);
     const leaving = 1 - smoothstep(since, 1, KING_END - KING_BURST);
     if (leaving <= 0) return;
     behind.add(pose(x, 1.6, z, 6.5, 1, 6.5, FACING), LOOK.rays, clamp01(since / 0.25), GOLD, 0.8 * strong() * leaving, since * 0.7);
+    // Over him and the crowd, but never over the hero.
+    if (flashed < 1) behind.add(pose(x, 2.2, z, 6.4, 1, 6.4, FACING), LOOK.flash, flashed, GOLD, strong(), 0.4);
   }
 
   function drawFlights(alpha: number, dt: number): void {
@@ -554,24 +560,24 @@ export function createKingFx(kit: Kit, danger: MarkBatch, king: ReturnType<typeo
     beforeStep,
     afterStep,
     draw,
-    /** The top of his crown, where he was last drawn. */
-    crown: king.crown,
     /** A Novelo that he spat and is still in the air: it is not on the ground yet. */
     isFlying: (e: Enemy) => flying.has(e),
+    /** Seconds until what falls here is seen: his reward comes out when his doors burst. */
+    holds: ({ x, z }: Vec) => (Math.hypot(x - now.x, z - now.z) < REWARD_REACH ? Math.max(0, KING_BURST - beaten) : 0),
     /** How dark the field is, from 0 to 1. */
     dusk: () => dusk,
     /** How many places where he is about to hit are drawn. */
     dangers: () => dangers,
     signs(w: World, alpha: number): KingSigns {
       const said = (of: 'chegada' | 'derrota', age: number) => (age > 0 && age < NEWS[of] ? { of, age, left: NEWS[of] - age } : null);
-      const signs: KingSigns = { news: said('derrota', beaten - KING_BURST) ?? said('chegada', warned), chance: null, whereabouts: null };
+      const signs: KingSigns = { place: w.kingFall?.pos ?? now, news: said('derrota', beaten - KING_BURST) ?? said('chegada', warned), chance: null, mood: null };
       if (w.status === 'won' || w.status === 'lost') return signs;
       if (w.king && bodyOf(w)) {
         const isDizzy = w.king.move === 'tonto';
         if (isDizzy) signs.chance = { age: dizzy, left: until(w.king.left, alpha) };
-        signs.whereabouts = { ...now, mood: isDizzy ? 'dizzy' : w.king.rage ? 'mad' : 'calm' };
+        signs.mood = isDizzy ? 'dizzy' : w.king.rage ? 'mad' : 'calm';
       } else if (w.kingFall && w.kingFall.left < FALL_MARK) {
-        signs.whereabouts = { ...w.kingFall.pos, mood: 'calm' };
+        signs.mood = 'calm';
       }
       return signs;
     },

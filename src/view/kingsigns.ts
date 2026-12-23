@@ -121,10 +121,9 @@ function faceSheet(): HTMLCanvasElement {
 export type View = {
   screen: Size;
   hero: HeroBox;
-  /** Where the top of his crown is on the screen, and how far he goes to each side of it. */
+  /** Where the top of his crown is on the screen, how far he goes to each side of it, and whether he is in sight. */
   crown: Point;
   half: number;
-  /** Where he is on the screen, unless he is out of it. */
   inSight: boolean;
   /** From the hero to him, as seen on the screen. */
   towards: Point;
@@ -137,14 +136,16 @@ export function createKingSigns(ctx: CanvasRenderingContext2D, { ribbon }: Pick<
   let golden: Felt | undefined;
   /** The label: how much of it is out, from 0 to 1, where it is and since when. */
   const label = { out: 0, x: 0, y: 0, angle: 0, age: 0, mood: 'calm' as KingMood };
+  /** The news go below the hero. It is settled when they start, or they would jump as he runs. */
+  let below = false;
 
   /**
    * The news on ribbons, one below the other, between the bars and the head of the hero. Those of his defeat
    * go below the feet of the hero instead, when he falls to pieces above.
    */
-  function news({ of, age, left }: NonNullable<KingSigns['news']>, { screen, hero, crown }: View): void {
+  function news({ of, age, left }: NonNullable<KingSigns['news']>, { screen, hero, crown }: View, dt: number): void {
     const { message, buttons } = kindOf(screen);
-    const below = of === 'derrota' && crown.y < hero.head;
+    if (age <= dt + 0.02) below = of === 'derrota' && crown.y < hero.head;
     const [top, bottom] = below ? [hero.feet + 12, screen.height - buttons.height] : [message.top, hero.head - 6];
     const room = { width: screen.width - message.side * 2, height: Math.max(60, bottom - top) };
     const { lines, size } = fitLines(NEWS[of], room, NEWS_SIZE[of]);
@@ -190,24 +191,24 @@ export function createKingSigns(ctx: CanvasRenderingContext2D, { ribbon }: Pick<
   }
 
   /** The round label at the edge of the screen: his face, and a tip towards him. */
-  function pointer(whereabouts: KingSigns['whereabouts'], { screen, hero, inSight, towards, still }: View, dt: number): void {
-    const wanted = !!whereabouts && !inSight;
+  function pointer(mood: KingMood | null, { screen, hero, inSight, towards, still }: View, dt: number): void {
+    const wanted = !!mood && !inSight;
     if (wanted) {
       const to = placeLabel(hero, towards, screen);
       const follow = label.out ? 1 - Math.exp(-dt * 16) : 1;
       label.x += (to.x - label.x) * follow;
       label.y += (to.y - label.y) * follow;
       label.angle = Math.atan2(towards.y, towards.x);
-      label.mood = whereabouts.mood;
+      label.mood = mood;
     }
     label.age = wanted ? label.age + dt : 0;
     label.out = clamp(label.out + (wanted ? dt : -dt) / 0.16, 0, 1);
     if (!label.out) return;
     faces ??= faceSheet();
-    const { x, y, angle, mood } = label;
-    const now = mood === 'dizzy';
+    const { x, y, angle } = label;
+    const now = label.mood === 'dizzy';
     const beat = still ? 0 : Math.sin(label.age * (now ? 14 : 5));
-    const [cloth, light] = now ? ['#ffb92e', '#fff0ad'] : mood === 'mad' ? ['#d9364a', '#ff9c8d'] : ['#9a3fcb', '#d9a6f2'];
+    const [cloth, light] = now ? ['#ffb92e', '#fff0ad'] : label.mood === 'mad' ? ['#d9364a', '#ff9c8d'] : ['#9a3fcb', '#d9a6f2'];
     ctx.save();
     ctx.translate(x, y);
     const grown = popIn(label.out) * (1 + 0.05 * beat);
@@ -242,16 +243,16 @@ export function createKingSigns(ctx: CanvasRenderingContext2D, { ribbon }: Pick<
     ctx.stroke();
     ctx.setLineDash([]);
     // His crown comes out of the label.
-    ctx.drawImage(faces, MOODS.indexOf(mood) * FACE.width, 0, FACE.width, FACE.height, -18, -28, 36, 44.2);
+    ctx.drawImage(faces, MOODS.indexOf(label.mood) * FACE.width, 0, FACE.width, FACE.height, -18, -28, 36, 44.2);
     ctx.restore();
   }
 
   return {
     draw(signs: KingSigns, view: View, dt: number): void {
       if (signs.news) faces ??= faceSheet(); // they take a moment to arrive
-      pointer(signs.whereabouts, view, dt);
+      pointer(signs.mood, view, dt);
       if (signs.chance && view.inSight) shout(signs.chance, view);
-      if (signs.news) news(signs.news, view);
+      if (signs.news) news(signs.news, view, dt);
     },
     clear(): void {
       label.out = label.age = 0;

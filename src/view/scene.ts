@@ -9,7 +9,7 @@ import { createCardDrops } from './carddrops';
 import { castProgress, createCastFx, THREAD } from './castfx';
 import { CLASS_CHANGE, createCeremony, NAME_AT } from './ceremony';
 import { createField } from './ground';
-import { createKing } from './king';
+import { createKing, KING_TOP } from './king';
 import { createKingFx } from './kingfx';
 import { KING_PICTURES } from './kingmarks';
 import { createKingSigns, underTheBar } from './kingsigns';
@@ -374,7 +374,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
           if (w.player.classLevel >= LEVELING.changeAtClassLevel - DRESSING_ROOM) heroArt.loaded?.prepare();
           break;
         case 'cardDrop':
-          cards.drop(e.card, e.pos);
+          if (!kingFx.holds(e.pos)) cards.drop(e.card, e.pos); // he bursts, and that is more than enough
           break;
         case 'cardFound':
           cards.take(e.card, w.player.pos);
@@ -489,10 +489,11 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   function drawDrop(d: Drop, alpha: number): void {
     let born = dropBirths.get(d);
     if (born === undefined) {
-      born = clock;
+      born = clock + kingFx.holds(d.pos);
       dropBirths.set(d, born);
     }
     const age = clock - born;
+    if (age < 0) return;
     if (d.kind === 'carta') {
       cards.draw(d.card!, d.pos.x, d.pos.z, age, d.id % 7);
       return;
@@ -654,17 +655,15 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   /** What is written about the Rei, and the arrow that points to him. */
   function writeKing(w: World, alpha: number, dt: number): void {
     const signs = kingFx.signs(w, alpha);
-    if (signs.whereabouts) {
-      const { x, z } = signs.whereabouts;
-      toScreen(x, KING_MIDDLE, z, kingAt);
-      const { sides, top } = IN_SIGHT;
-      // Behind the camera a point ends up beyond 1.
-      kingView.inSight = position.z < 1 && kingAt.x > sides && kingAt.x < width - sides && kingAt.y > top && kingAt.y < height - sides;
-      kingView.towards.x = x - heroNow.x;
-      kingView.towards.y = (z - heroNow.z) * Math.sin(TILT);
-    }
-    const { crown } = kingFx;
-    kingView.half = toScreen(crown.x + KING_HALF, crown.y, crown.z, kingAt).x - toScreen(crown.x, crown.y, crown.z, kingView.crown).x;
+    const { x, z } = signs.place;
+    toScreen(x, KING_MIDDLE, z, kingAt);
+    const { sides, top } = IN_SIGHT;
+    // Behind the camera a point ends up beyond 1.
+    kingView.inSight = position.z < 1 && kingAt.x > sides && kingAt.x < width - sides && kingAt.y > top && kingAt.y < height - sides;
+    kingView.towards.x = x - heroNow.x;
+    kingView.towards.y = (z - heroNow.z) * Math.sin(TILT);
+    // Not of the crown itself, which jumps on his head.
+    kingView.half = toScreen(x + KING_HALF, KING_TOP, z, kingAt).x - toScreen(x, KING_TOP, z, kingView.crown).x;
     kingView.still = !options.shake;
     kingSigns.draw(signs, kingView, dt);
   }
