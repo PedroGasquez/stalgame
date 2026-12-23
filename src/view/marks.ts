@@ -56,7 +56,21 @@ export const LOOK = {
    * Every other stripe is empty, for a second one of another colour. at: how much of it is open. extra: slides the stripes.
    */
   fan: 23,
+  /** A magnifying glass that lies on the ground. Its rim is at LENS_RIM of the square, because of the handle. */
+  lens: 24,
+  /**
+   * A piece of the trail of the skates: soft light with a stitch for each foot. at: how much of it is left.
+   * extra: how long the square is for a width of 1.
+   */
+  thread: 25,
+  /** A sewing needle that stands on its point, with its thread. */
+  needle: 26,
+  /** Stitches that run out of a point and stop at the edge. at: how far they are. extra: turn. */
+  stitches: 27,
 } as const;
+
+/** Where the rim of LOOK.lens is, for a square of 1. */
+export const LENS_RIM = 0.72;
 
 /** What a batch can show: painters written in GLSL, and the number of the look that each of them paints. */
 export type Pictures = {
@@ -503,6 +517,70 @@ const COMMON = /* glsl */ `
     float ray = smoothstep(0.42, 0.58, stripe);
     lay(tone, 0.8 * body * ray);
     lay(PALE, 0.9 * body * ray * smoothstep(0.7, 0.95, stripe) * (1.0 - smoothstep(0.0, 0.6, up)));
+  }
+
+  void lens() {
+    const float RIM = ${LENS_RIM.toFixed(2)};
+    // The handle goes to the lower right of the screen, and the light comes from the upper left.
+    float along = (vAt.x + vAt.y) * 0.7071;
+    float across = (vAt.x - vAt.y) * 0.7071;
+    float handle = max(abs(across) - 0.05, max(RIM - along, along - 0.96));
+    lay(ink, 0.85 * fill(handle - 0.022));
+    lay(vec3(0.78, 0.45, 0.2), fill(handle));
+    lay(PALE, 0.6 * fill(max(abs(across - 0.02) - 0.01, max(RIM + 0.07 - along, along - 0.92))));
+    lay(vec3(0.56, 0.92, 0.95), 0.2 * fill(r - RIM) + 0.22 * smoothstep(RIM * 0.55, RIM, r) * fill(r - RIM));
+    float from = abs(atan(across, -along));
+    lay(PALE, 0.85 * line(r - RIM * 0.83, 0.022) * fill((from - 0.5) * r));
+    lay(PALE, 0.85 * line(r - RIM * 0.83, 0.022) * fill((abs(from - 0.72) - 0.07) * r));
+    lay(ink, 0.85 * line(r - RIM, 0.042));
+    lay(tone, line(r - RIM, 0.026));
+    lay(PALE, 0.8 * line(r - RIM - 0.004, 0.008) * smoothstep(2.2, 0.4, from));
+  }
+
+  void thread() {
+    float fresh = smoothstep(0.0, 0.35, t);
+    float light = (1.0 - smoothstep(0.3, 1.0, abs(vAt.x))) * (1.0 - smoothstep(0.25, 1.0, abs(vAt.y)));
+    lay(tone, (0.3 + 0.2 * t) * light * fresh);
+    // One foot is always ahead of the other.
+    float foot = vAt.x < 0.0 ? -1.0 : 1.0;
+    float wide = 0.075 * fresh;
+    vec2 q = vec2(abs(vAt.x) - 0.32, (vAt.y - 0.2 * foot) * extra);
+    float d = length(vec2(q.x, max(abs(q.y) - 0.27 * extra, 0.0))) - wide;
+    lay(ink, 0.7 * fresh * fill(d - 0.045));
+    lay(PALE, fresh * fill(d));
+  }
+
+  void needle() {
+    float x = vAt.x;
+    float up = (vAt.y + 0.97) / 1.9; // 0 is its point
+    // Its thread leaves the eye and waves behind it.
+    float run = clamp(x / 0.8, 0.0, 1.0);
+    float path = (vAt.y - 0.67 + 0.75 * run * run - 0.16 * sin(run * 7.0)) * (1.0 - 0.35 * run);
+    float thread = max(abs(path) - 0.036, max(-x, x - 0.8));
+    lay(ink, 0.85 * fill(thread - 0.03));
+    lay(vec3(0.9, 0.27, 0.35), fill(thread));
+    float wide = 0.075 * smoothstep(0.0, 0.62, up) * sqrt(clamp((1.0 - up) / 0.1, 0.0, 1.0));
+    float body = max(abs(x) - wide, max(-up, up - 1.0));
+    lay(ink, 0.9 * fill(body - 0.03));
+    lay(tone, fill(body));
+    lay(PALE, 0.9 * fill(max(abs(x + wide * 0.4) - wide * 0.22, max(0.1 - up, up - 0.74))));
+    lay(ink, fill((length(vec2(x / 0.026, (up - 0.86) / 0.055)) - 1.0) * 0.026));
+  }
+
+  void stitches() {
+    float id;
+    vec2 q = slice(a + extra, 18.0, id);
+    float other = abs(mod(id, 2.0));
+    float out_ = easeOut(min(1.0, t * 2.2));
+    float to = mix(0.14, 0.94 - 0.13 * other, out_);
+    float from = mix(0.1, 0.56, out_);
+    from = mix(from, to, smoothstep(0.55, 1.0, t));
+    float fade = 1.0 - smoothstep(0.8, 1.0, t);
+    lay(tone, 0.42 * (1.0 - t) * (1.0 - smoothstep(0.1, 0.95, r)));
+    float d = length(vec2(q.x, q.y - clamp(q.y, from, to))) - 0.03;
+    lay(ink, 0.85 * fade * fill(d - 0.018));
+    lay(tone, fade * fill(d));
+    lay(PALE, fade * fill(d + 0.016));
   }
 `;
 

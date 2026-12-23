@@ -28,15 +28,21 @@ const SHOUT = { most: 54, width: 0.42, height: 0.08, jump: 1.25 };
 const NEXT_LINE = 0.28;
 
 /**
- * What the bars of hud.css leave free for a message above the hero, how low the bar of the Rei goes, and
- * the corner of the skill buttons, measured from the lower right one.
+ * What the bars of hud.css leave free for a message above the hero, how low the bar of the Rei goes (upright, with
+ * the items under it), and the corner of the skill buttons, measured from the lower right one.
  */
 const SCREENS = {
   wide: { message: { top: 126, side: 210 }, bar: 146, buttons: { width: 230, height: 122 } },
-  tall: { message: { top: 154, side: 12 }, bar: 182, buttons: { width: 242, height: 132 } },
+  tall: { message: { top: 194, side: 12 }, bar: 230, buttons: { width: 242, height: 132 } },
   low: { message: { top: 76, side: 282 }, bar: 128, buttons: { width: 242, height: 132 } },
 };
-const kindOf = ({ width, height }: Size) => SCREENS[height <= 480 ? 'low' : width <= 700 && height > width ? 'tall' : 'wide'];
+/** Where the row of the items ends, from the upper left corner of the screen. */
+export const WORN_ROW: Record<keyof typeof SCREENS, Size> = {
+  wide: { width: 194, height: 154 }, tall: { width: 194, height: 228 }, low: { width: 176, height: 184 },
+};
+export const screenKind = ({ width, height }: Size): keyof typeof SCREENS =>
+  height <= 480 ? 'low' : width <= 700 && height > width ? 'tall' : 'wide';
+const kindOf = (screen: Size) => SCREENS[screenKind(screen)];
 
 /** Where the bars at the top end while the one of the Rei is there. */
 export const underTheBar = (screen: Size): number => kindOf(screen).bar;
@@ -58,8 +64,8 @@ const LABEL = 38;
 export const labelOn = ({ width, height }: Size): number => clamp(Math.min(width, height) * 0.075, LABEL, 66);
 
 /**
- * Where the label that points to him goes: from the hero towards him, up to where the bars, the skill buttons
- * and the edges of the screen begin.
+ * Where the label that points to him goes: from the hero towards him, up to where the bars, the items, the skill
+ * buttons and the edges of the screen begin.
  */
 export function placeLabel(hero: HeroBox, towards: Point, screen: Size): Point {
   const { bar, buttons } = kindOf(screen);
@@ -76,11 +82,17 @@ export function placeLabel(hero: HeroBox, towards: Point, screen: Size): Point {
   if (at.y + size > hero.head && at.y - size < hero.feet && Math.abs(at.x - hero.x) < clear) {
     at.x = hero.x + (towards.x < 0 ? -clear : clear);
   }
-  // Out of the corner of the buttons by the nearest side.
+  // Out of the corners of the buttons and of the items by the nearest side.
   const free = { x: screen.width - buttons.width - size, y: screen.height - buttons.height - size };
   if (at.x > free.x && at.y > free.y) {
     if (at.x - free.x < at.y - free.y) at.x = free.x;
     else at.y = free.y;
+  }
+  const row = WORN_ROW[screenKind(screen)];
+  const past = { x: row.width + size, y: row.height + size };
+  if (at.x < past.x && at.y < past.y) {
+    if (past.x - at.x < past.y - at.y) at.x = past.x;
+    else at.y = past.y;
   }
   return at;
 }

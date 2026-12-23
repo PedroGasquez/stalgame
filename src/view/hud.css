@@ -214,7 +214,7 @@ kbd {
 @keyframes blink { 0%, 95%, 100% { transform: none; } 97.5% { transform: scaleY(0.08); } }
 
 /* What he found in this match, hanging from the window: one square of linen for each item. */
-.worn { --tile: 32px; position: absolute; top: calc(100% + 7px); left: 1px; display: flex; gap: 4px; }
+.worn { --tile: 32px; position: absolute; top: calc(100% + 7px + var(--hung, 0px)); left: 1px; display: flex; gap: 4px; }
 .worn-item {
   position: relative;
   width: var(--tile);
@@ -225,7 +225,7 @@ kbd {
   box-shadow: 0 2px 0 rgb(69 34 15 / 45%);
   animation: worn 0.45s both;
 }
-.item-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.item-svg { display: block; width: 100%; height: 100%; padding: 4%; overflow: visible; }
 /* Its level, sewn to the corner. */
 .worn-item b {
   position: absolute;
@@ -246,7 +246,7 @@ kbd {
 
 .notices {
   position: absolute;
-  top: calc(var(--edge) + 112px + env(safe-area-inset-top));
+  top: calc(var(--edge) + var(--under, 112px) + var(--row, 0px) + env(safe-area-inset-top));
   left: calc(var(--edge) + env(safe-area-inset-left));
   display: grid;
   justify-items: start;
@@ -278,8 +278,12 @@ kbd {
 @keyframes notice { from { opacity: 0; transform: translateX(-26px); } }
 @keyframes bump { 40% { transform: scale(1.35); } }
 
+@media (max-width: 700px), (max-height: 480px) {
+  #hud:has(.overlay.parcel:not([hidden])) .worn { visibility: hidden; }
+}
+
 /* They leave room for the items. */
-.top:has(.worn-item) ~ .notices { top: calc(var(--edge) + 153px + env(safe-area-inset-top)); }
+.top:has(.worn-item) ~ .notices { --row: 41px; }
 
 /* Labels of linen: the time and the sucata. */
 .clock, .sucata {
@@ -720,7 +724,7 @@ input[type='checkbox']:checked {
 .kit-row strong b { display: inline-block; padding: 0 5px 1px; font-size: 12px; }
 .kit-row .does { grid-area: does; align-self: start; font-size: 13px; font-weight: 500; line-height: 1.25; }
 .kit-row.empty { grid-template: 'art name place' auto / 46px minmax(0, 1fr) auto; min-height: 0; padding-block: 1px; border-color: transparent; background: none; }
-.kit-row.empty > .item-art { width: 32px; height: 32px; margin-left: 7px; border: 0; background: none; }
+.kit-row.empty > .item-art { width: 36px; height: 36px; margin-left: 5px; border: 0; background: none; }
 .kit-row.empty strong { align-self: center; color: var(--faded); font-weight: 600; }
 
 /* What the hero wore in the match that ended. */
@@ -825,14 +829,16 @@ input[type='checkbox']:checked {
 [data-screen='ranking'] :is(.board, .empty) { grid-row: 4; }
 [data-screen='ranking'] .main { grid-row: 5; margin-top: 14px; }
 :is([data-screen='won'], [data-screen='lost']) .panel.wide {
-  grid-template: auto auto auto auto auto minmax(0, 1fr) auto / 1fr auto auto auto 1fr;
+  grid-template: auto auto auto auto auto auto minmax(0, 1fr) auto / 1fr auto auto auto 1fr;
   column-gap: 12px;
 }
 :is([data-screen='won'], [data-screen='lost']) .panel.wide > * { grid-column: 1 / -1; }
 .panel.wide > :is(h2, dl) { justify-self: stretch; }
-:is([data-screen='won'], [data-screen='lost']) .panel.wide > .board { grid-row: 6; }
-:is([data-screen='won'], [data-screen='lost']) .panel.wide > .main { grid-area: 7 / 2; margin-top: 14px; }
-:is([data-screen='won'], [data-screen='lost']) .panel.wide > .second { grid-area: 7 / 3; margin: 14px 0 0; padding-inline: 24px; }
+:is([data-screen='won'], [data-screen='lost']) .panel.wide > .end-items { grid-row: 5; }
+:is([data-screen='won'], [data-screen='lost']) .panel.wide > h3 { grid-row: 6; }
+:is([data-screen='won'], [data-screen='lost']) .panel.wide > .board { grid-row: 7; }
+:is([data-screen='won'], [data-screen='lost']) .panel.wide > .main { grid-area: 8 / 2; margin-top: 14px; }
+:is([data-screen='won'], [data-screen='lost']) .panel.wide > .second { grid-area: 8 / 3; margin: 14px 0 0; padding-inline: 24px; }
 :is([data-screen='won'], [data-screen='lost']) .panel.wide > .second + .second { grid-column: 4; }
 
 .board {
@@ -963,7 +969,7 @@ input[type='checkbox']:checked {
 }
 .tabs button:first-child { padding-inline: 15px; }
 .tabs [aria-pressed='true'] { background: linear-gradient(#21838d, #17666f); color: #fff; text-shadow: 0 1px 1px var(--teal-deep), 0 0 3px var(--teal-deep); box-shadow: 0 3px 0 var(--ink); }
-.panel .empty { align-self: center; padding: 26px 12px; color: var(--faded); font-size: 17px; }
+.panel > .empty { align-self: center; padding: 26px 12px; color: var(--faded); font-size: 17px; }
 
 /* ---- album ---- */
 
@@ -1236,11 +1242,12 @@ input[type='checkbox']:checked {
 }
 .card.item {
   --ribbon: #22b3be;
+  --art: 118px;
+  --patch: 100px;
   display: grid;
-  grid-template: 'art place' auto 'art name' auto 'art does' 1fr 'note note' auto / 118px minmax(0, 1fr);
+  grid-template: 'art place' auto 'art name' auto 'art does' 1fr 'note note' auto / var(--art) minmax(0, 1fr);
   gap: 0 12px;
   max-width: 320px;
-  min-height: 148px;
   padding: 0 12px 0 0;
 }
 .card.item > .item-art {
@@ -1248,6 +1255,8 @@ input[type='checkbox']:checked {
   grid-area: art;
   display: grid;
   place-items: center;
+  align-self: stretch;
+  min-height: calc(var(--patch) * 1.28);
   border-right: 3px solid var(--ink);
   border-radius: 16px 0 0 16px;
   background:
@@ -1260,25 +1269,25 @@ input[type='checkbox']:checked {
   content: '';
   position: absolute;
   inset: 50% auto auto 50%;
-  width: 100px;
-  height: 100px;
-  margin: -46px 0 0 -50px;
+  width: var(--patch);
+  height: var(--patch);
+  margin: calc(var(--patch) / -2 + 5px) 0 0 calc(var(--patch) / -2);
   border: 3px solid var(--ink);
-  border-radius: 20px;
+  border-radius: 20%;
   outline: 2px dashed #d5ab6b;
   outline-offset: -8px;
   background: #fffaf0;
 }
-.card.item > .item-art svg { position: relative; width: 88px; height: 88px; margin-top: 8px; }
+.card.item > .item-art svg { position: relative; width: calc(var(--patch) - 13px); height: calc(var(--patch) - 13px); margin-top: 10px; }
 /* The bow. */
 .card.item > .item-art::after {
   content: '';
   position: absolute;
-  top: -15px;
+  top: calc(var(--patch) * -0.15);
   left: 50%;
-  width: 62px;
-  height: 45px;
-  margin-left: -31px;
+  width: calc(var(--patch) * 0.6);
+  height: calc(var(--patch) * 0.43);
+  margin-left: calc(var(--patch) * -0.3);
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-47 -35 94 68'%3E%3Cg stroke='%2345220f' stroke-width='5' stroke-linejoin='round' fill='%2325b9c4'%3E%3Cpath d='M-3 2C-14 6-20 14-22 28L-13 23L-8 30C-7 20-2 12 4 5zM3 2C14 6 20 14 22 28L13 23L8 30C7 20 2 12-4 5z'/%3E%3Cpath id='a' d='M2 0C10-24 30-37 41-28C50-20 44-2 30 3C20 7 8 6 2 0z'/%3E%3Cuse href='%23a' transform='scale(-1 1)'/%3E%3Cpath id='b' fill='%230e7085' stroke-width='3' d='M9-3C16-17 28-25 35-21C39-16 33-5 25-2C19 0 13 0 9-3z'/%3E%3Cuse href='%23b' transform='scale(-1 1)'/%3E%3Cpath fill='%2377ece8' d='M-9-8C-4-11 4-11 9-8C12-3 12 3 9 8C4 11-4 11-9 8C-12 3-12-3-9-8z'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
 }
 .card.item > small {
@@ -1325,7 +1334,7 @@ input[type='checkbox']:checked {
 .card.item:has(> em) > .item-art { border-radius: 16px 0 0; }
 /* It costs what he wears now: red, with the drawing of what leaves crossed out by a thread. */
 .card.item > .trade { background: linear-gradient(#c23524, #a02417); }
-.card.item > .rise { background: linear-gradient(#4b8a30, #35691f); }
+.card.item > .rise { background: linear-gradient(#437d2b, #35691f); }
 .trade > .item-art { position: relative; flex: none; width: 38px; height: 38px; margin-block: -1px; border: 2px solid var(--ink); border-radius: 11px; background: #fffaf0; }
 .trade > .item-art::after {
   content: '';
@@ -1333,7 +1342,7 @@ input[type='checkbox']:checked {
   inset: 0;
   background: linear-gradient(45deg, transparent calc(50% - 3.5px), #fff 0 calc(50% - 2px), #c23524 0 calc(50% + 2px), #fff 0 calc(50% + 3.5px), transparent 0);
 }
-.card.item > em :is(span, b) { color: inherit; font-size: inherit; font-weight: 700; }
+.card.item > em :is(span, b) { align-self: center; color: inherit; font-size: inherit; font-weight: 700; line-height: inherit; }
 .card.item > em b { font-weight: 800; }
 
 /* ---- the choice of class ---- */
@@ -1431,9 +1440,13 @@ input[type='checkbox']:checked {
 }
 /* With the places of the village and no room beside the name, the cards hang from the window. */
 @media (max-width: 900px), (max-height: 480px) {
-  .status:has(.equip-slot:nth-child(3)) { width: min(100%, 304px); }
+  .status:has(.equip-slot:nth-child(3)) { --hung: 34px; width: min(100%, 304px); }
   .status:has(.equip-slot:nth-child(3)) .equipped { position: absolute; top: calc(100% + 7px); left: 1px; }
-  .top:has(.equip-slot:nth-child(3)) ~ .notices { top: calc(var(--edge) + 142px + env(safe-area-inset-top)); }
+  .top:has(.equip-slot:nth-child(3)) ~ .notices { --under: 142px; }
+}
+/* On a tablet the bar of the Rei would touch the items. */
+@media (min-width: 701px) and (max-width: 900px) and (min-height: 481px) {
+  .king-bar { right: calc(var(--edge) + env(safe-area-inset-right)); left: auto; translate: none; }
 }
 
 @media (max-width: 700px) {
@@ -1493,6 +1506,14 @@ input[type='checkbox']:checked {
   }
   .card strong { align-self: end; font-size: 18px; }
   .card span { align-self: start; line-height: 1.25; }
+  .cards:has(.item) { gap: 16px; }
+  .card.item { --art: 100px; --patch: 84px; grid-template-columns: var(--art) minmax(0, 1fr); gap: 0 12px; max-width: none; min-height: 0; padding: 0 12px 0 0; }
+  .card.item > .item-art { border-radius: 13px 0 0 13px; }
+  .card.item:has(> em) > .item-art { border-radius: 13px 0 0; }
+  .card.item > small { margin: 8px 0 1px; }
+  .card.item > strong { font-size: 19px; }
+  .card.item > .does { margin: 2px 0 9px; }
+  .card.item > em { min-height: 40px; border-radius: 0 0 13px 13px; }
 
   .album { grid-template-columns: 1fr 1fr; gap: 18px 12px; }
   .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
@@ -1536,7 +1557,14 @@ input[type='checkbox']:checked {
   .king-fight .found-card { margin-top: 56px; }
   .who .equipped { position: absolute; top: calc(100% + 7px); left: 1px; }
   .equip-slot { width: 32px; height: 32px; box-shadow: 0 2px 0 rgb(69 34 15 / 45%); }
-  .notices { top: calc(var(--edge) + 142px + env(safe-area-inset-top)); }
+  /* The items are below the cards. With the Rei there the cards make two rows, and the items go below his bar. */
+  .status, .status:has(.equip-slot:nth-child(3)) { --hung: 39px; }
+  .king-fight :is(.status, .status:has(.equip-slot:nth-child(3))) { --hung: 78px; }
+  .king-fight .who .equipped { flex-wrap: wrap; width: 70px; }
+  .notices, .top:has(.equip-slot:nth-child(3)) ~ .notices { --under: 146px; }
+  .king-fight .top ~ .notices { --under: 185px; }
+  .top:has(.worn-item) ~ .toast { top: max(20%, calc(var(--edge) + 190px + env(safe-area-inset-top))); }
+  .king-fight .top:has(.worn-item) ~ .toast { top: calc(var(--edge) + 224px + env(safe-area-inset-top)); }
   .notices li:nth-child(n + 4) { display: none; }
   .mute { padding: 4px 9px; }
   .mute span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -1550,9 +1578,9 @@ input[type='checkbox']:checked {
   .overlay[data-screen='cards']:not(.big) h2 + p { margin-bottom: clamp(7px, 100vh - 742px, 92px); }
   .cards:has(.card:nth-child(5)) .card { min-height: 62px; padding-block: 5px; }
   .cards:has(.card:nth-child(5)) .card small { margin-block: -5px; }
-  :is([data-screen='won'], [data-screen='lost']) .panel.wide { grid-template: auto auto auto auto auto minmax(0, 1fr) auto auto / 1fr auto; column-gap: 10px; }
-  :is([data-screen='won'], [data-screen='lost']) .panel.wide > .main { grid-area: 7 / 1 / auto / -1; justify-self: stretch; }
-  :is([data-screen='won'], [data-screen='lost']) .panel.wide > .second { grid-area: 8 / 1; justify-self: stretch; margin-top: 12px; padding-inline: 14px; font-size: 17px; }
+  :is([data-screen='won'], [data-screen='lost']) .panel.wide { grid-template: auto auto auto auto auto auto minmax(0, 1fr) auto auto / 1fr auto; column-gap: 10px; }
+  :is([data-screen='won'], [data-screen='lost']) .panel.wide > .main { grid-area: 8 / 1 / auto / -1; justify-self: stretch; }
+  :is([data-screen='won'], [data-screen='lost']) .panel.wide > .second { grid-area: 9 / 1; justify-self: stretch; margin-top: 12px; padding-inline: 14px; font-size: 17px; }
   :is([data-screen='won'], [data-screen='lost']) .panel.wide > .second + .second { grid-column: 2; }
   .panel .tagline { padding-inline: 13px; font-size: 14px; text-wrap: balance; }
   .found-card { grid-template-columns: 136px minmax(0, 206px); top: calc(var(--edge) + 106px + env(safe-area-inset-top)); }
@@ -1592,7 +1620,8 @@ input[type='checkbox']:checked {
   .king-art { bottom: -5px; width: 54px; }
   .king-fight .toast { top: calc(var(--edge) + 112px + env(safe-area-inset-top)); }
   .king-fight .found-card { margin-top: 0; }
-  .notices { top: calc(var(--edge) + 107px + env(safe-area-inset-top)); }
+  .notices { --under: 107px; }
+  .worn { --tile: 28px; }
   .notices li:nth-child(n + 3) { display: none; }
 
   /* The classes at the left and the table at the right. */
@@ -1607,15 +1636,15 @@ input[type='checkbox']:checked {
 
   /* The result at the left and the ranking at the right. */
   :is([data-screen='won'], [data-screen='lost']) .panel.wide {
-    grid-template: auto auto auto auto auto 1fr / minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 2.9fr);
+    grid-template: auto auto auto auto auto auto 1fr / minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 2.9fr);
     width: min(100%, 860px);
   }
-  :is([data-screen='won'], [data-screen='lost']) .panel.wide > :is(p, dl) { grid-column: 1 / 3; }
+  :is([data-screen='won'], [data-screen='lost']) .panel.wide > :is(p, dl, .end-items) { grid-column: 1 / 3; }
   :is([data-screen='won'], [data-screen='lost']) .panel.wide > dl { grid-row: 4; gap: 6px; }
   :is([data-screen='won'], [data-screen='lost']) .panel.wide > h3 { grid-area: 2 / 3; margin: 5px 0 6px; }
-  :is([data-screen='won'], [data-screen='lost']) .panel.wide > .board { grid-area: 3 / 3 / 7 / 3; }
-  :is([data-screen='won'], [data-screen='lost']) .panel.wide > .main { grid-area: 5 / 1 / 5 / 3; justify-self: center; margin-top: 0; }
-  :is([data-screen='won'], [data-screen='lost']) .panel.wide > .second { grid-area: 6 / 1; place-self: start stretch; margin-top: 10px; padding-inline: 10px; font-size: 16px; }
+  :is([data-screen='won'], [data-screen='lost']) .panel.wide > .board { grid-area: 3 / 3 / 8 / 3; }
+  :is([data-screen='won'], [data-screen='lost']) .panel.wide > .main { grid-area: 6 / 1 / 6 / 3; justify-self: center; margin-top: 0; }
+  :is([data-screen='won'], [data-screen='lost']) .panel.wide > .second { grid-area: 7 / 1; place-self: start stretch; margin-top: 10px; padding-inline: 10px; font-size: 16px; }
   :is([data-screen='won'], [data-screen='lost']) .panel.wide > .second + .second { grid-column: 2; }
   :is([data-screen='won'], [data-screen='lost']) .ranking :is(.name, .long) { display: none; }
   :is([data-screen='won'], [data-screen='lost']) .ranking th { text-transform: capitalize; }
@@ -1648,6 +1677,17 @@ input[type='checkbox']:checked {
   .card small { margin-bottom: 2px; padding-block: 3px 5px; }
   .card strong { font-size: 17px; }
   .card span { font-size: 13px; line-height: 1.25; }
+  .card.item { --art: 80px; --patch: 68px; gap: 0 10px; padding: 0 10px 0 0; }
+  .card.item > small { margin: 7px 0 1px; font-size: 13px; }
+  .card.item > small b { font-size: 12px; }
+  .card.item > strong { font-size: 17px; }
+  .card.item > .does { margin: 2px 0 8px; }
+  .card.item > em { min-height: 38px; font-size: 13px; }
+  .trade > .item-art { width: 32px; height: 32px; border-radius: 9px; }
+  .kit { grid-template-columns: 1fr 1fr; }
+  .kit-row { min-height: 54px; }
+  .end-items { gap: 6px; margin-bottom: 9px; }
+  .end-items li { width: 34px; height: 34px; border-radius: 9px; }
 
   /* The picture on the left, the words on the right. */
   .album { grid-template-columns: repeat(3, minmax(0, 1fr)); }

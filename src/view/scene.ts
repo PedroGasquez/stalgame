@@ -9,15 +9,17 @@ import { createCardDrops } from './carddrops';
 import { castProgress, createCastFx, THREAD } from './castfx';
 import { CLASS_CHANGE, createCeremony, NAME_AT } from './ceremony';
 import { createField } from './ground';
+import { createItemFx } from './itemfx';
 import { createKing, KING_TOP } from './king';
 import { createKingFx } from './kingfx';
 import { KING_PICTURES } from './kingmarks';
-import { createKingSigns, underTheBar } from './kingsigns';
+import { createKingSigns, placeLabel, underTheBar } from './kingsigns';
 import { Pace } from './pace';
 import { addLight, DUSK, HAZE } from './light';
 import { LOOK, MarkBatch } from './marks';
 import { CastTotals, createNumberPainter, type NumberItem, type TotalItem } from './numbers';
-import { createOverlay, TOTAL_LIFE } from './overlay';
+import { createOverlay, type Point, TOTAL_LIFE } from './overlay';
+import { createParcelSigns } from './parcelsigns';
 import { RibbonBatch } from './ribbons';
 import {
   box,
@@ -84,6 +86,8 @@ const TOP_BARS = 64;
 const KING_MIDDLE = 2;
 const KING_HALF = 2.1;
 const IN_SIGHT = { sides: 14, top: 44 };
+/** Of a parcel, above the ground. */
+const PARCEL_MIDDLE = 0.8;
 /** How much nearer the camera comes in the class change. */
 const ZOOM = 0.24;
 
@@ -109,6 +113,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const paintNumbers = createNumberPainter(overlayCtx);
   const written = createOverlay(overlayCtx);
   const kingSigns = createKingSigns(overlayCtx, written);
+  const parcelSigns = createParcelSigns(overlayCtx);
   const totals = new CastTotals(TOTAL_LIFE);
 
   // Materials and shapes live as long as the page: a new match reuses them all.
@@ -219,6 +224,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const headAt = { x: 0, y: 0 };
   const totalAt = { x: 0, y: 0 };
   const kingAt = { x: 0, y: 0 };
+  const pointAt = { x: 0, y: 0 };
   const heroBox = { x: 0, head: 0, feet: 0, half: 0 };
   const screen = { width: 1, height: 1 };
   const kingView = { screen, hero: heroBox, crown: { x: 0, y: 0 }, half: 0, towards: { x: 0, y: 0 }, inSight: false, still: false };
@@ -294,6 +300,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const ceremony = createCeremony(kit);
   const kingFx = createKingFx(kit, danger, createKing(scene, renderer));
   const cards = createCardDrops(scene, kit, upload);
+  const itemFx = createItemFx(kit);
 
   /** A quick streak of light from the lantern to where the hit landed. */
   function bolt(to: Vec, color: THREE.Color, thickness: number): void {
@@ -385,6 +392,13 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
           break;
         case 'parcelOpened':
           cards.parcelOpen(e.pos);
+          break;
+        case 'lupa':
+        case 'agulha':
+        case 'bolsos':
+        case 'itemEquipped':
+          itemFx.event(e, w.player.pos);
+          if (e.type === 'itemEquipped') parcelSigns.equip(e.id);
           break;
         case 'angered':
           anger(e.pos);
@@ -666,20 +680,44 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     return totalAt;
   };
 
-  /** What is written about the Rei, and the arrow that points to him. */
+  /** Whether a point of the world is on the screen, away from its edges and from the bars at the top. */
+  function inSight(x: number, y: number, z: number): boolean {
+    const { sides, top } = IN_SIGHT;
+    toScreen(x, y, z, pointAt);
+    // Behind the camera a point ends up beyond 1.
+    return position.z < 1 && pointAt.x > sides && pointAt.x < width - sides && pointAt.y > top && pointAt.y < height - sides;
+  }
+  /** From the hero to a place on the ground, as seen on the screen. */
+  const towards = (x: number, z: number): Point => ({ x: x - heroNow.x, y: (z - heroNow.z) * Math.sin(TILT) });
+
+  /** What is written about the Rei and about the parcels, and the arrows that point to them. */
   function writeKing(w: World, alpha: number, dt: number): void {
     const signs = kingFx.signs(w, alpha);
     const { x, z } = signs.place;
-    toScreen(x, KING_MIDDLE, z, kingAt);
-    const { sides, top } = IN_SIGHT;
-    // Behind the camera a point ends up beyond 1.
-    kingView.inSight = position.z < 1 && kingAt.x > sides && kingAt.x < width - sides && kingAt.y > top && kingAt.y < height - sides;
-    kingView.towards.x = x - heroNow.x;
-    kingView.towards.y = (z - heroNow.z) * Math.sin(TILT);
+    kingView.inSight = inSight(x, KING_MIDDLE, z);
+    kingView.towards = towards(x, z);
     // Not of the crown itself, which jumps on his head.
     kingView.half = toScreen(x + KING_HALF, KING_TOP, z, kingAt).x - toScreen(x, KING_TOP, z, kingView.crown).x;
     kingView.still = !options.shake;
     kingSigns.draw(signs, kingView, dt);
+    writeParcels(w, signs.mood && !kingView.inSight ? placeLabel(heroBox, kingView.towards, screen) : undefined, dt);
+  }
+
+  /** The tag that points to the nearest parcel out of sight, away from the label of the Rei. */
+  function writeParcels(w: World, king: Point | undefined, dt: number): void {
+    let nearest = Infinity;
+    let far: Drop | undefined;
+    for (const d of w.drops) {
+      if (d.kind !== 'embrulho' || inSight(d.pos.x, PARCEL_MIDDLE, d.pos.z)) continue;
+      const away = Math.hypot(d.pos.x - heroNow.x, d.pos.z - heroNow.z);
+      if (away >= nearest) continue;
+      nearest = away;
+      far = d;
+    }
+    parcelSigns.draw({
+      screen, hero: heroBox, king, royal: !!far && far.value > 0, still: !options.shake,
+      towards: far && towards(far.pos.x, far.pos.z),
+    }, dt);
   }
 
   /** Numbers, names and bars, over the world. */
@@ -724,6 +762,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     heroMoved.z = (w.player.pos.z - heroBefore.z) / STEP;
     fx.draw(w, heroNow, heroMoved, alpha, dt, w.status === 'playing' ? dt : 0);
     castFx.draw(w, heroNow, alpha, dt);
+    itemFx.draw(w, heroNow, dt);
     ceremony.draw(heroNow, dt);
     kingFx.draw(w, alpha, dt, flashLimit());
     puffSteam(w, dt);
@@ -781,7 +820,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     cameraFollows = false;
     heroArt.loaded?.reset();
     held.reset();
-    for (const part of [fx, castFx, ceremony, kingFx, kingSigns, totals, cards]) part.clear();
+    for (const part of [fx, castFx, ceremony, kingFx, kingSigns, totals, cards, itemFx, parcelSigns]) part.clear();
   }
 
   resize();
