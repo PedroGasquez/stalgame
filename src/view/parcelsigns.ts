@@ -52,25 +52,24 @@ const HOLD = 0.35;
 const FLY = 0.38;
 const TILE = 50;
 
-/** A drawing that arrives a moment later. */
-function pictureOf(art: string, width: number, height: number): HTMLImageElement {
+/** A drawing painted a moment later, only once: an SVG drawn at every frame would be painted again at every frame. */
+function pictureOf(art: string, width: number, height: number): HTMLCanvasElement {
+  const dense = Math.min(3, Math.ceil(devicePixelRatio || 1));
+  const paper = document.createElement('canvas');
+  [paper.width, paper.height] = [width * dense, height * dense];
   const picture = new Image();
+  picture.onload = () => paper.getContext('2d')!.drawImage(picture, 0, 0, paper.width, paper.height);
   // Without a size of its own, some browsers paint nothing.
-  const sized = art.replace('<svg ', `<svg ${art.includes('xmlns=') ? '' : 'xmlns="http://www.w3.org/2000/svg" '}width="${width}" height="${height}" `);
+  const sized = art.replace('<svg ', `<svg ${art.includes('xmlns=') ? '' : 'xmlns="http://www.w3.org/2000/svg" '}width="${paper.width}" height="${paper.height}" `);
   picture.src = `data:image/svg+xml,${encodeURIComponent(sized)}`;
-  return picture;
+  return paper;
 }
 
 export function createParcelSigns(ctx: CanvasRenderingContext2D) {
-  let parcels: HTMLImageElement[] | undefined;
+  let parcels: HTMLCanvasElement[] | undefined;
   /** The tag: how much of it is out, from 0 to 1, where it is and since when. */
   const tag = { out: 0, x: 0, y: 0, angle: 0, age: 0, royal: false };
-  let worn: { picture: HTMLImageElement; age: number } | null = null;
-
-  /** Drawn only when it has arrived: some browsers fail with a picture that has not. */
-  const paint = (picture: HTMLImageElement, x: number, y: number, width: number, height: number) => {
-    if (picture.complete && picture.naturalWidth) ctx.drawImage(picture, x, y, width, height);
-  };
+  let worn: { picture: HTMLCanvasElement; age: number } | null = null;
 
   function pointer({ screen, hero, towards, royal, king, still }: View, dt: number): void {
     if (towards) {
@@ -84,7 +83,7 @@ export function createParcelSigns(ctx: CanvasRenderingContext2D) {
     tag.age = towards ? tag.age + dt : 0;
     tag.out = clamp(tag.out + (towards ? dt : -dt) / 0.16, 0, 1);
     if (!tag.out) return;
-    parcels ??= [false, true].map((one) => pictureOf(parcelArt(one), 100, 140));
+    parcels ??= [false, true].map((one) => pictureOf(parcelArt(one), 42, 59));
     const { angle } = tag;
     // It tugs towards the parcel twice, and then waits a moment.
     const tug = still ? 0 : 5 * Math.max(0, Math.sin(tag.age * 9)) * (tag.age % 2.1 < 0.7 ? 1 : 0);
@@ -134,7 +133,7 @@ export function createParcelSigns(ctx: CanvasRenderingContext2D) {
     disc(3.4, INK, 20.5);
     disc(1.7, LINEN, 20.5);
     // Its bow comes out of the tag.
-    paint(parcels[tag.royal ? 1 : 0], Math.cos(angle) * -1.5 - 15, Math.sin(angle) * -1.5 - 23.5, 30, 42);
+    ctx.drawImage(parcels[tag.royal ? 1 : 0], Math.cos(angle) * -1.5 - 15, Math.sin(angle) * -1.5 - 23.5, 30, 42);
     ctx.restore();
   }
 
@@ -167,14 +166,14 @@ export function createParcelSigns(ctx: CanvasRenderingContext2D) {
     square(0, 'rgba(58, 29, 18, 0.45)', 3);
     square(0, INK);
     square(-3, LINEN);
-    paint(picture, -21, -21, 42, 42);
+    ctx.drawImage(picture, -21, -21, 42, 42);
     ctx.restore();
   }
 
   return {
     /** The hero put on this one. */
     equip(id: ItemId): void {
-      worn = { picture: pictureOf(itemArt(id), 128, 128), age: 0 };
+      worn = { picture: pictureOf(itemArt(id), 42, 42), age: 0 };
     },
     draw(view: View, dt: number): void {
       pointer(view, dt);

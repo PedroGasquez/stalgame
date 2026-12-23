@@ -524,6 +524,7 @@ kbd {
   max-width: min(86vw, 480px);
   translate: -50%;
   text-align: center;
+  text-wrap: balance;
 }
 .toast { top: 20%; opacity: 0; }
 .toast.show { animation: toast 2.6s both; }
@@ -1510,7 +1511,8 @@ input[type='checkbox']:checked {
     translate: none;
   }
   .top:has(.equip-slot:nth-child(3)) ~ .king-bar { left: calc(var(--edge) + 158px + env(safe-area-inset-left)); min-width: 0; }
-  .king-fight .toast { top: max(20%, calc(var(--edge) + 150px + env(safe-area-inset-top))); }
+  .toast { padding: 6px 26px 7px; font-size: 18px; }
+  .king-fight .toast { top: max(20%, calc(var(--edge) + 150px + env(safe-area-inset-top))); max-width: 94vw; padding-inline: 22px; font-size: 15px; }
   .who .equipped { position: absolute; top: calc(100% + 7px); left: 1px; }
   .equip-slot { width: 32px; height: 32px; box-shadow: 0 2px 0 rgb(69 34 15 / 45%); }
   /* The items are below the cards. */
@@ -1557,6 +1559,8 @@ input[type='checkbox']:checked {
   .class-name { font-size: 15px; }
   .equip-slot { width: 24px; height: 24px; }
   .hint { bottom: 7%; max-width: 350px; font-size: 14px; }
+  .toast { padding: 6px 26px 7px; font-size: 18px; }
+  .king-fight .toast { font-size: 15px; }
   .king-bar { bottom: calc(6px + env(safe-area-inset-bottom)); width: min(300px, 100vw - 2 * (var(--edge) + 248px)); }
   .king-life { height: 21px; }
   .notices { --under: 107px; }
@@ -1689,6 +1693,16 @@ input[type='checkbox']:checked {
 }
 /* Small phones. */
 @media (max-width: 700px) and (max-height: 760px) and (orientation: portrait) {
+  /* The longest choice of a parcel, with what each item replaces, takes the whole screen. */
+  #hud:has(.overlay.parcel:not([hidden])) .top { visibility: hidden; }
+  .overlay[data-screen='cards'].parcel h2 { padding-inline: 26px; font-size: 19px; }
+  .card.item { --art: 80px; --patch: 68px; }
+  .card.item > small { margin: 5px 0 0; font-size: 13px; }
+  .card.item > small b { font-size: 12px; }
+  .card.item > strong { font-size: 17px; }
+  .card.item > .does { margin: 1px 0 7px; font-size: 13px; line-height: 1.25; }
+  .card.item > em { min-height: 36px; font-size: 14px; }
+  .trade > .item-art { width: 32px; height: 32px; }
   .overlay.big[data-screen='cards'] h2 { font-size: 21px; }
   .paths { gap: 17px; }
   .path { grid-template-columns: 96px 1fr; gap: 5px 10px; }
