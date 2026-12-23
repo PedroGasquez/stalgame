@@ -31,7 +31,7 @@ beforeEach(() => {
 
 describe('cartões de escolha', () => {
   it('ignora clique e tecla logo depois de aparecer', () => {
-    gainXp(w, 20);
+    gainXp(w, 25);
     hud.update(w, false);
     expect(cards()).toHaveLength(5);
     cards()[2].click();
@@ -55,7 +55,7 @@ describe('cartões de escolha', () => {
   });
 
   it('vitória com escolhas pendentes mostra o fim, não os cartões', () => {
-    gainXp(w, 20);
+    gainXp(w, 25);
     w.status = 'won';
     hud.update(w, false);
     vi.advanceTimersByTime(310);
@@ -66,7 +66,7 @@ describe('cartões de escolha', () => {
   });
 
   it('com o jogo pausado os números não escolhem', () => {
-    gainXp(w, 20);
+    gainXp(w, 25);
     hud.update(w, true);
     vi.advanceTimersByTime(310);
     press('Digit1');
@@ -75,10 +75,24 @@ describe('cartões de escolha', () => {
   });
 });
 
+describe('textos dos cartões', () => {
+  it('a troca de classe avisa que a Força vira Mente', () => {
+    gainXp(w, 200);
+    while (w.pendingKinds[0] !== 'class') choose(w, 0);
+    hud.update(w, false);
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0].textContent).toContain('Seus pontos de Força viram Mente');
+    choose(w, 0);
+    hud.update(w, false);
+    expect(cards()).toHaveLength(4);
+    expect(overlay().textContent).not.toContain('Força');
+  });
+});
+
 describe('toque nos cartões', () => {
   const focusAfterLevelUp = (coarse: boolean) => {
     vi.stubGlobal('matchMedia', () => ({ matches: coarse }));
-    gainXp(w, 20);
+    gainXp(w, 25);
     hud.update(w, false);
     vi.unstubAllGlobals();
     return document.activeElement;

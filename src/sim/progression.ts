@@ -1,5 +1,5 @@
 import { HERO, LEVELING } from './data';
-import type { Choice, SkillId, Stat, World } from './types';
+import type { Choice, Player, SkillId, Stat, World } from './types';
 
 const STAT_NAMES: Record<Stat, string> = {
   forca: 'Força',
@@ -16,6 +16,8 @@ const SKILL_NAMES: Record<SkillId, string> = {
   circuloDeVelas: 'Círculo de Velas',
 };
 
+type PendingKind = World['pendingKinds'][number];
+
 /** Automatic skills that a class level can teach. */
 const LEARNABLE: SkillId[] = ['fagulhas', 'vagalumes'];
 
@@ -27,17 +29,16 @@ export function classXpToNext(level: number): number {
   return Math.round(LEVELING.classXp * LEVELING.classGrowth ** (level - 1));
 }
 
-const statChoices = (): Choice[] =>
-  (Object.keys(STAT_NAMES) as Stat[]).map((stat) => ({
-    id: `stat:${stat}`,
-    kind: 'stat',
-    label: `${STAT_NAMES[stat]} +1`,
-  }));
+/** One option per attribute the class uses: Força does nothing for an Acendedora. */
+const statChoices = ({ classId }: Player): Choice[] =>
+  (Object.keys(STAT_NAMES) as Stat[])
+    .filter((stat) => stat !== 'forca' || classId !== 'acendedora')
+    .map((stat) => ({ id: `stat:${stat}`, kind: 'stat', label: `${STAT_NAMES[stat]} +1` }));
 
 /** Distinct random options among new skills, upgrades and attributes. */
 function classLevelChoices(w: World): Choice[] {
   const { skills } = w.player;
-  const pool = statChoices();
+  const pool = statChoices(w.player);
   for (const id of LEARNABLE) {
     if (skills[id] !== undefined) continue;
     pool.push({ id: `skill:${id}`, kind: 'skill', label: `Aprender ${SKILL_NAMES[id]}` });
@@ -57,11 +58,15 @@ function classLevelChoices(w: World): Choice[] {
   );
 }
 
-function queue(w: World, kind: World['pendingKinds'][number]): void {
+function choicesFor(w: World, kind: PendingKind): Choice[] {
+  if (kind === 'attribute') return statChoices(w.player);
+  if (kind === 'classLevel') return classLevelChoices(w);
+  return [{ id: 'class:acendedora', kind: 'class', label: 'Virar Acendedora' }];
+}
+
+function queue(w: World, kind: PendingKind): void {
   w.pendingKinds.push(kind);
-  if (kind === 'attribute') w.pending.push(statChoices());
-  else if (kind === 'classLevel') w.pending.push(classLevelChoices(w));
-  else w.pending.push([{ id: 'class:acendedora', kind: 'class', label: 'Virar Acendedora' }]);
+  w.pending.push(choicesFor(w, kind));
 }
 
 function grantCircle(w: World): void {
@@ -107,6 +112,8 @@ export function gainXp(w: World, amount: number): void {
 function becomeAcendedora(w: World): void {
   const { player } = w;
   player.classId = 'acendedora';
+  player.stats.mente += player.stats.forca - HERO.startingStat;
+  player.stats.forca = HERO.startingStat;
   player.skills.chuvaDeBrasas = 1;
   grantCircle(w);
   for (let level = 2; level <= player.classLevel; level++) queue(w, 'classLevel');
@@ -136,7 +143,7 @@ export function choose(w: World, index: number): void {
   apply(w, choice);
   w.pending.shift();
   w.pendingKinds.shift();
-  // Options rolled while waiting in the queue may be stale by now.
-  if (w.pendingKinds[0] === 'classLevel') w.pending[0] = classLevelChoices(w);
-  if (!w.pending.length) w.status = 'playing';
+  // Options made while waiting in the queue may be stale by now.
+  if (w.pendingKinds.length) w.pending[0] = choicesFor(w, w.pendingKinds[0]);
+  else w.status = 'playing';
 }

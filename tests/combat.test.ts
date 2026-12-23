@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { damageRoll, hitEnemy, nearestEnemy } from '../src/sim/combat';
 import { enemyHp, spawnEnemy, spawnRate } from '../src/sim/enemies';
 import { Grid } from '../src/sim/grid';
+import { choose } from '../src/sim/progression';
 import { createRng } from '../src/sim/rng';
 import type { EnemyKind, Intent, World } from '../src/sim/types';
 import { createWorld, step } from '../src/sim/world';
@@ -115,10 +116,10 @@ describe('ataque básico', () => {
 
 describe('criaturas', () => {
   it('ritmo de nascimento e HP sobem com o tempo', () => {
-    expect(spawnRate(0)).toBe(1.5);
-    expect(spawnRate(600)).toBe(16.5);
-    expect(enemyHp('bulim', 0)).toBe(20);
-    expect(enemyHp('relojim', 60)).toBe(61);
+    expect(spawnRate(0)).toBe(0.4);
+    expect(spawnRate(600)).toBe(12.4);
+    expect(enemyHp('bulim', 0)).toBe(10);
+    expect(enemyHp('relojim', 60)).toBe(62);
   });
 
   it('nascem num anel de 16 a 20 e dentro da arena, mesmo na borda', () => {
@@ -126,9 +127,10 @@ describe('criaturas', () => {
       const w = createWorld(3);
       w.player.pos.x = x;
       w.player.attackTimer = Infinity; // a level-up would pause the match and the checks
+      w.player.hp = Infinity;
       let born = 0;
       let seen = w.nextId;
-      run(w, 20, () => {
+      run(w, 40, () => {
         for (const e of w.enemies.filter((e) => e.id >= seen)) {
           born++;
           const d = Math.hypot(e.pos.x - x, e.pos.z);
@@ -204,6 +206,19 @@ describe('criaturas', () => {
 });
 
 describe('vida e fim de partida', () => {
+  it('quem só anda em círculos pequenos passa do primeiro minuto e sobe de nível', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const w = createWorld(seed);
+      while (w.time < 65 && w.status !== 'lost') {
+        if (w.status === 'choosing') choose(w, w.pending[0].length - 1); // Sorte: no help to survive
+        const angle = w.time * 2.5; // a circle of about 2 units
+        step(w, { ...still, move: { x: Math.cos(angle), z: Math.sin(angle) } }, DT);
+      }
+      expect(w.status, `seed ${seed}`).toBe('playing');
+      expect(w.player.baseLevel).toBeGreaterThanOrEqual(2);
+    }
+  });
+
   it('contato repetido respeita 0,5 s', () => {
     const w = createWorld(1);
     sturdy(w, 'bulim', 0.5);
@@ -212,14 +227,14 @@ describe('vida e fim de partida', () => {
       hits += w.events.filter((ev) => ev.type === 'playerHit').length;
     });
     const lost = w.player.maxHp - w.player.hp;
-    expect(lost).toBeGreaterThanOrEqual(12);
-    expect(lost).toBeLessThanOrEqual(18);
-    expect(hits * 6).toBe(lost);
+    expect(lost).toBeGreaterThanOrEqual(8);
+    expect(lost).toBeLessThanOrEqual(12);
+    expect(hits * 4).toBe(lost);
   });
 
   it('HP em zero vira "lost" e não fica negativo', () => {
     const w = createWorld(1);
-    w.player.hp = 5;
+    w.player.hp = 3;
     sturdy(w, 'bulim', 0.5);
     step(w, still, DT);
     expect(w.status).toBe('lost');

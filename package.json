@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "smoke": "npm run build && node scripts/smoke.mjs",
+    "balance": "node scripts/balance.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

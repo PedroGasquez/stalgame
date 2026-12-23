@@ -19,18 +19,18 @@ export const HERO_RADIUS = 0.5;
 
 export const ENEMIES = {
   // speed is the dash speed for creatures that rest; rest and dash are seconds.
-  bulim: { hp: 20, speed: 1.6, damage: 6, xp: 4, radius: 0.5, unlockAt: 0, rest: 0, dash: 0 },
+  bulim: { hp: 10, speed: 1.6, damage: 4, xp: 3, radius: 0.5, unlockAt: 0, rest: 0, dash: 0 },
   novelo: { hp: 10, speed: 3.6, damage: 4, xp: 3, radius: 0.4, unlockAt: 60, rest: 0, dash: 0 },
   relojim: { hp: 45, speed: 7, damage: 10, xp: 8, radius: 0.7, unlockAt: 180, rest: 1, dash: 0.6 },
 };
 
 /** Creature HP is multiplied by this every minute. */
-export const ENEMY_HP_GROWTH_PER_MINUTE = 1.35;
+export const ENEMY_HP_GROWTH_PER_MINUTE = 1.38;
 
 export const SPAWN = {
   /** Creatures per second at the start, and how much that grows every minute. */
-  baseRate: 1.5,
-  ratePerMinute: 1.5,
+  baseRate: 0.4,
+  ratePerMinute: 1.2,
   minDistance: 16,
   maxDistance: 20,
   maxAlive: 300,
@@ -41,7 +41,7 @@ export const CONTACT_COOLDOWN = 0.5;
 
 export const DAMAGE = {
   base: 12,
-  perBaseLevel: 1.12,
+  perBaseLevel: 1.2,
   perStat: 0.1,
   /** The roll is uniform in [minSpread, minSpread + spread). */
   minSpread: 0.9,
@@ -62,7 +62,7 @@ export const BASIC_ATTACK = {
 
 export const LEVELING = {
   /** XP to leave level 1, and how much the requirement grows per level. */
-  baseXp: 20,
+  baseXp: 25,
   baseGrowth: 1.35,
   classXp: 15,
   classGrowth: 1.3,
@@ -97,8 +97,11 @@ export const SKILLS = {
     orbitRadius: 2.5,
     /** Radians per second. */
     turnSpeed: 3,
-    /** A firefly touches a creature this far beyond its body. */
-    contactRadius: 0.5,
+    /**
+     * A firefly touches a creature this far beyond its body. Enough to also reach
+     * the ones pressed against the hero, well inside the orbit.
+     */
+    contactRadius: 1.4,
     interval: 0.5,
     mult: 0.5,
   },
@@ -122,7 +125,8 @@ export const SKILLS = {
     interval: 0.5,
     mult: 0.8,
     multPerLevel: 0.2,
-    push: 1,
+    /** Small enough that creatures walk back before the next hit. */
+    push: 0.4,
   },
 };
 
@@ -137,7 +141,7 @@ export const DROPS = {
   /** Distance from a creature to each of the items it drops. */
   scatter: 0.4,
   /** An item this close to the hero is caught and flies to them at magnetSpeed. */
-  magnetRadius: 2.5,
+  magnetRadius: 3,
   magnetSpeed: 12,
   pickupRadius: 0.6,
   /** Beyond this, the oldest item on the ground is collected at once. */

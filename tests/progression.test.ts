@@ -34,24 +34,24 @@ function classLevelUp(w: World): void {
 
 describe('níveis', () => {
   it('curvas de XP', () => {
-    expect([1, 2, 3, 4, 5].map(baseXpToNext)).toEqual([20, 27, 36, 49, 66]);
+    expect([1, 2, 3, 4, 5].map(baseXpToNext)).toEqual([25, 34, 46, 62, 83]);
     expect([1, 2, 3].map(classXpToNext)).toEqual([15, 20, 25]);
   });
 
   it('o XP que sobra passa para o próximo nível, nas duas trilhas', () => {
     const w = createWorld(1);
-    gainXp(w, 19);
+    gainXp(w, 24);
     expect(w.status).toBe('playing');
-    expect(w.player).toMatchObject({ baseLevel: 1, baseXp: 19, classLevel: 2, classXp: 4 });
+    expect(w.player).toMatchObject({ baseLevel: 1, baseXp: 24, classLevel: 2, classXp: 9 });
     expect(w.pending).toEqual([]); // the Aprendiz gets no class choices yet
     gainXp(w, 3);
-    expect(w.player).toMatchObject({ baseLevel: 2, baseXp: 2, classLevel: 2, classXp: 7 });
+    expect(w.player).toMatchObject({ baseLevel: 2, baseXp: 2, classLevel: 2, classXp: 12 });
     expect(w.status).toBe('choosing');
   });
 
   it('vários níveis de uma vez', () => {
     const w = createWorld(1);
-    gainXp(w, 200);
+    gainXp(w, 252);
     expect(w.player).toMatchObject({ baseLevel: 6, baseXp: 2, classLevel: 7 });
     expect(w.pending).toHaveLength(6); // 5 base levels and the class
     expect(w.events.filter((e) => e.type === 'levelUp' && e.track === 'base')).toHaveLength(5);
@@ -69,16 +69,16 @@ describe('níveis', () => {
   it('cada nível de base cura 20% do HP máximo, sem passar dele', () => {
     const w = createWorld(1);
     w.player.hp = 10;
-    gainXp(w, 20);
+    gainXp(w, 25);
     expect(w.player.hp).toBeCloseTo(10 + 22);
     w.player.hp = 100;
-    gainXp(w, 27);
+    gainXp(w, 34);
     expect(w.player.hp).toBe(110);
   });
 
   it('escolha de base oferece os 5 atributos; Vigor aumenta o HP', () => {
     const w = createWorld(1);
-    gainXp(w, 20);
+    gainXp(w, 25);
     expect(ids(w)).toEqual([
       'stat:forca',
       'stat:agilidade',
@@ -97,7 +97,7 @@ describe('níveis', () => {
 
   it('índice inválido em choose não altera nada', () => {
     const w = createWorld(1);
-    gainXp(w, 20);
+    gainXp(w, 25);
     const before = JSON.stringify(w);
     for (const index of [-1, 5, 0.5, NaN]) choose(w, index);
     expect(JSON.stringify(w)).toBe(before);
@@ -110,7 +110,7 @@ describe('níveis', () => {
 describe('classe', () => {
   it('nível 5 oferece a classe antes do atributo', () => {
     const w = createWorld(1);
-    gainXp(w, 200);
+    gainXp(w, 252);
     expect(w.pending.map((entry) => entry[0].kind)).toEqual([
       'stat',
       'stat',
@@ -222,6 +222,46 @@ describe('classe', () => {
   });
 });
 
+describe('Força e a Acendedora', () => {
+  it('o Aprendiz recebe Força; a Acendedora não, em nenhum tipo de escolha', () => {
+    const offered = { aprendiz: new Set<string>(), acendedora: new Set<string>() };
+    for (let seed = 0; seed < 50; seed++) {
+      const w = createWorld(seed);
+      // Past the class change, with attributes and class levels already queued behind it.
+      gainXp(w, 3000);
+      while (w.pending.length) {
+        for (const id of ids(w)) offered[w.player.classId].add(`${w.pendingKinds[0]} ${id}`);
+        if (w.pendingKinds[0] === 'attribute') {
+          expect(w.pending[0]).toHaveLength(w.player.classId === 'aprendiz' ? 5 : 4);
+        }
+        choose(w, 0);
+        if (!w.pending.length && w.player.baseLevel < 14) gainXp(w, 3000); // new entries too
+      }
+      const skilled = acendedora(seed);
+      skilled.player.skills = { fagulhas: 5, vagalumes: 5, chuvaDeBrasas: 5, circuloDeVelas: 5 };
+      classLevelUp(skilled); // only attributes are left to offer
+      for (const id of ids(skilled)) offered.acendedora.add(`classLevel ${id}`);
+    }
+    expect(offered.aprendiz).toContain('attribute stat:forca');
+    expect([...offered.acendedora].filter((id) => id.includes('forca'))).toEqual([]);
+    for (const id of ['attribute stat:mente', 'classLevel stat:mente']) {
+      expect(offered.acendedora).toContain(id);
+    }
+  });
+
+  it('na troca de classe, os pontos de Força acima do inicial viram Mente', () => {
+    const w = createWorld(1);
+    gainXp(w, 252);
+    choose(w, 0);
+    choose(w, 0);
+    choose(w, 3); // Mente
+    expect(w.player.stats).toMatchObject({ forca: 3, mente: 2 });
+    choose(w, 0);
+    expect(w.player.classId).toBe('acendedora');
+    expect(w.player.stats).toEqual({ forca: 1, agilidade: 1, vigor: 1, mente: 4, sorte: 1 });
+  });
+});
+
 describe('XP na partida', () => {
   it('matar solta o XP da criatura, que conta ao ser coletado', () => {
     const w = createWorld(1);
@@ -235,13 +275,13 @@ describe('XP na partida', () => {
       const w = createWorld(1);
       w.player.hp = 0;
       w.status = status;
-      gainXp(w, 200);
+      gainXp(w, 252);
       expect(w.status).toBe(status);
       expect(w.player).toMatchObject({ hp: 0, baseLevel: 1, baseXp: 0 });
       expect(w.pending).toEqual([]);
     }
     const w = createWorld(1);
-    gainXp(w, 20);
+    gainXp(w, 25);
     w.status = 'won';
     choose(w, 0);
     expect(w.status).toBe('won');
@@ -251,7 +291,7 @@ describe('XP na partida', () => {
   it('subir de nível no último passo não impede a vitória', () => {
     const w = createWorld(1);
     w.time = 599.999;
-    w.player.baseXp = 19;
+    w.player.baseXp = 24;
     dropItem(w, 'xp', 3, { x: 0, z: 0 });
     step(w, { move: { x: 0, z: 0 }, cast: [false, false] }, 1 / 60);
     expect(w.player.baseLevel).toBe(2);

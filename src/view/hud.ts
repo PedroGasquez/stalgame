@@ -95,7 +95,7 @@ const plus = (count: number, noun: string) => `+${count} ${noun}${count === 1 ? 
 function describeStat(w: World, stat: Stat): string {
   const mage = w.player.classId === 'acendedora';
   const effect: Record<Stat, string> = {
-    forca: mage ? 'Só melhora o golpe do Aprendiz' : 'Seu ataque básico bate mais forte',
+    forca: 'Seu ataque básico bate mais forte',
     agilidade: 'Anda e ataca mais rápido',
     vigor: `+${HERO.hpPerVigor} de vida máxima`,
     mente: mage ? 'Ataque e skills batem mais forte' : 'Skills da Acendedora batem mais forte',
@@ -114,7 +114,7 @@ const SKILL_TEXT: Record<string, [learn: string, upgrade: string]> = {
 function describe(w: World, { id, kind }: Choice): string {
   const key = id.split(':')[1];
   if (kind === 'stat') return describeStat(w, key as Stat);
-  if (kind === 'class') return 'Magia de lanterna. Libera a Chuva de Brasas no botão';
+  if (kind === 'class') return 'Magia de lanterna. Libera a Chuva de Brasas no botão. Seus pontos de Força viram Mente';
   return SKILL_TEXT[key]?.[kind === 'skill' ? 0 : 1] ?? '';
 }
 

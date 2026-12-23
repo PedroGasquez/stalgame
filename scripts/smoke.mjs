@@ -1,0 +1,323 @@
+// Plays the built game in a real browser, on a PC screen and on a phone screen.
+// Usage: npm run smoke   (or, with dist/ up to date: node scripts/smoke.mjs)
+// Screenshots go to SMOKE_OUT, or to .smoke/ in the project.
+import { existsSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { preview } from 'vite';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const out = path.resolve(process.env.SMOKE_OUT || path.join(root, '.smoke'));
+
+/** Longest wait for anything to happen, in milliseconds. Software rendering is slow. */
+const PATIENCE = 15_000;
+/** Cards ignore clicks for this long after appearing (GUARD_MS in hud.ts), with some slack. */
+const CARD_GUARD = 400;
+
+const DEVICES = [
+  { name: 'pc', crowd: 300, context: { viewport: { width: 1280, height: 720 } } },
+  {
+    name: 'celular',
+    crowd: 150,
+    context: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+  },
+];
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function loadPlaywright() {
+  try {
+    return createRequire(import.meta.url)('playwright');
+  } catch (error) {
+    if (error.code !== 'MODULE_NOT_FOUND') throw error;
+    throw new Error(
+      'O Playwright não está instalado. Instale fora do projeto com:\n' +
+        '  npm install --global playwright && playwright install chromium\n' +
+        'Se ainda assim ele não for encontrado, rode com NODE_PATH="$(npm root -g)".',
+    );
+  }
+}
+
+/**
+ * Runs in the page before the game. Headless browsers never hide a tab, so this does
+ * what they would: no frames while hidden, and the ones asked for arrive on return.
+ */
+function installPageControls() {
+  let hidden = false;
+  let frozen = false;
+  const held = [];
+  const request = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (callback) => (frozen ? held.push(callback) : request(callback));
+  Object.defineProperty(document, 'hidden', { get: () => hidden });
+  Object.defineProperty(document, 'visibilityState', { get: () => (hidden ? 'hidden' : 'visible') });
+  /** Holds the picture still, without the page noticing. */
+  window.__congelar = (value) => {
+    frozen = value;
+    if (!frozen) for (const callback of held.splice(0)) request(callback);
+  };
+  window.__esconder = (value) => {
+    hidden = value;
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.__congelar(value);
+  };
+}
+
+/** Opens a page and collects everything that goes wrong in it. */
+async function openPage(browser, url, device) {
+  const context = await browser.newContext(device.context);
+  const page = await context.newPage();
+  page.setDefaultTimeout(PATIENCE);
+  const errors = [];
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  page.on('pageerror', (error) => errors.push(String(error)));
+  page.on('requestfailed', (request) => errors.push(`${request.url()}: ${request.failure()?.errorText}`));
+  await page.addInitScript(installPageControls);
+  await page.goto(url);
+  return { context, page, errors };
+}
+
+async function play(browser, url, device) {
+  const checks = [];
+  const check = (what, ok, detail = '') => checks.push({ what, ok: Boolean(ok), detail });
+  const { context, page, errors } = await openPage(browser, `${url}?teste`, device);
+  const touch = device.context.hasTouch === true;
+  const shot = (name) => page.screenshot({ path: path.join(out, `${device.name}-${name}.png`) });
+  const read = (get) => page.evaluate(`(({ world, world: { player } }) => ${get})(window.__jogo)`);
+  /** A picture of a moment that would be gone before the screenshot is ready. */
+  const shotOfFrozen = async (name) => {
+    await page.evaluate(() => window.__congelar(true));
+    await shot(name);
+    await page.evaluate(() => window.__congelar(false));
+  };
+  /**
+   * Taps or clicks the middle of an element, whatever is on top of it. Playwright's own
+   * click waits for several still frames first, which takes seconds without a GPU.
+   */
+  const press = async (selector) => {
+    const [x, y] = await page.evaluate((s) => {
+      const box = document.querySelector(s).getBoundingClientRect();
+      return [box.x + box.width / 2, box.y + box.height / 2];
+    }, selector);
+    await (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  };
+
+  try {
+    await page.waitForFunction(() => window.__jogo?.world.time > 0);
+    await shot('1-inicio');
+
+    // Walking, with the keyboard or with a finger on the left half of the screen.
+    const from = await read('player.pos.x');
+    const walk = () => page.waitForFunction((x) => window.__jogo.world.player.pos.x - x > 1, from);
+    if (touch) {
+      const client = await context.newCDPSession(page);
+      const finger = (type, x) =>
+        client.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: 640 }] });
+      await finger('touchStart', 100);
+      await finger('touchMove', 160);
+      await walk();
+      await shot('2-andando');
+      await finger('touchEnd');
+    } else {
+      await page.keyboard.down('KeyD');
+      await walk();
+      await page.keyboard.up('KeyD');
+    }
+    await sleep(300); // time for the last step
+    const stopped = await read('player.pos.x');
+    await sleep(300);
+    check('o herói anda para a direita e para ao soltar', (await read('player.pos.x')) === stopped);
+
+    // A kill, and a number drawn on the canvas that holds nothing else.
+    await page.evaluate(() => window.__jogo.spawn(12));
+    await page.waitForFunction(() => {
+      if (window.__jogo.world.stats.kills < 1) return false;
+      const canvas = document.querySelector('canvas.numbers');
+      const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+      const visible = data.some((value, i) => i % 4 === 3 && value > 200);
+      if (visible) window.__congelar(true); // before it fades
+      return visible;
+    });
+    await shotOfFrozen('3-combate');
+    check('uma criatura morre e aparece um número', true, `${await read('world.stats.kills')} mortes`);
+
+    /** Puts XP under the hero, who picks it up like any other. */
+    const giveXp = (value) =>
+      page.evaluate((amount) => {
+        const { world } = window.__jogo;
+        const pos = { ...world.player.pos };
+        world.drops.push({ id: world.nextId++, kind: 'xp', pos, value: amount, pulled: false });
+      }, value);
+    const waitForCards = async () => {
+      await page.waitForSelector('.overlay[data-screen="cards"]:not([hidden]) .card');
+      await sleep(CARD_GUARD);
+    };
+
+    // The third card is always Vigor: one more point and more life.
+    await page.evaluate(() => Object.assign(window.__jogo.world.player, { hp: 9000, maxHp: 9000 }));
+    await giveXp(await read('25 - player.baseXp'));
+    await waitForCards();
+    await shot('4-cartas');
+    if (touch) await press('[data-card="2"]');
+    else await page.keyboard.press('Digit3');
+    await page.waitForFunction(() => window.__jogo.world.player.stats.vigor === 2);
+    const life = await read('player.maxHp');
+    check('a escolha de nível funciona', life > 9000, 'Vigor 1 -> 2');
+
+    // Enough base levels for the class, choosing the first card every time.
+    await page.evaluate(() => void (window.__jogo.world.player.classXp = -1e9));
+    await giveXp(150);
+    let cards = 0;
+    let classShown = false;
+    await waitForCards();
+    // What is collected later must not bring new cards.
+    await page.evaluate(() => Object.assign(window.__jogo.world.player, { baseXp: -1e9, classXp: -1e9 }));
+    while ((await read('world.status')) === 'choosing') {
+      const kind = await read('world.pendingKinds[0]');
+      const waiting = await read('world.pending.length');
+      if (kind === 'class' && !classShown) {
+        classShown = true;
+        await shot('5-classe');
+      }
+      await press('[data-card="0"]');
+      await page.waitForFunction(
+        ([left, before]) => {
+          const { pending, pendingKinds } = window.__jogo.world;
+          return pending.length < left || pendingKinds[0] !== before;
+        },
+        [waiting, kind],
+      );
+      cards++;
+      await sleep(CARD_GUARD);
+    }
+    const skilled = await read("player.classId === 'acendedora' && 'chuvaDeBrasas' in player.skills");
+    check('todas as escolhas seguidas aparecem e o jogo volta', skilled, `${cards} escolhas`);
+
+    await page.evaluate(() => {
+      const { world, spawn } = window.__jogo;
+      world.player.skills.circuloDeVelas = 1; // what class level 10 would give
+      spawn(60);
+    });
+    await sleep(700);
+    if (touch) {
+      await press('[data-cast="0"]');
+      await press('[data-cast="1"]');
+    } else {
+      await page.keyboard.press('KeyQ');
+      await page.keyboard.press('KeyE');
+    }
+    await page.waitForFunction(() => window.__jogo.world.zones.length === 2);
+    await sleep(500);
+    await shotOfFrozen('6-horda');
+    check('os dois botões soltam as skills', true);
+
+    // Hiding the tab for a while: nothing moves, and only the player resumes.
+    const before = await page.evaluate(() => {
+      window.__esconder(true);
+      return window.__jogo.world.time;
+    });
+    await sleep(2000);
+    const hidden = await read('world.time');
+    await page.evaluate(() => window.__esconder(false));
+    await sleep(600);
+    const back = await read('world.time');
+    check('o tempo não anda nem salta com a aba oculta', hidden === before && back === before, `${before.toFixed(2)} s -> ${back.toFixed(2)} s`);
+    const paused = await page.isVisible('.overlay[data-screen="pause"]');
+    check('ao voltar, o jogo continua pausado', paused);
+    await shot('7-pausa');
+    const resumedAt = performance.now();
+    await press('[data-action="resume"]');
+    await page.waitForFunction((time) => window.__jogo.world.time > time, before);
+    const gained = (await read('world.time')) - before;
+    const real = (performance.now() - resumedAt) / 1000;
+    check('Continuar retoma sem cobrar o tempo parado', gained <= real + 0.1, `+${gained.toFixed(2)} s`);
+  } catch (error) {
+    check('roteiro completo', false, String(error.message).split('\n')[0]);
+    await shot('erro').catch(() => {});
+  }
+  check('nenhum erro no console', errors.length === 0, errors.join(' | '));
+  await context.close();
+  return checks;
+}
+
+/** Without ?teste the page must not expose the match. */
+async function checkNormalPage(browser, url) {
+  const { context, page, errors } = await openPage(browser, url, DEVICES[0]);
+  await page.waitForFunction(() => Number(document.querySelector('.clock strong')?.textContent.split(':')[1]) >= 1);
+  const exposed = await page.evaluate(() => '__jogo' in window);
+  await context.close();
+  return [{ what: 'sem ?teste o jogo roda e __jogo não existe', ok: !exposed && !errors.length, detail: errors.join(' | ') }];
+}
+
+/** Average fps over a few seconds of combat with the given number of creatures. */
+async function measureFps(browser, url, device) {
+  const { context, page } = await openPage(browser, `${url}?teste`, device);
+  await page.waitForFunction(() => window.__jogo?.world.time > 0);
+  await page.evaluate(() => {
+    const { player } = window.__jogo.world;
+    Object.assign(player, { hp: 1e9, maxHp: 1e9, baseXp: -1e9, classXp: -1e9 }); // never dies nor levels up
+  });
+  const samples = [];
+  for (let second = 0; second < 5; second++) {
+    // Replaces the dead, so the crowd keeps its size.
+    await page.evaluate((n) => window.__jogo.spawn(n - window.__jogo.world.enemies.length), device.crowd);
+    await sleep(1000);
+    if (second >= 2) samples.push(await page.evaluate(() => window.__jogo.fps()));
+  }
+  await context.close();
+  return samples.reduce((sum, fps) => sum + fps, 0) / samples.length;
+}
+
+async function main() {
+  const started = performance.now();
+  const { chromium } = loadPlaywright();
+  if (!existsSync(path.join(root, 'dist/index.html'))) {
+    throw new Error('Falta o build. Rode "npm run smoke", que gera o build antes do teste.');
+  }
+  await mkdir(out, { recursive: true });
+
+  const server = await preview({ root, logLevel: 'error', preview: { host: '127.0.0.1', port: 0, open: false } });
+  let browser;
+  let failures = 0;
+  try {
+    const url = `http://127.0.0.1:${server.httpServer.address().port}/`;
+    browser = await chromium.launch();
+    const report = (title, checks) => {
+      console.log(`\n${title}`);
+      for (const { what, ok, detail } of checks) {
+        if (!ok) failures++;
+        console.log(`  ${ok ? 'ok    ' : 'FALHOU'} ${what}${detail ? ` (${detail})` : ''}`);
+      }
+    };
+    const [normal, ...played] = await Promise.all([
+      checkNormalPage(browser, url),
+      ...DEVICES.map((device) => play(browser, url, device)),
+    ]);
+    report('página normal', normal);
+    DEVICES.forEach(({ name, context }, i) =>
+      report(`${name} ${context.viewport.width}x${context.viewport.height}`, played[i]),
+    );
+
+    // One at a time, so that one page does not slow the other down.
+    console.log('\nfps (só referência: aqui pode não haver placa de vídeo; meça no aparelho real)');
+    for (const device of DEVICES) {
+      const fps = await measureFps(browser, url, device);
+      console.log(`  ${device.name}: ${fps.toFixed(1)} fps com ${device.crowd} criaturas`);
+    }
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+  console.log(`\nCapturas em ${out}`);
+  console.log(`${failures ? `${failures} falha(s)` : 'Tudo certo'} em ${((performance.now() - started) / 1000).toFixed(0)} s`);
+  return failures ? 1 : 0;
+}
+
+main().then(
+  (code) => process.exit(code),
+  (error) => {
+    console.error(error.message);
+    process.exit(1);
+  },
+);

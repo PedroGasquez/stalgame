@@ -402,7 +402,7 @@ export function createScene(canvas: HTMLCanvasElement) {
       const z = heroNow.z + ox * sin + oz * cos;
       const beat = 1 + Math.sin(clock * 14 + ox) * 0.15;
       sparks.add(pose(x, 0.85, z, 0.2 * beat, 0.26 * beat, 0.2 * beat, 0, clock * 5), FLAME, 1.6);
-      glows.add(pose(x, 0.09, z, 1.1 * beat), FLAME, 0.5 * shine());
+      glows.add(pose(x, 0.09, z, SKILLS.vagalumes.contactRadius * beat), FLAME, 0.5 * shine());
     }
   }
 

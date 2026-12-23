@@ -51,7 +51,7 @@ describe('itens soltos', () => {
     expect(deathAt(w, 10).map((d) => d.kind)).toEqual(['xp']);
     fixRolls(w, 0, 0.149, 0.99, 0.0149);
     expect(deathAt(w, 10).map((d) => [d.kind, d.value])).toEqual([
-      ['xp', 4],
+      ['xp', 3],
       ['sucata', 3],
       ['pocao', 0.25],
     ]);
@@ -104,11 +104,11 @@ describe('itens soltos', () => {
 describe('ímã e coleta', () => {
   it('item no raio do ímã chega ao herói em até 1 s; fora do raio, não se move', () => {
     const w = createWorld(1);
-    dropItem(w, 'xp', 4, { x: 2.5, z: 0 });
-    dropItem(w, 'xp', 3, { x: 0, z: 2.6 });
+    dropItem(w, 'xp', 4, { x: 3, z: 0 });
+    dropItem(w, 'xp', 3, { x: 0, z: 3.1 });
     run(w, 1);
     expect(w.player.baseXp).toBe(4);
-    expect(w.drops).toMatchObject([{ value: 3, pos: { x: 0, z: 2.6 } }]);
+    expect(w.drops).toMatchObject([{ value: 3, pos: { x: 0, z: 3.1 } }]);
   });
 
   it('item preso no ímã segue o herói que se afasta, até ser coletado', () => {
@@ -183,7 +183,7 @@ describe('ímã e coleta', () => {
 
   it('subir de nível no meio da coleta não perde nem repete itens', () => {
     const w = createWorld(1);
-    w.player.baseXp = 19;
+    w.player.baseXp = 24;
     for (let i = 0; i < 3; i++) dropItem(w, 'xp', 4, { x: 0, z: 0 });
     dropItem(w, 'sucata', 2, { x: 0, z: 0 });
     step(w, still, DT);
@@ -226,7 +226,7 @@ describe('limite no chão', () => {
       expect(w.drops.length).toBeLessThanOrEqual(250);
     }
     expect(xpReceived(w.events)).toBeGreaterThan(0);
-    expect(xpOnGround(w) + xpReceived(w.events)).toBe(400 * 4);
+    expect(xpOnGround(w) + xpReceived(w.events)).toBe(400 * 3);
   });
 });
 

@@ -143,6 +143,14 @@ describe('Vagalumes', () => {
     }
   });
 
+  it('alcança também quem está encostado no herói', () => {
+    for (const [kind, x] of [['bulim', 1], ['novelo', 0.9], ['relojim', 1.2]] as const) {
+      const w = world({ vagalumes: 1 });
+      sturdy(w, x, 0, kind);
+      expect(damage(run(w, 5)).length).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it('esquece a criatura que morre, por qualquer golpe', () => {
     const w = world({ vagalumes: 1 });
     const e = sturdy(w, 2.5);
@@ -218,19 +226,37 @@ describe('Círculo de Velas', () => {
     }
   });
 
-  it('empurra 1 un a cada golpe, sem sair da arena', () => {
+  it('empurra 0,4 un a cada golpe, sem sair da arena', () => {
     const w = world({ circuloDeVelas: 1 });
     const e = sturdy(w, 0, 2);
     run(w, DT, pressE);
-    expect(e.pos).toEqual({ x: 0, z: 3 });
+    expect(e.pos).toEqual({ x: 0, z: 2.4 });
     run(w, 0.5);
-    expect(e.pos.z).toBeCloseTo(4);
+    expect(e.pos.z).toBeCloseTo(2.8);
 
     const edge = world({ circuloDeVelas: 1 });
     edge.player.pos.x = 58;
-    const pinned = sturdy(edge, 59.5);
+    const pinned = sturdy(edge, 59.8);
     run(edge, DT, pressE);
     expect(pinned.pos.x).toBeCloseTo(60);
+  });
+
+  it('quem persegue o herói volta a tempo e leva quase todos os golpes', () => {
+    for (const kind of ['bulim', 'novelo'] as const) {
+      const w = world({ circuloDeVelas: 1 });
+      w.player.hp = Infinity;
+      w.player.attackTimer = Infinity;
+      const group = Array.from({ length: 24 }, (_, i) =>
+        sturdy(w, (2 + (i % 4)) * Math.cos(i), (2 + (i % 4)) * Math.sin(i), kind),
+      );
+      const ids = new Set(group.map((e) => e.id));
+      let hits = 0;
+      for (let i = 0; i < 5 / DT; i++) {
+        step(w, pressE, DT);
+        hits += damage(w.events).filter((h) => ids.has(h.enemyId)).length;
+      }
+      expect(hits / group.length).toBeGreaterThanOrEqual(7.5); // of 10
+    }
   });
 
   it('só conta como alvo quem está a até 7 un do herói', () => {
@@ -286,7 +312,7 @@ describe('skills na partida', () => {
   it('subir de nível no meio do passo pausa recargas e zonas, sem perder nada', () => {
     const w = world({ chuvaDeBrasas: 1 });
     w.player.attackTimer = Infinity;
-    w.player.baseXp = 19;
+    w.player.baseXp = 24;
     spawnEnemy(w, 'novelo', { x: 8, z: 0 }).hp = 1;
     sturdy(w, 8.5);
     dropItem(w, 'xp', 3, { x: 0, z: 0 }); // the level comes from this pickup, after the skills
