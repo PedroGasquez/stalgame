@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { STRIDE } from '../scripts/bake/poses.mjs';
 import { ENEMIES } from '../src/sim/data';
 import type { ClassId } from '../src/sim/types';
 import { CLASS_COLORS } from '../src/view/shapes';
@@ -415,11 +416,11 @@ describe('HeroMotion', () => {
     expect(closed(5)).toBe(0);
   });
 
-  it('as pernas acompanham a velocidade', () => {
-    const strides = (speed: number) => watch(new HeroMotion(), 2, speed).length / RUN / 2; // per second
-    expect(strides(5)).toBeGreaterThan(2);
-    expect(strides(5)).toBeLessThan(2.6);
-    expect(strides(7.5) / strides(5)).toBeCloseTo(1.5, 1);
+  it('os pés não escorregam: uma volta da corrida anda o que o chão andou', () => {
+    for (const speed of [3, 5.1, 7.5]) {
+      const turns = (watch(new HeroMotion(), 20, speed).length - 1) / RUN;
+      expect((turns * STRIDE) / (20 * speed)).toBeCloseTo(1, 2);
+    }
   });
 
   it('parado, o golpe passa uma vez inteiro e rápido', () => {

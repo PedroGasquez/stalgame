@@ -30,7 +30,7 @@ import noveloSheet from '../assets/novelo.json';
 import noveloPicture from '../assets/novelo.webp';
 import relojimSheet from '../assets/relojim.json';
 import relojimPicture from '../assets/relojim.webp';
-import { ENEMIES, HERO } from '../sim/data';
+import { ENEMIES } from '../sim/data';
 import type { ClassId, Enemy, EnemyKind, Vec } from '../sim/types';
 import { CLASS_COLORS, TAU } from './shapes';
 
@@ -57,12 +57,6 @@ export function directionIndex(heading: number, previous: number): number {
     if (distance < 0.5 + (HOLD / TAU) * DIRECTIONS) return previous;
   }
   return ((Math.round(turns) % DIRECTIONS) + DIRECTIONS) % DIRECTIONS;
-}
-
-/** Column of a movement that repeats, 10 per second, and has been going on for age seconds. */
-export function frameIndex(age: number, frames: number): number {
-  const frame = Math.floor(age * 10) % frames;
-  return frame >= 0 ? frame : frame + frames || 0; // || 0 is for ages that are not numbers
 }
 
 /** Art that arrives after the match began, or never. Without it, the shapes stay. */
@@ -261,7 +255,7 @@ export class SpriteBatch {
   private readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private readonly place: THREE.BufferAttribute;
   private readonly look: THREE.BufferAttribute;
-  readonly frames: number;
+  private readonly frames: number;
   private count = 0;
 
   constructor(
@@ -313,7 +307,6 @@ const CREATURES: Record<EnemyKind, Picture> = {
   relojim: [relojimPicture, relojimSheet],
 };
 
-export const loadBulim = (upload: Upload) => loadCreature('bulim', upload);
 export const loadCreature = (kind: EnemyKind, upload?: Upload): Promise<SheetArt> => loadSheet(CREATURES[kind], upload);
 
 /**
@@ -398,11 +391,10 @@ export async function loadHero(upload?: Upload, classId: ClassId = 'aprendiz'): 
 
 /** The hero is drawn after everything else, so that a crowd never hides him. */
 export const HERO_ORDER = 10;
-/**
- * Frames per second. At this one, the feet of the run keep still on the ground at the speed the
- * hero starts with; it follows the speed he really has.
- */
-const HERO_FPS: Record<HeroSheet, number> = { parado: 4, correr: 28, atacar: 22 };
+/** Frames per second. The run has none: it follows the ground that goes by. */
+const HERO_FPS: Record<Exclude<HeroSheet, 'correr'>, number> = { parado: 4, atacar: 22 };
+/** What a whole turn of the run covers (STRIDE in scripts/bake/poses.mjs), so that feet do not slide. */
+const STRIDE = 2.14;
 /** Columns of the breathing, and those that exist again with closed eyes. */
 const BREATHS = 6;
 const CLOSED: Record<number, number> = { 2: 6, 5: 7 };
@@ -453,7 +445,7 @@ export class HeroMotion {
       this.start('parado');
     }
     const shown = { sheet: this.sheet, frame: this.frame(runFrames) };
-    this.at += dt * HERO_FPS[this.sheet] * (this.sheet === 'correr' ? speed / HERO.speed : 1);
+    this.at += dt * (this.sheet === 'correr' ? (speed / STRIDE) * runFrames : HERO_FPS[this.sheet]);
     return shown;
   }
 

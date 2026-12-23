@@ -15,8 +15,8 @@ const HERO = 144;
 const SMALL = 112;
 const LARGE = 128;
 
-/** Speed the hero starts with (HERO.speed in src/sim/data.ts): the feet keep up with that. */
-const SPEED = 5;
+/** Speed the hero starts with (HERO.speed in src/sim/data.ts), which is how the wind blows on cloth. */
+const SPEED = 5.1;
 /** Frames of each movement of the hero. Two of the idle ones exist again with closed eyes. */
 const BREATHS = 6;
 const BLINK = [2, 5];
