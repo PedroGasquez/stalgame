@@ -62,6 +62,8 @@ function choicesFor(w: World, kind: PendingKind): Choice[] {
       return learnChoices(w);
     case 'classLevel':
       return classLevelChoices(w);
+    case 'item':
+      return [];
   }
 }
 

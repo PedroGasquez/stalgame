@@ -82,13 +82,59 @@ export type CardEffect = {
   critMultiplier?: number;
 };
 
+/** The five places of the hero for items, one item in each. */
+export type ItemPlace = 'cabeca' | 'corpo' | 'maos' | 'pes' | 'amuleto';
+
+export type ItemId =
+  | 'chapeuDeDedal' | 'toucaDeDormir' | 'oculosDeLupa'
+  | 'coleteAcolchoado' | 'capaDeCortina' | 'aventalDeBolsos'
+  | 'luvasDeForno' | 'dedeiras' | 'luvaDeIma'
+  | 'botasDeFeltro' | 'meiasGrossas' | 'patinsDeCarretel'
+  | 'botaoDaSorte' | 'relogioDeBolso' | 'agulhaDourada';
+
+/** An item on the hero, level 1 to 3. */
+export type HeldItem = { id: ItemId; level: number };
+
+/** What one level of an item does. Everything absent changes nothing. */
+export type ItemEffect = CardEffect & {
+  /** Added to the chance of a critical hit: 0.05 is 5 points. */
+  critChance?: number;
+  /** HP recovered per second. */
+  regen?: number;
+  /** Fraction of the contact damage that is spared. */
+  contactGuard?: number;
+  /** Fraction of every skill cooldown that is taken off. */
+  haste?: number;
+  /** Units added to the reach that pulls items. */
+  magnet?: number;
+  /** A critical hit also hurts whoever is within radius of it, by this share of the blow. */
+  lupa?: { radius: number; share: number };
+  /** A potion takes this share off the wait of every skill. */
+  recharge?: number;
+  /** A trail behind the hero: radius of each spot, seconds it lasts and damage multiplier of a blow. */
+  trail?: { radius: number; time: number; mult: number };
+  /** Every this many kills, a blow of this multiplier in this radius. */
+  needle?: { kills: number; radius: number; mult: number };
+};
+
+/** Where the skates passed: it hurts for left seconds, out of time. */
+export type TrailSpot = { id: number; pos: Vec; radius: number; left: number; time: number };
+
 /** Damage of one cast of a button skill. */
 export type CastSum = { castId: number; total: number };
 
 /** A button skill being prepared. It goes off at pos when left reaches 0. */
 export type Casting = { skill: ButtonSkillId; pos: Vec; left: number; total: number };
 
-export type Choice = { id: string; kind: 'skill' | 'upgrade' | 'stat' | 'class'; label: string };
+export type Choice = {
+  id: string;
+  kind: 'skill' | 'upgrade' | 'stat' | 'class' | 'item';
+  label: string;
+  /** Only for kind 'item': the level it will have if chosen. */
+  level?: number;
+  /** Only for kind 'item': another item that leaves its place. */
+  replaces?: HeldItem;
+};
 
 /** What was bought in the village and goes into every match. */
 export type Gear = {
@@ -119,6 +165,8 @@ export type Player = {
   slots: number;
   weapons: Record<Fighter, number>;
   casting: Casting | null;
+  /** Items found in this match. */
+  items: Partial<Record<ItemPlace, HeldItem>>;
 };
 
 /** The creatures that come in numbers. */
@@ -177,15 +225,16 @@ export type Enemy = {
 
 export type Drop = {
   id: number;
-  kind: 'xp' | 'sucata' | 'pocao' | 'carta';
+  /** embrulho: a parcel with a choice of items. It is never pulled, like a card. */
+  kind: 'xp' | 'sucata' | 'pocao' | 'carta' | 'embrulho';
   /** Only for kind 'carta'. */
   card?: CardId;
   pos: Vec;
-  /** XP, sucata, or the fraction of maximum HP a potion heals. */
+  /** XP, sucata, or the fraction of maximum HP a potion heals. A parcel: extra levels of its items. */
   value: number;
   /** Caught by the magnet: it flies to the hero until collected. */
   pulled: boolean;
-  /** Seconds before it can be taken. Only the card of the Rei's reward has it. */
+  /** Seconds before it can be taken. The card of the Rei's reward and the parcels have it. */
   wait?: number;
 };
 
@@ -198,6 +247,15 @@ export type GameEvent =
   | { type: 'cardDrop'; card: CardId; pos: Vec }
   /** The hero took a card. equipped: it went into a free slot and already counts. */
   | { type: 'cardFound'; card: CardId; equipped: boolean }
+  | { type: 'parcelDrop'; pos: Vec }
+  | { type: 'parcelOpened'; pos: Vec }
+  | { type: 'itemEquipped'; id: ItemId; level: number; replaced?: HeldItem }
+  /** A critical hit through the magnifying glasses also hurt who was near. */
+  | { type: 'lupa'; pos: Vec; radius: number }
+  /** The blow of the golden needle. */
+  | { type: 'agulha'; pos: Vec; radius: number }
+  /** A potion recharged the skills, through the apron. */
+  | { type: 'bolsos'; pos: Vec }
   /** A creature, or a group of them, stopped being calm. */
   | { type: 'angered'; pos: Vec }
   | { type: 'castStart'; skill: ButtonSkillId; pos: Vec; time: number }
@@ -229,7 +287,16 @@ export type World = {
   drops: Drop[];
   pending: Choice[][];
   /** What each entry of pending came from, in the same order. classSkill is the first automatic skill of a new class. */
-  pendingKinds: ('attribute' | 'class' | 'classSkill' | 'classLevel')[];
+  pendingKinds: ('attribute' | 'class' | 'classSkill' | 'classLevel' | 'item')[];
+  /** Extra levels of the items of each 'item' entry of pending, in order. */
+  parcelBonus: number[];
+  /** Behind the skates, and seconds until it can hurt each creature (by id) again. */
+  trail: TrailSpot[];
+  trailTimers: Record<number, number>;
+  /** Kills counted towards the next blow of the golden needle. */
+  needle: number;
+  /** Parcels have a random stream of their own (state), so they do not change the rest of the match. */
+  parcels: { state: number; fallen: number; lastAt: number };
   events: GameEvent[];
   zones: Zone[];
   projectiles: Projectile[];

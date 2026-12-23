@@ -1,4 +1,4 @@
-import type { CardId, ClassId, Fighter, SkillId, Stat } from './types';
+import type { CardId, ClassId, Fighter, ItemId, ItemPlace, SkillId, Stat } from './types';
 
 // Names the player reads, the same everywhere.
 
@@ -31,6 +31,32 @@ export const SKILL_NAMES: Record<SkillId, string> = {
   lequeDeFlechas: 'Leque de Flechas',
   tempestadeDeFlechas: 'Tempestade de Flechas',
   ventoAFavor: 'Vento a Favor',
+};
+
+export const PLACE_NAMES: Record<ItemPlace, string> = {
+  cabeca: 'Cabeça',
+  corpo: 'Corpo',
+  maos: 'Mãos',
+  pes: 'Pés',
+  amuleto: 'Amuleto',
+};
+
+export const ITEM_NAMES: Record<ItemId, string> = {
+  chapeuDeDedal: 'Chapéu de Dedal',
+  toucaDeDormir: 'Touca de Dormir',
+  oculosDeLupa: 'Óculos de Lupa',
+  coleteAcolchoado: 'Colete Acolchoado',
+  capaDeCortina: 'Capa de Cortina',
+  aventalDeBolsos: 'Avental de Bolsos',
+  luvasDeForno: 'Luvas de Forno',
+  dedeiras: 'Dedeiras',
+  luvaDeIma: 'Luva de Ímã',
+  botasDeFeltro: 'Botas de Feltro',
+  meiasGrossas: 'Meias Grossas',
+  patinsDeCarretel: 'Patins de Carretel',
+  botaoDaSorte: 'Botão da Sorte',
+  relogioDeBolso: 'Relógio de Bolso',
+  agulhaDourada: 'Agulha Dourada',
 };
 
 export const CARD_NAMES: Record<CardId, string> = {

@@ -7,6 +7,7 @@ import type { CardId, Drop, Enemy, Vec, World } from './types';
 export function collect(w: World, { kind, value, card }: Pick<Drop, 'kind' | 'value' | 'card'>): void {
   const { player } = w;
   if (kind === 'carta') return findCard(w, card!); // it has its own event
+  if (kind === 'embrulho') return;
   if (kind === 'xp') gainXp(w, value);
   else if (kind === 'sucata') player.sucata += value;
   else if (player.hp > 0) player.hp = Math.min(player.maxHp, player.hp + player.maxHp * value);

@@ -1,5 +1,7 @@
 // Every balance number of the game lives in this file.
-import type { ButtonSkillId, CardEffect, CardId, ClassId, EnemyKind, HordeKind, SkillId, Stat } from './types';
+import type {
+  ButtonSkillId, CardEffect, CardId, ClassId, EnemyKind, HordeKind, ItemEffect, ItemId, ItemPlace, SkillId, Stat,
+} from './types';
 
 export const HERO = {
   /** Units per second. */
@@ -272,6 +274,72 @@ export const CARDS: Record<CardId, { from: EnemyKind; golden: boolean; effect: C
   relojimDourado: { from: 'relojim', golden: true, effect: { critMultiplier: 1 } },
   // Only the Rei drops it, by KING.reward.cardChance.
   rei: { from: 'rei', golden: true, effect: { guard: 0.12 } },
+};
+
+/** The 15 items, three for each place, and what each level does: the list goes from level 1 to 3. */
+export const ITEMS: Record<ItemId, { place: ItemPlace; levels: [ItemEffect, ItemEffect, ItemEffect] }> = {
+  chapeuDeDedal: { place: 'cabeca', levels: [{ guard: 0.06 }, { guard: 0.1 }, { guard: 0.14 }] },
+  toucaDeDormir: { place: 'cabeca', levels: [{ regen: 0.4 }, { regen: 0.8 }, { regen: 1.2 }] },
+  oculosDeLupa: {
+    place: 'cabeca',
+    levels: [
+      { critChance: 0.05, lupa: { radius: 2, share: 0.4 } },
+      { critChance: 0.08, lupa: { radius: 2.5, share: 0.5 } },
+      { critChance: 0.11, lupa: { radius: 3, share: 0.6 } },
+    ],
+  },
+  coleteAcolchoado: { place: 'corpo', levels: [{ maxHp: 30 }, { maxHp: 55 }, { maxHp: 80 }] },
+  capaDeCortina: { place: 'corpo', levels: [{ moveSpeed: 0.07 }, { moveSpeed: 0.11 }, { moveSpeed: 0.15 }] },
+  aventalDeBolsos: { place: 'corpo', levels: [{ recharge: 0.5 }, { recharge: 0.75 }, { recharge: 1 }] },
+  luvasDeForno: { place: 'maos', levels: [{ damage: 0.07 }, { damage: 0.12 }, { damage: 0.17 }] },
+  dedeiras: { place: 'maos', levels: [{ attackSpeed: 0.09 }, { attackSpeed: 0.15 }, { attackSpeed: 0.22 }] },
+  luvaDeIma: { place: 'maos', levels: [{ magnet: 3 }, { magnet: 5 }, { magnet: 7 }] },
+  botasDeFeltro: { place: 'pes', levels: [{ moveSpeed: 0.06 }, { moveSpeed: 0.1 }, { moveSpeed: 0.14 }] },
+  meiasGrossas: { place: 'pes', levels: [{ contactGuard: 0.1 }, { contactGuard: 0.17 }, { contactGuard: 0.24 }] },
+  patinsDeCarretel: {
+    place: 'pes',
+    levels: [
+      { trail: { radius: 0.7, time: 1.5, mult: 0.4 } },
+      { trail: { radius: 0.8, time: 2, mult: 0.55 } },
+      { trail: { radius: 0.9, time: 2.5, mult: 0.7 } },
+    ],
+  },
+  botaoDaSorte: { place: 'amuleto', levels: [{ critChance: 0.06 }, { critChance: 0.1 }, { critChance: 0.14 }] },
+  relogioDeBolso: { place: 'amuleto', levels: [{ haste: 0.08 }, { haste: 0.14 }, { haste: 0.2 }] },
+  agulhaDourada: {
+    place: 'amuleto',
+    levels: [
+      { needle: { kills: 10, radius: 3, mult: 1.5 } },
+      { needle: { kills: 10, radius: 3.5, mult: 2.2 } },
+      { needle: { kills: 10, radius: 4, mult: 3 } },
+    ],
+  },
+};
+
+/** The parcels that creatures drop, and the choice inside them. Times in seconds. */
+export const PARCELS = {
+  /** Chance by kill, once one may fall. It grows with the wait. */
+  chance: { bulim: 0.004, novelo: 0.004, relojim: 0.012 } satisfies Record<HordeKind, number>,
+  /** The first may fall from `from` on; from `by` on, the next kill drops it. */
+  first: { from: 60, by: 130 },
+  /** The same for the others, counted from the last one that fell. */
+  gap: { from: 80, by: 135 },
+  /** The chance is multiplied by 1 + this for each second of wait. */
+  rise: 0.1,
+  /** Most parcels the horde drops in a match. The Rei gives one more. */
+  max: 5,
+  /** Extra levels of the items in the parcel of the Rei. */
+  reiBonus: 1,
+  choices: 3,
+  maxLevel: 3,
+  /** Before this it cannot be taken, so it is seen falling. */
+  wait: 0.5,
+  /** The hero has to come this close. */
+  pickupRadius: 1,
+  /** Skates: a spot every this many units walked, at most this many, and how often one creature can be hurt. */
+  trail: { every: 0.6, max: 30, interval: 0.5 },
+  /** The golden needle aims at the group this close. */
+  needleRange: 8,
 };
 
 /** Chance of a card, by kill. */

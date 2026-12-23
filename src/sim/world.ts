@@ -38,6 +38,7 @@ function createPlayer(gear?: Gear): Player {
       arqueiro: level(gear?.weapons?.arqueiro, 0, FORGE.maxLevel),
     },
     casting: null,
+    items: {},
   };
 }
 
@@ -55,6 +56,11 @@ export function createWorld(seed: number, cards: CardId[] = [], gear?: Gear): Wo
     drops: [],
     pending: [],
     pendingKinds: [],
+    parcelBonus: [],
+    trail: [],
+    trailTimers: {},
+    needle: 0,
+    parcels: { state: (seed ^ 0x9e3779b9) >>> 0, fallen: 0, lastAt: 0 },
     events: [],
     zones: [],
     projectiles: [],
