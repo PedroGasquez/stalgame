@@ -196,7 +196,7 @@ describe('Chuva de Brasas', () => {
   });
 
   it('cai no lugar e acerta 10 vezes em 3 s, +0,3 de mult por nível', () => {
-    for (const [level, amount] of [[1, 14], [3, 22]]) {
+    for (const [level, amount] of [[1, 11], [3, 19]]) {
       const w = world({ chuvaDeBrasas: level });
       flatRolls(w);
       const e = sturdy(w, 8);

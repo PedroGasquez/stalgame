@@ -2,6 +2,7 @@
 // Usage: npm run balance                  the three classes, seeds 1 to 40
 //        npm run balance -- 41 80         other seeds
 //        npm run balance -- 1 20 mago     one class, with a line for each match
+//        npm run balance -- 1 20 cartas=bulim,relojim     starting with cards equipped
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
@@ -14,11 +15,13 @@ const CLASS_TEN = [90, 180];
 if (isMainThread) await main();
 else {
   const { playMatch } = await import(workerData);
-  parentPort.on('message', ({ seed, classId }) => parentPort.postMessage(playMatch(seed, classId)));
+  parentPort.on('message', ({ seed, classId, cards }) => parentPort.postMessage(playMatch(seed, classId, cards)));
 }
 
 async function main() {
-  const args = process.argv.slice(2);
+  const all = process.argv.slice(2);
+  const cards = all.find((arg) => arg.startsWith('cartas='))?.slice(7).split(',') ?? [];
+  const args = all.filter((arg) => !arg.startsWith('cartas='));
   const only = args.find((arg) => Number.isNaN(Number(arg)));
   const [first = 1, last = first + 39] = args.filter((arg) => arg !== only).map(Number);
   if (!Number.isInteger(first) || !Number.isInteger(last) || last < first || (only && !(only in CLASSES))) {
@@ -28,10 +31,12 @@ async function main() {
   const started = performance.now();
   const seeds = Array.from({ length: last - first + 1 }, (_, i) => first + i);
   const classes = only ? [only] : Object.keys(CLASSES);
-  const matches = seeds.flatMap((seed) => classes.map((classId) => ({ seed, classId })));
+  const matches = seeds.flatMap((seed) => classes.map((classId) => ({ seed, classId, cards })));
   const results = await playAll(matches, await bundle());
   if (only) printMatches(results.sort((a, b) => a.seed - b.seed));
   printSummary(classes, results);
+  const found = results.reduce((sum, r) => sum + r.cardsFound, 0);
+  console.log(`\nCartas pegas por partida: ${(found / results.length).toFixed(2)}${cards.length ? `, começando com ${cards.join(' e ')}` : ''}`);
   console.log(`\n${matches.length} partidas, sementes ${first} a ${last}, em ${((performance.now() - started) / 1000).toFixed(1)} s`);
 }
 
