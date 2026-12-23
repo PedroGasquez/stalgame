@@ -417,3 +417,17 @@ describe('XP na partida', () => {
     expect(w.status).toBe('won');
   });
 });
+
+describe('aviso de troca de classe', () => {
+  it('choose() deixa em w.events o classChange e nada do passo anterior', () => {
+    const w = aprendiz(1, 9);
+    classLevelTo(w, 10);
+    w.player.pos = { x: 3, z: -2 };
+    while (w.pendingKinds[0] !== 'class') choose(w, 0);
+    w.events.push({ type: 'levelUp', track: 'class' });
+    choose(w, ids(w).indexOf('class:mago'));
+    expect(w.events).toEqual([{ type: 'classChange', classId: 'mago', pos: { x: 3, z: -2 } }]);
+    choose(w, 0);
+    expect(w.events).toEqual([]);
+  });
+});

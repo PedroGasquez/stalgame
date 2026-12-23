@@ -112,6 +112,7 @@ function changeClass(w: World, classId: ClassId): void {
   const { player } = w;
   const { stat: main, buttons } = CLASSES[classId];
   player.classId = classId;
+  w.events.push({ type: 'classChange', classId, pos: { ...player.pos } });
   for (const stat of DAMAGE_STATS) {
     if (uses(classId, stat)) continue;
     player.stats[main] += player.stats[stat] - HERO.startingStat;
@@ -141,10 +142,14 @@ function apply(w: World, { id }: Choice): void {
   }
 }
 
-/** Applies pending[0][index] and moves on to the next entry. */
+/**
+ * Applies pending[0][index] and moves on to the next entry. It happens between steps, so after a
+ * valid choice w.events holds what it produced and nothing else: read it right away.
+ */
 export function choose(w: World, index: number): void {
   const choice = w.pending[0]?.[index];
   if (w.status !== 'choosing' || !choice) return;
+  w.events.length = 0;
   w.pending.shift();
   w.pendingKinds.shift();
   apply(w, choice);
