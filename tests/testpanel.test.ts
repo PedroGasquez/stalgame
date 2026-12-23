@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
+import { KING, LEVELING } from '../src/sim/data';
+import { createWorld, step } from '../src/sim/world';
 import { SpriteSource } from '../src/view/sprites';
-import { createTestPanel } from '../src/view/testpanel';
+import { createTestPanel, jumpToKing } from '../src/view/testpanel';
 
 it('mostra fps e criaturas, e o botão pede mais', () => {
   const root = document.createElement('div');
   root.innerHTML = '<div class="overlay"></div>';
   const state = { fps: 59.6, creatures: 150 };
   const addCrowd = vi.fn();
+  const callKing = vi.fn();
   const sprites = { heroi: new SpriteSource(() => Promise.resolve()), bulim: new SpriteSource(() => Promise.resolve()) };
-  const panel = createTestPanel(root, { read: () => state, addCrowd, sprites });
+  const panel = createTestPanel(root, { read: () => state, addCrowd, callKing, sprites });
   const label = root.querySelector('output')!;
 
   panel.update(0);
@@ -22,6 +25,9 @@ it('mostra fps e criaturas, e o botão pede mais', () => {
 
   root.querySelector('button')!.click();
   expect(addCrowd).toHaveBeenCalledOnce();
+  const king = [...root.querySelectorAll('button')].find((button) => button.textContent === 'Chamar o Rei')!;
+  king.click();
+  expect(callKing).toHaveBeenCalledOnce();
   expect(root.lastElementChild!.className).toBe('overlay'); // the cards stay on top
 });
 
@@ -33,7 +39,7 @@ it('os botões trocam entre forma e sprite, e dizem o que está na tela', async 
   const sprites = { heroi: new SpriteSource(load), bulim: new SpriteSource(load) };
   sprites.heroi.enabled = true;
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const panel = createTestPanel(root, { read: () => ({ fps: 60, creatures: 0 }), addCrowd: () => {}, sprites });
+  const panel = createTestPanel(root, { read: () => ({ fps: 60, creatures: 0 }), addCrowd: () => {}, callKing: () => {}, sprites });
   const [, heroi, bulim] = root.querySelectorAll('button');
   expect([heroi.textContent, bulim.textContent]).toEqual(['Herói: forma (carregando)', 'Bulim: forma']);
 
@@ -53,4 +59,20 @@ it('os botões trocam entre forma e sprite, e dizem o que está na tela', async 
   expect(sprites.heroi.enabled).toBe(false);
   expect([heroi.textContent, bulim.textContent]).toEqual(['Herói: forma', 'Bulim: sprite']);
   vi.restoreAllMocks();
+});
+
+it.each(['espadachim', 'mago', 'arqueiro'] as const)('salta para antes do aviso com um %s de nível 20', (classId) => {
+  const w = createWorld(1);
+  w.player.hp = 3;
+  jumpToKing(w, classId);
+  const { player } = w;
+  expect([player.classId, player.baseLevel, player.classLevel, w.status]).toEqual([classId, 20, 20, 'playing']);
+  expect([w.pending, w.pendingKinds, player.hp]).toEqual([[], [], player.maxHp]);
+  expect(Object.keys(player.skills).length).toBeGreaterThanOrEqual(4); // both buttons and automatic ones
+  expect(Object.keys(player.skills)).toContain(classId === 'mago' ? 'circuloDeVelas' : classId === 'arqueiro' ? 'ventoAFavor' : 'muralha');
+  expect(player.classLevel).toBeGreaterThan(LEVELING.secondButtonAtClassLevel);
+  expect(w.time).toBeGreaterThan(KING.warnAt - 2);
+  expect(w.time).toBeLessThan(KING.warnAt);
+  step(w, { move: { x: 0, z: 0 }, cast: [false, false] }, 1 / 60);
+  expect(w.status).toBe('playing');
 });

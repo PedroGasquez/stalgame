@@ -10,11 +10,12 @@ const VERSION = 2;
 /** Lines of each ranking. */
 export const RANK_SIZE = 10;
 
-/** One finished match. date is in milliseconds since 1970. */
-export type Run = { classId: ClassId; time: number; kills: number; maxHit: number; date: number };
+/** One finished match. date is in milliseconds since 1970. king: the Rei was beaten in it. */
+export type Run = { classId: ClassId; time: number; kills: number; maxHit: number; date: number; king?: boolean };
 
-/** Longest survival first; then most kills, then the biggest blow. */
-export const compareRuns = (a: Run, b: Run) => b.time - a.time || b.kills - a.kills || b.maxHit - a.maxHit;
+/** Longest survival first; then the Rei beaten, then most kills, then the biggest blow. */
+export const compareRuns = (a: Run, b: Run) =>
+  b.time - a.time || Number(b.king ?? false) - Number(a.king ?? false) || b.kills - a.kills || b.maxHit - a.maxHit;
 
 /** Where a run got: its place, 1 to RANK_SIZE, or 0 outside. */
 export type Placing = { run: Run; overall: number; ofClass: number };
@@ -73,7 +74,12 @@ function parse(text: string | null): Data {
       }
     }
     data.sucata = whole(saved?.sucata);
-    if (Array.isArray(saved?.runs)) data.runs = best((saved.runs as Run[]).filter(isRun));
+    if (Array.isArray(saved?.runs)) {
+      const runs = (saved.runs as Run[]).filter(isRun);
+      // Anything but true is no crown.
+      for (const run of runs) if (run.king !== true) delete run.king;
+      data.runs = best(runs);
+    }
   } catch {
     // A damaged save starts over.
   }

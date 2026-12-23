@@ -3,7 +3,7 @@ import { createInput } from './input/input';
 import { SPAWN } from './sim/data';
 import { spawnEnemy } from './sim/enemies';
 import { choose } from './sim/progression';
-import type { HordeKind, Intent, World } from './sim/types';
+import type { ClassId, HordeKind, Intent, World } from './sim/types';
 import { createWorld, step } from './sim/world';
 import { createSave } from './save';
 import { createSound, measureSounds } from './sound';
@@ -12,7 +12,7 @@ import { inside, STREAM } from './view/fieldmap';
 import { createHud } from './view/hud';
 import { DamageNumbers } from './view/numbers';
 import { createScene } from './view/scene';
-import { createTestPanel } from './view/testpanel';
+import { createTestPanel, jumpToKing } from './view/testpanel';
 
 declare global {
   interface Window {
@@ -20,6 +20,8 @@ declare global {
     __jogo?: {
       readonly world: World;
       spawn(n: number): void;
+      /** Jumps to just before the Rei. Unlike the button, the match still counts, for the smoke test. */
+      callKing(classId: Exclude<ClassId, 'aprendiz'>): void;
       fps(): number;
       measureSounds: typeof measureSounds;
       measureMusic: typeof measureMusic;
@@ -154,8 +156,9 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       sound.events(world.events);
       hud.events(world.events);
       if (isOver() && !measuring) {
-        const { time, stats, player } = world;
-        hud.result(save.addRun({ classId: player.classId, time, ...stats, date: Date.now() }));
+        const { time, stats, player, kingStage } = world;
+        const king = kingStage === 'derrotado' ? { king: true } : {};
+        hud.result(save.addRun({ classId: player.classId, time, ...stats, date: Date.now(), ...king }));
       }
       scene.afterStep(world);
     }
@@ -193,6 +196,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
         }
       },
       fps: () => (frames.length < 2 ? 0 : ((frames.length - 1) * 1000) / (frames.at(-1)! - frames[0])),
+      callKing: (classId: Exclude<ClassId, 'aprendiz'>) => jumpToKing(world, classId),
       sprites: scene.sprites,
       measureSounds,
       measureMusic,
@@ -206,6 +210,15 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
         // Neither death nor cards may stop the measurement.
         Object.assign(world.player, { hp: 1e5, maxHp: 1e5, baseXp: -1e9, classXp: -1e9 });
         jogo.spawn(Math.min(TEST_CROWD, SPAWN.maxAlive - world.enemies.length));
+      },
+      /** A new match, keeping the class if there is one, to try the boss at once. */
+      callKing() {
+        const classes = ['espadachim', 'mago', 'arqueiro'] as const;
+        const { classId } = world.player;
+        const next = classId === 'aprendiz' ? classes[Math.floor(Math.random() * classes.length)] : classId;
+        newMatch();
+        jumpToKing(world, next);
+        measuring = true;
       },
     });
   }

@@ -121,6 +121,41 @@ describe('ranking de tempo', () => {
     expect([save.count('bulim'), save.equipped, save.sucata, save.ranking()]).toEqual([2, ['bulim'], 7, []]);
   });
 
+  it('quem derrotou o Rei vem antes, no mesmo tempo, e o tempo continua valendo mais', () => {
+    const runs = [
+      run({ time: 600, kills: 900 }),
+      run({ time: 600, kills: 100, king: true }),
+      run({ time: 600, kills: 200, king: true }),
+      run({ time: 500, kills: 999 }),
+      run({ time: 550, king: true }),
+      run({ time: 560 }),
+    ];
+    expect([...runs].sort(compareRuns)).toEqual([runs[2], runs[1], runs[0], runs[5], runs[4], runs[3]]);
+    const save = createSave();
+    for (const one of runs) save.addRun(one);
+    expect(createSave().ranking()[0]).toMatchObject({ kills: 200, king: true });
+  });
+
+  it('um save da versão 2, de hoje, carrega sem mudar e sem coroa', () => {
+    // As the game of 23/12, before the Rei, wrote it.
+    const stored =
+      '{"version":2,"album":{"bulim":3,"novelo":1,"bulimDourado":1},"equipped":["bulimDourado","bulim"],"sucata":214,' +
+      '"runs":[{"classId":"mago","time":600,"kills":1893,"maxHit":412,"date":1798048800000},' +
+      '{"classId":"espadachim","time":600,"kills":1710,"maxHit":388,"date":1798045200000},' +
+      '{"classId":"arqueiro","time":341.2166666666,"kills":702,"maxHit":150,"date":1798041600000}]}';
+    localStorage.setItem(SAVE_KEY, stored);
+    const save = createSave();
+    expect(save.ranking()).toEqual(JSON.parse(stored).runs);
+    expect(save.ranking().some((one) => 'king' in one)).toBe(false);
+    // Opening it writes it back just as it was.
+    expect(localStorage.getItem(SAVE_KEY)).toBe(stored);
+  });
+
+  it('uma coroa estragada é ignorada, e a linha fica', () => {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ runs: [{ ...run(), king: 'sim' }] }));
+    expect(createSave().ranking()).toEqual([run()]);
+  });
+
   it('linhas estragadas são deixadas de lado', () => {
     localStorage.setItem(SAVE_KEY, JSON.stringify({ runs: [run(), { classId: 'ninja' }, null, run({ time: -1 })] }));
     expect(createSave().ranking()).toEqual([run()]);
