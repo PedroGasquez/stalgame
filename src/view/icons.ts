@@ -38,3 +38,6 @@ export const SKILL_ICONS: Record<ButtonSkillId, string> = {
   ventoAFavor:
     '<path d="M3 13h18a5 5 0 1 0-5-5M3 20h25a5 5 0 1 1-5 5M3 27h11a3.5 3.5 0 1 1-3.5 3.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>',
 };
+/** A patch of cloth with its stitches. */
+export const RETALHO_ICON =
+  '<path d="M5 7l8 2 8-3 10 3-2 9 2 11-10-2-9 3-8-3 2-10zm5 5v3h3v-3zm13 0v3h3v-3zM10 21v3h3v-3zm13 0v3h3v-3z" fill-rule="evenodd"/>';
