@@ -163,7 +163,8 @@ async function play(browser, url, device) {
   const press = async (selector) => {
     const [x, y] = await page.evaluate((s) => {
       const element = document.querySelector(s);
-      element.scrollIntoView({ block: 'nearest' });
+      // The middle, so that a button fixed at the edge of the window does not cover it.
+      element.scrollIntoView({ block: 'center' });
       const box = element.getBoundingClientRect();
       return [box.x + box.width / 2, box.y + box.height / 2];
     }, selector);
@@ -251,15 +252,19 @@ async function play(browser, url, device) {
       item('carta', 0, 'bulim');
       item('sucata', 5);
     });
-    await page.waitForSelector('.found-card.show');
-    // Held still, or it would leave on its own before the picture and the press are done.
-    await page.evaluate(() => window.__congelar(true));
+    // Read and held still in the same frame: the card and the notices leave on their own, sooner
+    // than a slow machine takes to answer.
+    const found = await page.waitForFunction(() => {
+      if (!document.querySelector('.found-card.show')) return null;
+      window.__congelar(true);
+      return {
+        notices: [...document.querySelectorAll('.notices li')].map((line) => line.textContent),
+        equipped: document.querySelectorAll('.status .equip-slot.filled').length,
+        portrait: !!document.querySelector('.status .avatar svg'),
+      };
+    });
+    const shown = await found.jsonValue();
     await shot('3b-carta');
-    const shown = await page.evaluate(() => ({
-      notices: [...document.querySelectorAll('.notices li')].map((line) => line.textContent),
-      equipped: document.querySelectorAll('.status .equip-slot.filled').length,
-      portrait: !!document.querySelector('.status .avatar svg'),
-    }));
     check(
       'a janela de status mostra o retrato e a carta encaixada, e o que foi pego vira aviso curto',
       shown.portrait && shown.equipped === 1 && shown.notices.some((line) => line.includes('Sucata')),

@@ -60,7 +60,7 @@ const TITLE: Note[] = [
     [[0, 82, 1], [1, 81, 0.5], [1.5, 79, 1.5]],
     [[0, 76, 1], [1, 79, 1], [2, 84, 1]],
     [[0, 81, 2], [2, 77, 1]],
-    [[0, 79, 2]],
+    [[0, 79, 2], [2, 76, 1]],
   ]),
   ...perBar(TITLE_CHORDS, 3, pad(3)),
   ...perBar(TITLE_CHORDS, 3, (chord, start) => [
@@ -178,8 +178,9 @@ function playNote(k: Kit, { voice, midi }: Note, seconds: number): void {
     case 'high':
       return k.bell(midi, 0, 0.5, 0.028);
     case 'pad':
-      k.tone({ freq: hz(midi), attack: seconds * 0.35, decay: seconds * 0.85, gain: 0.022 });
-      return k.tone({ freq: hz(midi) * 1.004, attack: seconds * 0.35, decay: seconds * 0.85, gain: 0.016 });
+      // The tail runs into the next chord, or each bar would end in a hole.
+      k.tone({ freq: hz(midi), attack: seconds * 0.3, decay: seconds * 1.7, gain: 0.02 });
+      return k.tone({ freq: hz(midi) * 1.004, attack: seconds * 0.3, decay: seconds * 1.7, gain: 0.014 });
     case 'bass':
       return k.tone({ freq: hz(midi), type: 'triangle', attack: 0.02, decay: seconds, gain: 0.07 });
     case 'pluck':

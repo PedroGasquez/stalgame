@@ -123,6 +123,9 @@ const CARD_TAGS: Record<Choice['kind'], string> = {
   class: 'Classe',
 };
 
+/** How far a bar is, never showing 100% before the level comes. */
+const percentOf = (value: number, max: number) => `${Math.max(0, Math.min(99, Math.floor((value / max) * 100)))}%`;
+
 const formatTime = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
@@ -756,8 +759,8 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     classBar(player.classXp, classXp, `Classe ${player.classLevel}`);
     clock(formatTime(w.time));
     sucata(formatNumber(player.sucata));
-    basePercent(`${Math.floor((player.baseXp / baseXp) * 100 || 0)}%`);
-    classPercent(`${Math.floor((player.classXp / classXp) * 100 || 0)}%`);
+    basePercent(percentOf(player.baseXp, baseXp));
+    classPercent(percentOf(player.classXp, classXp));
     updateStatus(w);
     updateNotices();
     if (root.dataset.class !== player.classId) root.dataset.class = player.classId;
