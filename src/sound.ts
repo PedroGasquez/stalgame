@@ -201,9 +201,9 @@ export const SOUNDS: Record<SoundName, Sound> = {
   reiAviso: {
     length: 0.35, gap: 0.2, max: 2, important: true,
     play: (k) => {
-      k.wood(43, 0, 0.34, 0.3);
-      k.tone({ freq: 110, to: 62, decay: 0.22, gain: 0.3 });
-      k.noise({ filter: 'lowpass', freq: 900, decay: 0.05, gain: 0.22 });
+      k.wood(43, 0, 0.55, 0.3);
+      k.tone({ freq: 140, to: 70, decay: 0.22, gain: 0.45 });
+      k.noise({ filter: 'lowpass', freq: 1200, decay: 0.05, gain: 0.4 });
     },
   },
   // The crash of the landing, and everything inside rattling.
@@ -249,7 +249,7 @@ export const SOUNDS: Record<SoundName, Sound> = {
     length: 1.3, gap: 0.8, max: 1, important: true,
     play: (k) => {
       [1900, 2250, 1650].forEach((freq, i) => {
-        k.tone({ freq, to: freq * 0.35, at: i * 0.13, attack: 0.12, decay: 0.9, gain: 0.085 });
+        k.tone({ freq, to: freq * 0.35, at: i * 0.13, attack: 0.12, decay: 0.9, gain: 0.11 });
       });
     },
   },
@@ -257,8 +257,8 @@ export const SOUNDS: Record<SoundName, Sound> = {
   reiCabide: {
     length: 0.32, gap: 0.14, max: 3,
     play: (k) => {
-      k.tone({ freq: 170, to: 70, decay: 0.16, gain: 0.24 });
-      k.wood(72, 0, 0.14, 0.09);
+      k.tone({ freq: 170, to: 70, decay: 0.16, gain: 0.36 });
+      k.wood(72, 0, 0.24, 0.09);
       k.tone({ freq: 420, to: 900, at: 0.03, decay: 0.2, gain: 0.07 });
     },
   },

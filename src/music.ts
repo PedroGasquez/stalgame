@@ -220,8 +220,8 @@ function playNote(k: Kit, { voice, midi }: Note, seconds: number): void {
       return k.bell(midi, 0, Math.max(0.5, seconds * 1.4), 0.075);
     case 'reed':
       // A wheezy old bassoon.
-      k.tone({ freq: hz(midi), type: 'sawtooth', attack: 0.02, decay: seconds, gain: 0.022 });
-      return k.tone({ freq: hz(midi), type: 'triangle', attack: 0.015, decay: seconds * 1.1, gain: 0.075 });
+      k.tone({ freq: hz(midi), type: 'sawtooth', attack: 0.02, decay: seconds, gain: 0.028 });
+      return k.tone({ freq: hz(midi), type: 'triangle', attack: 0.015, decay: seconds * 1.1, gain: 0.095 });
     case 'high':
       return k.bell(midi, 0, 0.5, 0.028);
     case 'pad':
