@@ -26,7 +26,7 @@ export const ENEMIES = {
   novelo: { hp: 10, speed: 3.6, damage: 5, xp: 3, radius: 0.4, unlockAt: 60, rest: 0, dash: 0 },
   relojim: { hp: 45, speed: 7, damage: 12, xp: 8, radius: 0.7, unlockAt: 180, rest: 1, dash: 0.6 },
   // Its hp does not grow with time, and it never comes with the horde. The rest of it is in KING.
-  rei: { hp: 110000, speed: 2.2, damage: 12, xp: 400, radius: 1.7, unlockAt: Infinity, rest: 0, dash: 0 },
+  rei: { hp: 100000, speed: 2.2, damage: 12, xp: 400, radius: 1.7, unlockAt: Infinity, rest: 0, dash: 0 },
 };
 
 /** Rei Guarda-Roupa. Times in seconds, distances in units. */
@@ -52,7 +52,7 @@ export const KING = {
 };
 
 /** Creature HP is multiplied by this every minute. */
-export const ENEMY_HP_GROWTH_PER_MINUTE = 1.4;
+export const ENEMY_HP_GROWTH_PER_MINUTE = 1.41;
 
 export const SPAWN = {
   /** Creatures per second at the start, and how much that grows every minute. */
