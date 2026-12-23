@@ -288,7 +288,10 @@ describe('o fim do Rei', () => {
     w.events.length = 0;
     rei.hp = 1;
     hitEnemy(w, rei, 1, 'forca');
-    return { w, events: [...w.events] };
+    const events = [...w.events];
+    // The reward falls a little later.
+    const later = run(w, KING.reward.after + STEP);
+    return { w, events: events.concat(later) };
   };
 
   it('derrotado, ele avisa e some, e os cabides com ele', () => {
@@ -297,8 +300,26 @@ describe('o fim do Rei', () => {
     expect(w.kingStage).toBe('derrotado');
     expect(w.king).toBeNull();
     expect(w.hangers).toEqual([]);
-    step(w, still, STEP);
     expect(w.enemies.some((e) => e.kind === 'rei')).toBe(false);
+  });
+
+  it('o prêmio só cai depois que ele se desfaz', () => {
+    const { w, rei } = fight();
+    rei.hp = 1;
+    hitEnemy(w, rei, 1, 'forca');
+    run(w, KING.reward.after - 2 * STEP);
+    expect(w.drops).toEqual([]);
+    expect(run(w, 3 * STEP).filter((e) => e.type === 'cardDrop')).toHaveLength(1);
+  });
+
+  it('a carta dele só pode ser pega depois de pousar', () => {
+    const { w } = slay(1);
+    // Only the card stays: the XP would stop the match at a level up.
+    w.drops = w.drops.filter((d) => d.kind === 'carta');
+    w.player.pos = { ...w.drops[0].pos };
+    const found = (seconds: number) => run(w, seconds).some((e) => e.type === 'cardFound');
+    expect(found(KING.reward.cardWait - 0.1)).toBe(false);
+    expect(found(0.2)).toBe(true);
   });
 
   it('deixa XP, sucata em montes, uma poção e uma carta', () => {

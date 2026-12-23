@@ -276,6 +276,14 @@ export function updateKing(w: World, { move }: Intent, dt: number): void {
     if (w.time >= KING.arriveAt - EPSILON) arrive(w, w.kingFall!.pos);
     return;
   }
+  if (w.kingReward) {
+    w.kingReward.left -= dt;
+    if (w.kingReward.left <= EPSILON) {
+      dropReward(w, w.kingReward.pos);
+      w.kingReward = null;
+    }
+    return;
+  }
   const { king } = w;
   const e = king && w.enemies.find((enemy) => enemy.id === king.enemyId);
   if (!king || !e) return;
@@ -314,21 +322,27 @@ function shower(w: World, kind: 'xp' | 'sucata', amount: number, pos: Vec, ring:
   }
 }
 
-/** The fight is won: the reward falls where the Rei was, and everything of its goes away. */
+/** The fight is won: everything of his goes away, and the reward comes once he has fallen to pieces. */
 export function defeatKing(w: World, e: Enemy): void {
-  const { sucata, cardChance } = KING.reward;
   w.kingStage = 'derrotado';
   w.king = null;
   w.hangers = [];
+  w.kingReward = { pos: { ...e.pos }, left: KING.reward.after };
   w.events.push({ type: 'kingDefeated', pos: { ...e.pos } });
-  shower(w, 'xp', ENEMIES.rei.xp, e.pos, 2);
-  shower(w, 'sucata', sucata, e.pos, 3.2);
-  dropItem(w, 'pocao', DROPS.pocaoHeal, { x: e.pos.x + 0.8, z: e.pos.z });
+}
+
+function dropReward(w: World, at: Vec): void {
+  const { sucata, cardChance, cardWait } = KING.reward;
+  shower(w, 'xp', ENEMIES.rei.xp, at, 2);
+  shower(w, 'sucata', sucata, at, 3.2);
+  dropItem(w, 'pocao', DROPS.pocaoHeal, { x: at.x + 0.8, z: at.z });
   const common = ['bulim', 'novelo', 'relojim'] as const;
   const card: CardId = w.rng() < cardChance ? cardOf('rei', true) : cardOf(common[Math.floor(w.rng() * 3)], false);
   // Beside the heap he leaves, on the hero's side, so it is not drawn over his face.
-  const side = towards(e.pos, w.player.pos);
-  const pos = { x: e.pos.x + side.x * RADIUS, z: e.pos.z + side.z * RADIUS };
+  const side = towards(at, w.player.pos);
+  const pos = { x: at.x + side.x * RADIUS, z: at.z + side.z * RADIUS };
   dropItem(w, 'carta', 0, pos, card);
+  // It is still in the air: without this a hero standing there would take a card never seen.
+  w.drops.at(-1)!.wait = cardWait;
   w.events.push({ type: 'cardDrop', card, pos: { ...pos } });
 }

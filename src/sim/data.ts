@@ -45,7 +45,8 @@ export const KING = {
   summon: { kind: 'novelo' as HordeKind, count: 6, countRage: 9, time: 1.2 },
   /** Fraction of its life that brings the rage, and how long the roar lasts. */
   rage: { at: 0.5, time: 1.4 },
-  reward: { sucata: 40, piles: 10, cardChance: 0.2 },
+  /** after: seconds from the defeat to the fall of the reward. cardWait: from there until the card can be taken. */
+  reward: { sucata: 40, piles: 10, cardChance: 0.2, after: 1.3, cardWait: 0.6 },
 };
 
 /** Creature HP is multiplied by this every minute. */

@@ -64,7 +64,8 @@ export function updateDrops(w: World, dt: number): void {
     const dz = hero.z - drop.pos.z;
     let distance = Math.hypot(dx, dz);
     if (drop.kind === 'carta') {
-      if (distance > DROPS.cardPickupRadius) return true;
+      if (drop.wait && drop.wait > 0) drop.wait -= dt;
+      if ((drop.wait ?? 0) > 0 || distance > DROPS.cardPickupRadius) return true;
       collect(w, drop);
       return false;
     }

@@ -171,6 +171,8 @@ export type Drop = {
   value: number;
   /** Caught by the magnet: it flies to the hero until collected. */
   pulled: boolean;
+  /** Seconds before it can be taken. Only the card of the Rei's reward has it. */
+  wait?: number;
 };
 
 export type GameEvent =
@@ -233,5 +235,7 @@ export type World = {
   kingFall: { pos: Vec; left: number } | null;
   king: King | null;
   hangers: Hanger[];
+  /** The Rei is beaten and his reward falls in left seconds, where he was. */
+  kingReward: { pos: Vec; left: number } | null;
   stats: { kills: number; maxHit: number };
 };

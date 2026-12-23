@@ -58,6 +58,7 @@ export function createWorld(seed: number, cards: CardId[] = []): World {
     kingFall: null,
     king: null,
     hangers: [],
+    kingReward: null,
     stats: { kills: 0, maxHit: 0 },
   };
   spawnCalm(w);
