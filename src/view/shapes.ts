@@ -163,24 +163,52 @@ export const lanternParts = () => [
   part(hoop(0.07, 0.02, 10), COLORS.bark, [0, 0.28, 0]),
 ];
 
-export const DROP_SHAPES: Record<Drop['kind'], () => THREE.BufferGeometry[]> = {
+const INK = 0x2f1712;
+
+/** A shape turned inside out: only its far side is seen, so a larger one draws the outline of what it holds. */
+function outline(geometry: THREE.BufferGeometry, color: number, at?: Triple, scale?: Triple): THREE.BufferGeometry {
+  const g = part(geometry, color, at, scale);
+  const points = g.getAttribute('position');
+  for (let i = 0; i < points.count; i += 3) {
+    const [x, y, z] = [points.getX(i + 1), points.getY(i + 1), points.getZ(i + 1)];
+    points.setXYZ(i + 1, points.getX(i + 2), points.getY(i + 2), points.getZ(i + 2));
+    points.setXYZ(i + 2, x, y, z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A cut bead: light and dark faces take turns, so it glints while it spins. */
+function gem(): THREE.BufferGeometry {
+  const g = part(new THREE.OctahedronGeometry(0.17), 0, [0, 0, 0], [1, 1.4, 1]);
+  const [normal, paint] = [g.getAttribute('normal'), g.getAttribute('color')];
+  const [pale, light, deep, dark] = [0xf0fffb, 0x63ecdf, 0x17a7a8, 0x0b6f7c].map((color) => new THREE.Color(color));
+  for (let i = 0; i < paint.count; i++) {
+    const even = normal.getX(i) > 0 === normal.getZ(i) > 0;
+    const { r, g: green, b } = normal.getY(i) > 0 ? (even ? pale : light) : even ? deep : dark;
+    paint.setXYZ(i, r, green, b);
+  }
+  return g;
+}
+
+/** Everything the crowd leaves on the ground, with an outline, because the field is bright. */
+export const DROP_SHAPES: Record<Exclude<Drop['kind'], 'carta'>, () => THREE.BufferGeometry[]> = {
   // A bead of memory.
-  xp: () => [
-    part(new THREE.OctahedronGeometry(0.17), COLORS.turquoise, [0, 0, 0], [1, 1.35, 1]),
-    part(new THREE.OctahedronGeometry(0.09), 0xeafffb, [0, 0.12, 0.08]),
-  ],
+  xp: () => [gem(), outline(new THREE.OctahedronGeometry(0.235), 0x07333f, [0, 0, 0], [1, 1.36, 1])],
   // A brass nut.
   sucata: () => [
-    part(new THREE.TorusGeometry(0.19, 0.095, 4, 6), COLORS.brass),
+    part(new THREE.TorusGeometry(0.19, 0.095, 4, 6), 0xf0b63c),
     part(new THREE.TorusGeometry(0.1, 0.03, 4, 6), COLORS.bark),
+    outline(new THREE.TorusGeometry(0.19, 0.15, 4, 6), INK),
   ],
-  // A card, standing.
-  carta: () => [part(box(), COLORS.cream, [0, 0.2, 0], [0.5, 0.7, 0.05])],
   // A little corked flask.
   pocao: () => [
-    part(ball(9), COLORS.rose, [0, 0, 0], [0.3, 0.27, 0.3]),
+    part(ball(9), 0xe84a68, [0, 0, 0], [0.3, 0.27, 0.3]),
     part(tube(0.1, 0.13, 0.22, 8), 0xffd6da, [0, 0.33, 0]),
     part(tube(0.09, 0.075, 0.14, 7), COLORS.bark, [0, 0.49, 0]),
     part(ball(6), 0xfff4ee, [-0.12, 0.1, 0.22], [0.07, 0.09, 0.04]),
+    outline(ball(9), INK, [0, 0, 0], [0.355, 0.325, 0.355]),
+    outline(tube(0.15, 0.18, 0.3, 8), INK, [0, 0.33, 0]),
+    outline(tube(0.14, 0.125, 0.22, 7), INK, [0, 0.5, 0]),
   ],
 };

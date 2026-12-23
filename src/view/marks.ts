@@ -172,6 +172,7 @@ const FRAGMENT = /* glsl */ `
     float reach = open * max(0.42 + 0.55 * tip * tip, 0.42 + 0.3 * between * between);
     // It hollows out from the middle while it goes away.
     float hollow = open * 1.02 * pow(clamp((t - 0.3) / 0.7, 0.0, 1.0), 0.65);
+    hollow *= step(0.2, hollow); // a tiny hole would look like a pupil
     float d = max(r - reach, hollow - r) * 0.6;
     float shown = 1.0 - smoothstep(0.8, 1.0, t);
     lay(ink, 0.85 * shown * fill(d - 0.018));

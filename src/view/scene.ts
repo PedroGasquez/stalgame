@@ -4,7 +4,8 @@ import { STEP } from '../clock';
 import { DROPS, ENEMIES, SPAWN } from '../sim/data';
 import { CLASS_NAMES, SKILL_NAMES } from '../sim/names';
 import type { ClassId, Drop, Enemy, EnemyKind, Vec, World } from '../sim/types';
-import { Batch, FlashBatch, flashMaterial, newBolt, newGhost, newParticle, newRing, Pool } from './batches';
+import { Batch, FlashBatch, flashMaterial, newBolt, newGhost, newParticle, newPop, newRing, Pool } from './batches';
+import { createCardDrops } from './carddrops';
 import { castProgress, createCastFx, THREAD } from './castfx';
 import { CLASS_CHANGE, createCeremony, NAME_AT } from './ceremony';
 import { createField } from './ground';
@@ -20,6 +21,7 @@ import {
   DEBRIS,
   DROP_COLOR,
   DROP_SHAPES,
+  EMBER,
   FLAME,
   heroParts,
   KINDS,
@@ -39,15 +41,16 @@ import { HeldWeapon } from './weapons';
 
 /**
  * What the view remembers about a creature between frames. direction is the row of its sprite,
- * flash goes from 1 to 0 after a hit and glare is how white it gets.
+ * yaw is where it was last seen going, flash goes from 1 to 0 after a hit and glare is how white
+ * it gets.
  */
 type EnemyView = {
-  x: number; z: number; hp: number; flash: number; glare: number; age: number; direction: number;
+  x: number; z: number; hp: number; flash: number; glare: number; age: number; direction: number; yaw: number;
 };
 
 export type SceneOptions = { shake: boolean; glow: boolean };
 
-const DROP_KINDS = Object.keys(DROP_SHAPES) as Drop['kind'][];
+const DROP_KINDS = Object.keys(DROP_SHAPES) as (keyof typeof DROP_SHAPES)[];
 const GHOSTS = 32;
 const SPAWN_TIME = 0.35;
 const DROP_TIME = 0.35;
@@ -117,7 +120,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       kind,
       new Batch(scene, mergeGeometries(DROP_SHAPES[kind]()), kind === 'xp' ? bright : solid, DROPS.maxOnGround),
     ]),
-  ) as Record<Drop['kind'], Batch>;
+  ) as Record<(typeof DROP_KINDS)[number], Batch>;
   const shadows = new Batch(scene, flat(new THREE.CircleGeometry(1, 16)), shade, SPAWN.maxAlive + 1, 1);
   const marks = new MarkBatch(scene, 360, 3);
   const behind = new MarkBatch(scene, 32, HERO_ORDER - 2, false);
@@ -128,6 +131,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const particlePool = new Pool(700, newParticle);
   const boltPool = new Pool(32, newBolt);
   const ringPool = new Pool(24, newRing);
+  const popPool = new Pool(12, newPop);
   const ghostPool = new Pool(GHOSTS, newGhost);
 
   // Sprites arrive while the match runs. Until then, or switched off, the shapes stay.
@@ -222,7 +226,8 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const viewOf = (e: Enemy): EnemyView => {
     let view = enemyViews.get(e);
     if (!view) {
-      view = { x: e.pos.x, z: e.pos.z, hp: e.hp, flash: 0, glare: 1, age: 0, direction: -1 };
+      const yaw = Math.random() * TAU;
+      view = { x: e.pos.x, z: e.pos.z, hp: e.hp, flash: 0, glare: 1, age: 0, direction: -1, yaw };
       enemyViews.set(e, view);
     }
     return view;
@@ -266,6 +271,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const fx = createSkillFx(scene, kit);
   const castFx = createCastFx(kit);
   const ceremony = createCeremony(kit);
+  const cards = createCardDrops(scene, kit, upload);
 
   /** A quick streak of light from the lantern to where the hit landed. */
   function bolt(to: Vec, color: THREE.Color, thickness: number): void {
@@ -276,6 +282,28 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     b.from.copy(held.source);
     b.to.set(to.x, 0.6, to.z);
     ring(to, 0.2, 0.9, 0.16, color);
+  }
+
+  /** Steam whistles out of a calm creature that was just hit. */
+  function anger(at: Vec): void {
+    Object.assign(popPool.take(), { x: at.x, y: 1.7, z: at.z, size: 1, life: 0.42, color: EMBER });
+    for (let i = 0; i < 8; i++) puff(at, 1.15, i % 2 ? 2.6 : -2.6, 0.24);
+  }
+
+  /** A puff of steam. aside is how fast it goes to one side. */
+  function puff(at: Vec, y: number, aside: number, size: number): void {
+    const p = particlePool.take();
+    p.life = randomBetween(0.45, 0.75);
+    p.x = at.x + Math.sign(aside) * 0.2;
+    p.y = y;
+    p.z = at.z;
+    p.vx = aside * randomBetween(0.5, 1);
+    p.vy = randomBetween(0.9, 1.7);
+    p.vz = randomBetween(-0.4, 0.4);
+    p.size = size * randomBetween(0.7, 1.1);
+    p.stretch = 1;
+    p.gravity = 0;
+    p.color = STEAM;
   }
 
   /** Remembers where everything was, so that a frame can fall between two steps. */
@@ -319,6 +347,15 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
         }
         case 'levelUp':
           ceremony.levelUp(e.track, w.player.pos);
+          break;
+        case 'cardDrop':
+          cards.drop(e.card, e.pos);
+          break;
+        case 'cardFound':
+          cards.take(e.card, w.player.pos);
+          break;
+        case 'angered':
+          anger(e.pos);
           break;
         case 'pickup':
           if (e.kind === 'xp') break; // hundreds of these: the bar tells the story
@@ -367,7 +404,12 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     const awayX = view.x - heroNow.x;
     const awayZ = view.z - heroNow.z;
     const away = Math.hypot(awayX, awayZ) || 1;
-    const yaw = Math.atan2(-awayX, -awayZ);
+    // Calm ones look where they stroll; the others only have eyes for the hero.
+    const goX = e.pos.x - view.x;
+    const goZ = e.pos.z - view.z;
+    if (!e.calm) view.yaw = Math.atan2(-awayX, -awayZ);
+    else if (Math.abs(goX) + Math.abs(goZ) > 1e-4) view.yaw = Math.atan2(goX, goZ);
+    const { yaw } = view;
     // A hit squashes the creature and throws it back for a moment (only on screen).
     const f = view.flash;
     const recoil = (0.22 * f) / away;
@@ -425,6 +467,10 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       dropBirths.set(d, born);
     }
     const age = clock - born;
+    if (d.kind === 'carta') {
+      cards.draw(d.card!, d.pos.x, d.pos.z, age, d.id % 7);
+      return;
+    }
     const jump = Math.min(1, age / DROP_TIME);
     let { x, z } = d.pos;
     if (d.pulled) {
@@ -495,18 +541,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     steamTimer = 0.12;
     const e = w.enemies[Math.floor(Math.random() * w.enemies.length)];
     if (e.kind !== 'bulim') return;
-    const p = particlePool.take();
-    p.life = 0.7;
-    p.x = e.pos.x;
-    p.y = 1.2;
-    p.z = e.pos.z;
-    p.vx = randomBetween(-0.3, 0.3);
-    p.vy = 1.5;
-    p.vz = 0;
-    p.size = 0.2;
-    p.stretch = 1;
-    p.gravity = 0;
-    p.color = STEAM;
+    puff(e.pos, 1.2, randomBetween(-0.4, 0.4), 0.2);
   }
 
   function drawEffects(dt: number): void {
@@ -524,6 +559,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       const radius = lerp(r.from, r.to, 1 - (1 - t) ** 2);
       marks.add(pose(r.x, 0.14, r.z, radius), LOOK.ring, 0, r.color, (1 - t * t) * strong());
     });
+    popPool.each(dt, (p) => over.add(pose(p.x, p.y, p.z, p.size, 1, p.size, FACING), LOOK.flash, p.age / p.life, p.color, strong()));
     boltPool.each(dt, (b) => {
       const t = b.age / b.life;
       direction.subVectors(b.to, b.from);
@@ -536,7 +572,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       matrix.compose(position, quaternion, scale.set(b.width, 1, long / 2));
       over.add(matrix, LOOK.streak, 0, b.color, strong());
       const size = 0.75 * Math.sin(Math.PI * Math.min(1, 0.2 + t * 0.9));
-      over.add(pose(b.to.x, b.to.y, b.to.z, size, 1, size, FACING, 0, b.age * 6), LOOK.star, 0, b.color, strong());
+      over.add(pose(b.to.x, b.to.y, b.to.z, size, 1, size, FACING), LOOK.star, 0, b.color, strong());
     });
     ghostPool.each(dt, (g) => {
       const t = g.age / g.life;
@@ -635,6 +671,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       creatureArt[kind]?.loaded?.end();
     }
     for (const kind of DROP_KINDS) drops[kind].flush();
+    cards.flush();
     for (const batch of [shadows, marks, behind, over, ribbons, particles]) batch.flush();
     placeCamera(dt);
     field.update(dt, heroNow);
@@ -666,7 +703,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   function reset(): void {
     enemyViews = new WeakMap();
     dropBirths = new WeakMap();
-    for (const pool of [particlePool, boltPool, ringPool, ghostPool]) pool.clear();
+    for (const pool of [particlePool, boltPool, ringPool, popPool, ghostPool]) pool.clear();
     heroBefore.x = heroBefore.z = 0;
     heroYaw = heroFlash = walk = trauma = nearness = preparing = 0;
     wearing = 'aprendiz';

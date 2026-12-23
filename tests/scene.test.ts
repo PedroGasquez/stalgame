@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SkillId, World } from '../src/sim/types';
 import { spawnEnemy } from '../src/sim/enemies';
 import { createWorld } from '../src/sim/world';
+import { LOOK, MarkBatch } from '../src/view/marks';
 import { createScene } from '../src/view/scene';
-import { HeroMotion, HeroSprite, SpriteBatch } from '../src/view/sprites';
+import { directionIndex, HeroMotion, HeroSprite, SpriteBatch } from '../src/view/sprites';
 
 /** Where the camera was in each picture. */
 const views = vi.hoisted(() => [] as number[][]);
@@ -109,6 +110,58 @@ it('muitas criaturas atingidas de uma vez clareiam menos que uma só', async () 
   };
   expect(whitest(1)).toBeGreaterThan(0.8);
   expect(whitest(60)).toBeLessThan(0.45);
+});
+
+it('criatura calma olha para onde passeia, e brava olha para o herói', async () => {
+  await vi.waitFor(() => expect(scene.sprites.bulim.current).toBeDefined());
+  const add = vi.spyOn(SpriteBatch.prototype, 'add');
+  world.enemies = [];
+  const e = spawnEnemy(world, 'bulim', { x: 5, z: 0 });
+  /** Row of its sprite after a step to the south, with the hero to the west. */
+  const row = (calm: boolean) => {
+    e.calm = calm;
+    scene.beforeStep(world);
+    e.pos.z += 0.02;
+    scene.afterStep(world);
+    scene.render(world, []);
+    return add.mock.calls.at(-1)![1];
+  };
+  expect(row(true)).toBe(directionIndex(0, -1));
+  expect(row(false)).toBe(directionIndex(-Math.PI / 2, -1));
+  add.mockRestore();
+});
+
+describe('carta no chão', () => {
+  const marked = vi.spyOn(MarkBatch.prototype, 'add');
+  /** Looks drawn, and the height of the column of light, this long after the card fell. */
+  const lights = (card: 'bulim' | 'bulimDourado', seconds: number) => {
+    scene.reset();
+    world.enemies = [];
+    world.drops = [{ id: 1, kind: 'carta', card, value: 0, pos: { x: 3, z: 1 }, pulled: false }];
+    scene.afterStep({ ...world, events: [{ type: 'cardDrop', card, pos: { x: 3, z: 1 } }] });
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      marked.mockClear();
+      scene.render(world, []);
+    }
+    const column = marked.mock.calls.find(([, look]) => look === LOOK.beam)!;
+    return { looks: marked.mock.calls.map(([, look]) => look), strength: column[4], x: column[0].elements[12] };
+  };
+
+  it('cai com um clarão e fica com uma coluna de luz mais calma', () => {
+    const first = lights('bulim', 0.1);
+    const later = lights('bulim', 4);
+    expect(first.looks).toContain(LOOK.flash);
+    expect(later.looks).not.toContain(LOOK.flash);
+    expect(later.x).toBeCloseTo(3);
+    expect(later.strength).toBeLessThan(first.strength);
+    expect(later.strength).toBeGreaterThan(0.4);
+  });
+
+  it('a dourada continua chamando mais do que a comum', () => {
+    expect(lights('bulimDourado', 4).strength).toBeGreaterThan(lights('bulim', 4).strength);
+    expect(lights('bulimDourado', 4).looks).toContain(LOOK.rays);
+    expect(lights('bulim', 4).looks).not.toContain(LOOK.rays);
+  });
 });
 
 describe('mudança de classe', () => {

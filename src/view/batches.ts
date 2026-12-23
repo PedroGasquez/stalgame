@@ -121,4 +121,6 @@ export const newParticle = () => ({
 });
 export const newBolt = () => ({ age: 0, life: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), width: 0, color: WHITE });
 export const newRing = () => ({ age: 0, life: 0, x: 0, z: 0, from: 0, to: 0, color: WHITE });
+/** A burst that faces the camera. */
+export const newPop = () => ({ age: 0, life: 0, x: 0, y: 0, z: 0, size: 0, color: WHITE });
 export const newGhost = () => ({ age: 0, life: 0, kind: KINDS[0], x: 0, z: 0, yaw: 0 });
