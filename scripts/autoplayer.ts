@@ -1,8 +1,8 @@
 import { STEP } from '../src/clock';
-import { ARENA_RADIUS, CLASSES, DENSITY_RADIUS } from '../src/sim/data';
+import { ARENA_RADIUS, CLASSES, DENSITY_RADIUS, ENEMIES, HERO, KING } from '../src/sim/data';
 import { choose } from '../src/sim/progression';
 import { createRng } from '../src/sim/rng';
-import type { CardId, ClassId, Intent, Vec, World } from '../src/sim/types';
+import type { CardId, ClassId, Enemy, Intent, Vec, World } from '../src/sim/types';
 import { createWorld, step } from '../src/sim/world';
 
 /** Seconds between two decisions, about the reaction time of a person. */
@@ -25,6 +25,12 @@ const DISTANCE: Record<ClassId, { flee: number; chase: number }> = {
 const SIGHT = 7;
 /** This close to the edge it also steers back to the centre, so it is not cornered. */
 const EDGE = 8;
+/** How much farther than a creature of the horde the body of the Rei reaches from its centre. */
+const REI_BODY = ENEMIES.rei.radius - ENEMIES.bulim.radius;
+/** It leaves a danger by a little more than its edge. */
+const MARGIN = 0.3;
+/** Directions it looks at to get out of a danger. */
+const WAYS = 24;
 
 export type Result = {
   seed: number;
@@ -40,6 +46,11 @@ export type Result = {
   won: boolean;
   /** Cards picked up, equipped or not. */
   cardsFound: number;
+  /** The Rei arrived while the hero was alive. */
+  kingMet: boolean;
+  kingBeaten: boolean;
+  /** Seconds from the arrival to its defeat, or to the end of the match; null without a fight. */
+  kingFight: number | null;
 };
 
 const distance = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -52,17 +63,82 @@ function nearest<T extends { pos: Vec }>(items: T[], from: Vec): T | null {
   return best;
 }
 
+/** How far a creature is, as the hero judges it: the Rei is big. */
+const gapTo = (e: Enemy, from: Vec) => distance(e.pos, from) - (e.kind === 'rei' ? REI_BODY : 0);
+
+/**
+ * Whether going this way (a unit vector, or zero) gets the hero out of every danger of the Rei in time.
+ * A danger is only seen after it has been on the screen for a reaction.
+ */
+function safe({ player, hangers, king, kingFall, enemies }: World, way: Vec): boolean {
+  const { pos } = player;
+  const after = (seconds: number) => ({
+    x: pos.x + way.x * HERO.speed * seconds,
+    z: pos.z + way.z * HERO.speed * seconds,
+  });
+  for (const h of hangers) {
+    if (h.time - h.left >= REACTION && distance(after(h.left), h.pos) <= h.radius + MARGIN) return false;
+  }
+  if (kingFall && kingFall.left < 2 && distance(after(kingFall.left), kingFall.pos) <= KING.fall.radius + MARGIN) {
+    return false;
+  }
+  const seen = king && (king.move === 'investe' || (king.move === 'mira' && king.time - king.left >= REACTION));
+  if (seen && !king.struck) {
+    const { from, dir, length } = king;
+    const along = (p: Vec) => Math.min(length, Math.max(0, (p.x - from.x) * dir.x + (p.z - from.z) * dir.z));
+    const rei = enemies.find((e) => e.id === king.enemyId)!;
+    // Seconds until it runs past the hero.
+    const time =
+      king.move === 'mira' ? king.left + along(pos) / KING.charge.speed : (along(pos) - along(rei.pos)) / KING.charge.speed;
+    if (time < 0) return true;
+    const end = after(time);
+    const t = along(end);
+    if (Math.hypot(end.x - from.x - dir.x * t, end.z - from.z - dir.z * t) <= KING.charge.width / 2 + MARGIN) return false;
+  }
+  return true;
+}
+
+/** The wanted move, or when it leads into a danger, the safe direction closest to it. */
+function dodge(w: World, wanted: Vec): Vec {
+  const length = Math.hypot(wanted.x, wanted.z);
+  const aim = length ? { x: wanted.x / length, z: wanted.z / length } : { x: 0, z: 0 };
+  if (safe(w, aim)) return wanted;
+  let best = wanted;
+  let score = -Infinity;
+  for (let i = 0; i < WAYS; i++) {
+    const angle = (i / WAYS) * Math.PI * 2;
+    const way = { x: Math.cos(angle), z: Math.sin(angle) };
+    const fits = way.x * aim.x + way.z * aim.z;
+    const inside = Math.hypot(w.player.pos.x + way.x * 3, w.player.pos.z + way.z * 3) <= ARENA_RADIUS;
+    if (fits > score && inside && safe(w, way)) {
+      best = way;
+      score = fits;
+    }
+  }
+  return best;
+}
+
 /**
  * Keeps the distance of its class from the angry creatures. With none close it takes a card, else the nearest
  * item, and with nothing on the ground goes after a calm one.
  */
-function decideMove({ player, enemies, drops }: World): Vec {
+function decideMove({ player, enemies, drops, king }: World): Vec {
   const { pos } = player;
+  const { range } = CLASSES[player.classId].attack;
+  const rei = king && enemies.find((e) => e.id === king.enemyId);
+  const towards = (p: Vec) => ({ x: p.x - pos.x, z: p.z - pos.z });
+  // Dizzy, it is the time to strike: up to it, whatever else is around.
+  if (rei && king.move === 'tonto') {
+    return distance(rei.pos, pos) - ENEMIES.rei.radius > Math.min(range, 6) - 1 ? towards(rei.pos) : { x: 0, z: 0 };
+  }
   const angry = enemies.filter((e) => !e.calm);
-  const threat = nearest(angry, pos);
-  const gap = threat ? distance(threat.pos, pos) : Infinity;
+  let threat: Enemy | null = null;
+  for (const e of angry) if (!threat || gapTo(e, pos) < gapTo(threat, pos)) threat = e;
+  const gap = threat ? gapTo(threat, pos) : Infinity;
   const { flee, chase } = DISTANCE[player.classId];
-  if (threat && gap > chase && gap < SIGHT) return { x: threat.pos.x - pos.x, z: threat.pos.z - pos.z };
+  if (threat && gap > chase && gap < SIGHT) return towards(threat.pos);
+  // The fight is with the Rei: with nothing on top of it, it stays within reach of him.
+  if (rei && gap > flee && distance(rei.pos, pos) - ENEMIES.rei.radius > range - 0.5) return towards(rei.pos);
   if (!threat || gap > flee) {
     const cards = drops.filter((d) => d.kind === 'carta');
     let goal = nearest(cards.length ? cards : drops, pos)?.pos;
@@ -72,7 +148,7 @@ function decideMove({ player, enemies, drops }: World): Vec {
     }
     return goal ? { x: goal.x - pos.x, z: goal.z - pos.z } : { x: 0, z: 0 };
   }
-  const group = angry.filter((e) => distance(e.pos, threat.pos) <= DENSITY_RADIUS);
+  const group = threat.kind === 'rei' ? [threat] : angry.filter((e) => e.kind !== 'rei' && distance(e.pos, threat.pos) <= DENSITY_RADIUS);
   const centre = { x: 0, z: 0 };
   for (const e of group) {
     centre.x += e.pos.x / group.length;
@@ -104,22 +180,31 @@ export function playMatch(seed: number, classId: ClassId, cards: CardId[] = []):
   let classFifteenAt: number | null = null;
   let decideAt = 0;
   let cardsFound = 0;
+  let arrivedAt: number | null = null;
+  let fightEnd: number | null = null;
   while (w.status === 'playing' || w.status === 'choosing') {
     if (w.status === 'choosing') {
       choose(w, pickCard(w, classId, rng));
       continue;
     }
     if (w.time >= decideAt) {
-      intent.move = decideMove(w);
+      intent.move = dodge(w, decideMove(w));
       decideAt = w.time + REACTION;
     }
     step(w, intent, STEP);
     cardsFound += w.events.filter((e) => e.type === 'cardFound').length;
+    if (w.king) arrivedAt ??= w.time;
+    if (w.kingStage === 'derrotado') fightEnd ??= w.time;
     if (w.player.classLevel >= 10) classTenAt ??= w.time;
     if (w.player.classLevel >= 15) classFifteenAt ??= w.time;
   }
   const { baseLevel, classLevel } = w.player;
   const { kills, maxHit } = w.stats;
   const won = w.status === 'won';
-  return { seed, classId, time: w.time, baseLevel, classLevel, classTenAt, classFifteenAt, kills, maxHit, won, cardsFound };
+  return {
+    seed, classId, time: w.time, baseLevel, classLevel, classTenAt, classFifteenAt, kills, maxHit, won, cardsFound,
+    kingMet: arrivedAt !== null,
+    kingBeaten: w.kingStage === 'derrotado',
+    kingFight: arrivedAt === null ? null : (fightEnd ?? w.time) - arrivedAt,
+  };
 }

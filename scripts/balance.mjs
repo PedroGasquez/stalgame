@@ -3,6 +3,7 @@
 //        npm run balance -- 41 80         other seeds
 //        npm run balance -- 1 20 mago     one class, with a line for each match
 //        npm run balance -- 1 20 cartas=bulim,relojim     starting with cards equipped
+//        taskset -c 0,1 npm run balance          on two cores only
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
@@ -11,6 +12,9 @@ const CLASSES = { espadachim: 'Espadachim', mago: 'Mago', arqueiro: 'Arqueiro' }
 /** Goals of the design. */
 const WINS = [20, 60];
 const CLASS_TEN = [90, 180];
+/** Of the matches that meet the Rei: share that beats him, and seconds of a won fight. */
+const KING_WINS = [40, 80];
+const KING_FIGHT = [30, 80];
 
 if (isMainThread) await main();
 else {
@@ -118,7 +122,29 @@ function printSummary(classes, results) {
     ]);
     return share;
   });
+  console.log('\nRei Guarda-Roupa:');
+  row(['classe', 'chegaram a ele', 'o derrotaram', 'luta vencida', 'duração do meio']);
+  const beatenShares = classes.map((classId) => {
+    const met = results.filter((r) => r.classId === classId && r.kingMet);
+    const beaten = met.filter((r) => r.kingBeaten);
+    const share = met.length ? (beaten.length / met.length) * 100 : 0;
+    const fights = beaten.map((r) => r.kingFight).sort((a, b) => a - b);
+    const all = results.filter((r) => r.classId === classId).length;
+    row([
+      CLASSES[classId],
+      `${met.length}/${all}`,
+      `${beaten.length}/${met.length} (${Math.round(share)}%)`,
+      fights.length ? [fights[0], fights.at(-1)].map((s) => Math.round(s)).join(' a ') + ' s' : '-',
+      fights.length ? `${Math.round(fights[fights.length >> 1])} s` : '-',
+    ]);
+    return share;
+  });
   console.log('\nTempos: menor, do meio e maior. Metas:');
+  console.log(`  derrota o Rei entre ${KING_WINS.join('% e ')}% das vezes que o encontra: ${beatenShares.every((s) => s >= KING_WINS[0] && s <= KING_WINS[1]) ? 'sim' : 'NÃO'}`);
+  const fights = results.filter((r) => r.kingBeaten).map((r) => r.kingFight).sort((a, b) => a - b);
+  const middle = fights[fights.length >> 1];
+  const inRange = fights.filter((s) => s >= KING_FIGHT[0] && s <= KING_FIGHT[1]).length;
+  console.log(`  luta vencida de ${KING_FIGHT.join(' a ')} s: ${inRange}/${fights.length}${fights.length ? `, a do meio com ${Math.round(middle)} s` : ''}`);
   console.log(`  vitórias entre ${WINS.join('% e ')}% em cada classe: ${shares.every((s) => s >= WINS[0] && s <= WINS[1]) ? 'sim' : 'NÃO'}`);
   if (classes.length > 1) {
     const gap = Math.max(...shares) - Math.min(...shares);

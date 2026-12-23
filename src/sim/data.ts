@@ -24,7 +24,7 @@ export const ENEMIES = {
   novelo: { hp: 10, speed: 3.6, damage: 4, xp: 3, radius: 0.4, unlockAt: 60, rest: 0, dash: 0 },
   relojim: { hp: 45, speed: 7, damage: 10, xp: 8, radius: 0.7, unlockAt: 180, rest: 1, dash: 0.6 },
   // Its hp does not grow with time, and it never comes with the horde. The rest of it is in KING.
-  rei: { hp: 40000, speed: 2.2, damage: 12, xp: 400, radius: 1.7, unlockAt: Infinity, rest: 0, dash: 0 },
+  rei: { hp: 65000, speed: 2.2, damage: 12, xp: 400, radius: 1.7, unlockAt: Infinity, rest: 0, dash: 0 },
 };
 
 /** Rei Guarda-Roupa. Times in seconds, distances in units. */
@@ -42,7 +42,7 @@ export const KING = {
   charge: { aim: 1, length: 15, width: 3.4, speed: 18, damage: 30, times: 1, timesRage: 2 },
   dizzy: { time: 2, damageTaken: 1.5 },
   hangers: { count: 6, countRage: 10, radius: 1.7, fall: 1.1, every: 0.18, spread: 5, damage: 18 },
-  summon: { kind: 'novelo' as HordeKind, count: 8, countRage: 12, time: 1.2 },
+  summon: { kind: 'novelo' as HordeKind, count: 6, countRage: 9, time: 1.2 },
   /** Fraction of its life that brings the rage, and how long the roar lasts. */
   rage: { at: 0.5, time: 1.4 },
   reward: { sucata: 40, piles: 10, cardChance: 0.2 },
