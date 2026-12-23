@@ -104,8 +104,8 @@ const VILLAGE_THEME: Note[] = [
   ...perBar(VILLAGE_CHORDS, 4, (chord, start) => [
     note('bass', start, chord[0] - 12, 2),
     note('bass', start + 2, chord[2] - 12, 2),
-    // A lap harp, rising slowly under the tune.
-    ...[0, 1, 2].map((tone) => note('pluck', start + 0.5 + tone, chord[tone], 1)),
+    // A lap harp that rises and turns back, into the next bar too.
+    ...[0, 1, 2, 1].map((tone, i) => note('pluck', start + 0.5 + i, chord[tone], 0.5)),
   ]),
 ];
 
