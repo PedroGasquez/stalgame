@@ -519,6 +519,8 @@ export class HeroSprite {
   readonly hand = new THREE.Vector3();
   /** Heading of the picture in use, which is one of 8. */
   yaw = 0;
+  /** The light of the hour over his picture, multiplied. */
+  readonly light = new THREE.Color(1, 1, 1);
   /** What was already brought. A class that is not here yet wears the Aprendiz's, dyed. */
   private readonly clothes: Partial<Record<ClassId, Clothes>> = {};
   private readonly coming = new Set<ClassId>();
@@ -591,6 +593,13 @@ export class HeroSprite {
     this.chosen = undefined;
   }
 
+  /** Leaves the scene. The pictures are of who brought them. */
+  dispose(): void {
+    for (const { batches } of Object.values(this.clothes)) {
+      for (const name of HERO_SHEETS) batches[name].dispose();
+    }
+  }
+
   /** A basic attack went out, to the side the weapon says. Returns whether the hero will be seen giving it. */
   attack(speed: number, classId: ClassId, side = 1): boolean {
     return this.motion.attack(speed, classId, side);
@@ -614,7 +623,7 @@ export class HeroSprite {
     const { sheet, frame }: { sheet: HeroSheet; frame: number } = fallen
       ? { sheet: 'parado', frame: CLOSED[2] }
       : this.motion.update(dt, hero.speed, art.correr.sheet.frames);
-    this.look.tint.value.setRGB(1 + flash * 3, 1 - flash * 0.5, 1 - flash * 0.5);
+    this.look.tint.value.setRGB(1 + flash * 3, 1 - flash * 0.5, 1 - flash * 0.5).multiply(this.light);
     this.look.roll.value = fallen ? FALLEN_ROLL : 0;
     this.look.dressed.value = worn !== classId;
     this.look.cap.value.set(CLASS_COLORS[classId].cap).multiplyScalar(1 / CAP_SHADE);

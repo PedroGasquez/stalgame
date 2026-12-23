@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ClassId } from '../src/sim/types';
 import { HERO_ORDER } from '../src/view/sprites';
-import { HeldWeapon } from '../src/view/weapons';
+import { HeldWeapon, shineOf } from '../src/view/weapons';
 
 const FRAME = 1 / 60;
 const hand = new THREE.Vector3(10, 0.8, -20);
@@ -46,7 +46,9 @@ describe('HeldWeapon', () => {
   });
 
   it('é desenhada antes do corpo inteira e, depois dele, só onde está mais perto', () => {
-    for (const { children } of scene.children) {
+    const carried = scene.children.filter(({ children }) => children.length);
+    expect(carried.length).toBe(4);
+    for (const { children } of carried) {
       expect(children.map((mesh) => mesh.renderOrder)).toEqual([HERO_ORDER - 1, HERO_ORDER + 1]);
       for (const mesh of children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) {
         expect([mesh.material.transparent, mesh.material.depthTest]).toEqual([true, true]);
@@ -135,5 +137,65 @@ describe('HeldWeapon', () => {
     draw('mago', 0.1);
     expect(held.source.x).toBeGreaterThan(before + 0.2);
     expect(shown().some(({ position }) => position.distanceTo(held.source) < 1e-6)).toBe(true);
+  });
+});
+
+describe('o nível da arma', () => {
+  const FIGHTERS = ['espadachim', 'mago', 'arqueiro'] as const;
+  const halo = () => scene.children.find(({ renderOrder }) => renderOrder > 0)!;
+  const lit = (classId: ClassId, level?: number, dim = false) => {
+    held.hand.copy(hand);
+    held.draw(FRAME, { classId, yaw: 0, moving: false, nextAttack: 0, level, dim });
+    return halo().visible;
+  };
+
+  it('aparece em +5, cresce em +8 e em +10, e fica igual entre eles', () => {
+    const shines = Array.from({ length: 11 }, (_, level) => shineOf(level));
+    const steps = shines.flatMap((shine, level) => (level && shine !== shines[level - 1] ? [level] : []));
+    expect(steps).toEqual([5, 8, 10]);
+    expect(Math.max(...Object.values({ ...shines[4], every: 0 }))).toBe(0);
+    for (const share of ['line', 'glint', 'halo', 'thread'] as const) {
+      const values = [5, 8, 10].map((level) => shines[level][share]);
+      expect(values).toEqual([...values].sort((a, b) => a - b));
+    }
+    expect([5, 8, 10].map((level) => shines[level].thread)).toEqual([0, 0, 1]);
+  });
+
+  it('com menos brilho continua à vista, mais fraco e sem piscar', () => {
+    for (const level of [5, 8, 10]) {
+      const [full, calm] = [shineOf(level), shineOf(level, true)];
+      expect(calm.line).toBeGreaterThan(0.2);
+      expect(calm.line).toBeLessThan(full.line);
+      expect(calm.halo).toBeLessThanOrEqual(full.halo / 2);
+      expect(calm.glint).toBe(0);
+    }
+  });
+
+  it('espalha luz atrás das três armas de +8 em diante, na frente do mundo e atrás do corpo', () => {
+    for (const classId of FIGHTERS) {
+      expect([undefined, 5, 7, 8, 10].map((level) => lit(classId, level))).toEqual([false, false, false, true, true]);
+    }
+    expect(halo().renderOrder).toBeGreaterThan(HERO_ORDER - 1);
+    expect(halo().renderOrder).toBeLessThan(HERO_ORDER);
+    held.hide();
+    expect(halo().visible).toBe(false);
+    expect(lit('aprendiz', 10)).toBe(false);
+  });
+
+  it('a luz acompanha a arma de um lado ao outro do golpe', () => {
+    held.attack(0.4);
+    for (let i = 0; i < 10; i++) {
+      lit('espadachim', 10);
+      const blade = new THREE.Vector3(0, 1, 0).applyQuaternion(shown()[0].quaternion);
+      expect(halo().position.clone().sub(hand).normalize().dot(blade)).toBeGreaterThan(0.9);
+    }
+  });
+
+  it('sai da cena e devolve o que tem na placa de vídeo', () => {
+    let given = 0;
+    scene.traverse((it) => (it as THREE.Mesh).geometry?.addEventListener('dispose', () => given++));
+    held.dispose();
+    expect(scene.children).toEqual([]);
+    expect(given).toBeGreaterThanOrEqual(5);
   });
 });

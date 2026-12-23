@@ -298,6 +298,32 @@ describe('HeroSprite', () => {
     expect(cleared()).toBe(3);
   });
 
+  it('toma a luz da hora, também quando pisca de dor', () => {
+    const { sprite, drawn } = build();
+    sprite.light.setRGB(1.1, 0.9, 0.8);
+    const shown = (flash: number) => {
+      sprite.draw(0, { ...hero, flash });
+      return (drawn().look.tint.value as THREE.Color).toArray();
+    };
+    expect(shown(0)).toEqual([1.1, 0.9, 0.8]);
+    expect(shown(1)[0]).toBeCloseTo(4.4);
+    expect(shown(0)).toEqual([1.1, 0.9, 0.8]);
+  });
+
+  it('sai da cena com o que é seu, e deixa as imagens para quem as trouxe', () => {
+    const { scene, sprite, arts } = build();
+    const [given, pictures] = [vi.fn(), vi.fn()];
+    for (const { geometry, material } of scene.children as Picture[]) {
+      geometry.addEventListener('dispose', given);
+      material.addEventListener('dispose', given);
+    }
+    for (const { texture } of Object.values(arts.aprendiz!)) texture.addEventListener('dispose', pictures);
+    sprite.dispose();
+    expect(scene.children).toEqual([]);
+    expect(given).toHaveBeenCalledTimes(6);
+    expect(pictures).not.toHaveBeenCalled();
+  });
+
   it('caído, deita de olhos fechados, e levanta na partida seguinte', () => {
     const { sprite, drawn } = build();
     sprite.attack(0, 'aprendiz');

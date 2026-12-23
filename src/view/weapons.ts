@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ClassId, Fighter } from '../sim/types';
-import { box, COLORS, hoop, lanternParts, part, tube } from './shapes';
+import { box, COLORS, hoop, lanternParts, part, TAU, tube } from './shapes';
 import { AIMING, HERO_ORDER, STRING_TAKEN, TILT } from './sprites';
 
 // What the hero carries, drawn by code to match his clothes. Every weapon is held by its origin,
@@ -15,6 +15,12 @@ const WOOD = 0x6b3d26;
 const INK = 0x2a1512;
 /** Width of the line around a weapon, about the same as the one of the sprites. */
 const LINE = 0.014;
+
+/** Tells the light of the level what a part is: 0 for the weapon, 1 for the line around it, 2 to 3 along the thread. */
+function sewn(shape: THREE.BufferGeometry, what: (i: number) => number): THREE.BufferGeometry {
+  const values = Float32Array.from({ length: shape.getAttribute('position').count }, (_, i) => what(i));
+  return shape.setAttribute('sewn', new THREE.BufferAttribute(values, 1));
+}
 
 /** Adds to each part the far side of a larger one, in ink: a line around it, like the sprites have. */
 function inked(parts: THREE.BufferGeometry[]): THREE.BufferGeometry[] {
@@ -40,7 +46,7 @@ function inked(parts: THREE.BufferGeometry[]): THREE.BufferGeometry[] {
       at.setXYZ(i, x, y, z);
       paint.setXYZ(i, ink.r, ink.g, ink.b);
     }
-    return [shape, line];
+    return [sewn(shape, () => 0), sewn(line, () => 1)];
   });
 }
 
@@ -95,10 +101,8 @@ const bowParts = () => [
   part(tube(0.05, 0.05, 0.05, 6), COLORS.brass, [0, 0.3, 0.02], [1, 1, 1], [-0.4, 0, 0]),
   part(tube(0.05, 0.05, 0.05, 6), COLORS.brass, [0, -0.3, 0.02], [1, 1, 1], [0.4, 0, 0]),
 ];
-const stringParts = () => [
-  part(box(), COLORS.cream, [0, BOW_TIP / 2, STRING_AT], [0.02, BOW_TIP, 0.02]),
-  part(box(), COLORS.cream, [0, -BOW_TIP / 2, STRING_AT], [0.02, BOW_TIP, 0.02]),
-];
+const stringParts = () =>
+  [1, -1].map((end) => sewn(part(box(), COLORS.cream, [0, (end * BOW_TIP) / 2, STRING_AT], [0.02, BOW_TIP, 0.02]), () => 0));
 
 /** An arrow of length 1 that flies to +z, with its middle on 0. */
 export const arrowParts = () => [
@@ -117,7 +121,7 @@ class Bow {
 
   constructor() {
     const arrow = arrowParts().map((g) => g.translate(0, 0, 0.5));
-    const parts = [inked(bowParts()), stringParts(), inked(arrow)].map((p) => mergeGeometries(p));
+    const parts = [[THREAD.arqueiro(), ...inked(bowParts())], stringParts(), inked(arrow)].map((p) => mergeGeometries(p));
     this.geometry = mergeGeometries(parts);
     const [bow, string] = parts.map((g) => g.getAttribute('position').count);
     this.from = { string: bow, arrow: bow + string };
@@ -142,6 +146,184 @@ class Bow {
     at.needsUpdate = true;
   }
 }
+
+// ---------------------------------------------------------------- the level
+
+/**
+ * How a weapon shows what the forge did to it: the line around it lights up, a glint runs along
+ * it, light spreads behind it and at the highest level a thread of light winds around it. The
+ * shares go from 0 to 1; every is the seconds between two glints.
+ */
+export type Shine = { line: number; glint: number; every: number; halo: number; thread: number };
+
+const SHINES: [level: number, shine: Shine][] = [
+  [10, { line: 1, glint: 1, every: 1.5, halo: 0.62, thread: 1 }],
+  [8, { line: 0.8, glint: 0.8, every: 2.2, halo: 0.36, thread: 0 }],
+  [5, { line: 0.5, glint: 0.6, every: 3.4, halo: 0, thread: 0 }],
+];
+const DULL: Shine = { line: 0, glint: 0, every: 1, halo: 0, thread: 0 };
+
+/** calm is for who asked for less light: nothing moves in it, and it is fainter. */
+export function shineOf(level: number, calm = false): Shine {
+  const shine = SHINES.find(([from]) => level >= from)?.[1] ?? DULL;
+  return calm ? { ...shine, line: shine.line * 0.7, glint: 0, halo: shine.halo * 0.35 } : shine;
+}
+
+/** The colour of the lantern, and what its hottest part becomes. */
+const GLOW = new THREE.Color(0xffb02e);
+const GLOW_CORE = new THREE.Color(0xfff6d2);
+/** Seconds that a glint takes, sparks that run along the thread and how many go by in a second. */
+const GLINT = 0.4;
+const SPARKS = 2;
+const RUNS = 0.9;
+
+/** The thread of light, wound around the line that goes through some points. */
+function threadAround(points: Triple[], radius: number, turns: number): THREE.BufferGeometry {
+  const middle = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+  const side = new THREE.Vector3(1, 0, 0);
+  const steps = turns * 10;
+  const wound = Array.from({ length: steps + 1 }, (_, i) => {
+    const angle = (i / steps) * turns * TAU;
+    const out = middle.getTangentAt(i / steps).cross(side);
+    return middle.getPointAt(i / steps).addScaledVector(side, Math.cos(angle) * radius).addScaledVector(out, Math.sin(angle) * radius);
+  });
+  const shape = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wound), steps * 2, 0.022, 4).toNonIndexed();
+  const along = shape.getAttribute('uv');
+  return sewn(part(shape, 0xffffff), (i) => 2 + along.getX(i));
+}
+
+const THREAD: Record<Fighter, () => THREE.BufferGeometry> = {
+  espadachim: () => threadAround([[0, 0.22, 0], [0, 0.7, 0], [0, 1.12, 0]], 0.15, 2.5),
+  mago: () => threadAround([[0, -0.6, 0], [0, 0, 0], [0, 0.66, -0.02], [0, 0.88, 0.08]], 0.13, 4),
+  arqueiro: () => threadAround([[0, -0.62, -0.2], [0, -0.22, 0.05], [0, 0.22, 0.05], [0, 0.62, -0.2]], 0.12, 4),
+};
+
+/** x: line, y: glint, z: where it is along the weapon, w: the thread; and how far its stitches ran. */
+type ShineLook = { shine: { value: THREE.Vector4 }; ran: { value: number } };
+
+/** The cloth, the wood and the steel of what is carried, under the light of the world and of its level. */
+function weaponMaterial(look: ShineLook): THREE.MeshLambertMaterial {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, look, { glow: { value: GLOW }, core: { value: GLOW_CORE } });
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', 'attribute float sewn;\nuniform vec4 shine;\nvarying float vSewn;\nvarying float vAlong;\nvoid main() {')
+      .replace('#include <begin_vertex>', /* glsl */ `
+        #include <begin_vertex>
+        vSewn = sewn;
+        vAlong = position.y + position.z * 0.7; // glints cross it askew
+        if (sewn > 1.5) transformed *= step(0.01, shine.w); // no thread, nothing to draw
+      `);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'uniform vec4 shine;\nuniform float ran;\nuniform vec3 glow;\nuniform vec3 core;\nvarying float vSewn;\nvarying float vAlong;\nvoid main() {')
+      .replace('#include <opaque_fragment>', /* glsl */ `
+        float glint = shine.y * exp(-pow((vAlong - shine.z) / 0.07, 2.0));
+        if (vSewn > 1.5) {
+          // Each spark has a tail, and both ends of the thread fade.
+          float along = vSewn - 2.0;
+          float spark = fract(along * ${SPARKS.toFixed(1)} - ran);
+          float ends = smoothstep(0.0, 0.12, along) * smoothstep(1.0, 0.88, along);
+          diffuseColor.a = shine.w * ends * mix(0.16, 1.0, spark * spark);
+          outgoingLight = mix(glow, core, smoothstep(0.55, 0.95, spark));
+        } else if (vSewn > 0.5) {
+          outgoingLight = mix(outgoingLight, mix(glow, core, glint), shine.x);
+        } else {
+          outgoingLight += core * glint * 0.9;
+        }
+        #include <opaque_fragment>
+      `);
+  };
+  return material;
+}
+
+/** Light behind the weapon, on a card that faces the camera. */
+class Halo {
+  readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private readonly basis = new THREE.Matrix4();
+  private readonly across = new THREE.Vector3();
+  private readonly toCamera = new THREE.Vector3();
+
+  constructor(scene: THREE.Scene) {
+    const material = new THREE.ShaderMaterial({
+      vertexShader: HALO_VERTEX,
+      fragmentShader: HALO_FRAGMENT,
+      uniforms: {
+        glow: { value: GLOW }, core: { value: GLOW_CORE }, power: { value: 0 }, clock: { value: 0 }, reach: { value: 1 }, bend: { value: 0 },
+      },
+      transparent: true,
+      depthWrite: false,
+      // It adds light and hides a little: only adding, it would be lost over the bright grass.
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
+    });
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+    this.mesh.renderOrder = HERO_ORDER - 0.5; // after the depth was cleared for the weapon, before the body
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    scene.add(this.mesh);
+  }
+
+  /** at, length and front are those of the weapon. */
+  draw(classId: Fighter, at: THREE.Vector3, length: THREE.Vector3, front: THREE.Vector3, power: number, clock: number): void {
+    this.mesh.visible = power > 0;
+    if (!power) return;
+    const { middle, half, bend } = LIGHT[classId];
+    const { uniforms } = this.mesh.material;
+    this.across.crossVectors(length, TO_CAMERA).normalize();
+    this.toCamera.crossVectors(this.across, length);
+    this.mesh.quaternion.setFromRotationMatrix(this.basis.makeBasis(this.across, length, this.toCamera));
+    // A little behind the weapon, which stays clean.
+    this.mesh.position.copy(at).addScaledVector(length, middle).addScaledVector(this.toCamera, -0.12);
+    this.mesh.scale.set(HALO_WIDE, half + HALO_WIDE, 1);
+    uniforms.power.value = power;
+    uniforms.clock.value = clock;
+    uniforms.reach.value = half;
+    uniforms.bend.value = bend * front.dot(this.across);
+  }
+}
+
+/** How far the light goes from the weapon. */
+const HALO_WIDE = 0.38;
+/** The middle and half of the length of what shines, along the weapon, and how much the bow curves to the front. */
+const LIGHT: Record<Fighter, { middle: number; half: number; bend: number }> = {
+  espadachim: { middle: 0.62, half: 0.46, bend: 0 },
+  mago: { middle: 0.25, half: 0.6, bend: 0 },
+  arqueiro: { middle: 0, half: 0.6, bend: -0.6 },
+};
+
+const HALO_VERTEX = /* glsl */ `
+  varying vec2 at; // across and along, in units from the middle
+  uniform float reach;
+  void main() {
+    at = position.xy * vec2(${HALO_WIDE.toFixed(2)}, reach + ${HALO_WIDE.toFixed(2)});
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const HALO_FRAGMENT = /* glsl */ `
+  uniform vec3 glow;
+  uniform vec3 core;
+  uniform float power;
+  uniform float clock;
+  uniform float reach;
+  uniform float bend;
+  varying vec2 at;
+  void main() {
+    float across = at.x - bend * at.y * at.y;
+    float away = length(vec2(across, max(abs(at.y) - reach, 0.0))) / ${HALO_WIDE.toFixed(2)};
+    float breath = 0.86 + 0.14 * sin(clock * 3.1 + at.y * 4.0);
+    float light = max(0.0, 1.0 - away);
+    light *= light * power * breath;
+    gl_FragColor = vec4(mix(glow, core, light), 1.0);
+    #include <colorspace_fragment>
+    gl_FragColor = vec4(gl_FragColor.rgb * light, light * 0.8);
+  }
+`;
+
+// ---------------------------------------------------------------- in the hand
 
 /** The weapon of a class as one shape, for whoever shows it out of the hand. */
 export function weaponShape(classId: Fighter): THREE.BufferGeometry {
@@ -182,7 +364,7 @@ const SWING_HALF = 1.45;
 /** A shape drawn twice, before the body and, where it is nearer than the body, again after it. */
 class TwoSided {
   readonly pose = new THREE.Object3D();
-  private readonly meshes: THREE.Mesh[];
+  readonly meshes: THREE.Mesh[];
 
   constructor(scene: THREE.Scene, geometry: THREE.BufferGeometry, material: THREE.Material, clear: () => void) {
     this.meshes = [-1, 1].map((side) => {
@@ -204,6 +386,10 @@ export type Hold = {
   moving: boolean;
   /** Seconds until the next basic attack, 0 when there is nobody to attack. */
   nextAttack: number;
+  /** What the forge did to the weapon, from 0 to 10. */
+  level?: number;
+  /** For who asked for less light: the level shows, but nothing moves in it. */
+  dim?: boolean;
 };
 
 /** The weapon of each class, in the hand of the hero, sprite or shape. */
@@ -215,6 +401,9 @@ export class HeldWeapon {
   private readonly lantern: TwoSided;
   private readonly weapons: Record<Exclude<ClassId, 'aprendiz'>, TwoSided>;
   private readonly bow = new Bow();
+  private readonly halo: Halo;
+  private readonly look: ShineLook = { shine: { value: new THREE.Vector4() }, ran: { value: 0 } };
+  private clock = 0;
   private shown: ClassId | undefined;
   private since = Infinity;
   private aim = 0;
@@ -228,22 +417,26 @@ export class HeldWeapon {
   private readonly frontBefore = new THREE.Vector3(0, 0, 1);
   private readonly basis = new THREE.Matrix4();
   private readonly turn = new THREE.Quaternion();
+  private readonly lit = new THREE.Vector3();
+  private readonly litFront = new THREE.Vector3();
 
   /** clear forgets the depth of the world, so that no creature hides the weapon. */
   constructor(scene: THREE.Scene, clear: () => void) {
-    const lit = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true });
+    const lit = weaponMaterial(this.look);
     const glowing = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true });
     this.lantern = new TwoSided(scene, mergeGeometries(inked(lanternParts())), glowing, clear);
     this.weapons = {
-      espadachim: new TwoSided(scene, mergeGeometries(inked(swordParts())), lit, clear),
-      mago: new TwoSided(scene, mergeGeometries(inked(staffParts())), lit, clear),
+      espadachim: new TwoSided(scene, mergeGeometries([THREAD.espadachim(), ...inked(swordParts())]), lit, clear),
+      mago: new TwoSided(scene, mergeGeometries([THREAD.mago(), ...inked(staffParts())]), lit, clear),
       arqueiro: new TwoSided(scene, this.bow.geometry, lit, clear),
     };
+    this.halo = new Halo(scene);
     this.hide();
   }
 
   hide(): void {
     this.lantern.pose.visible = false;
+    this.halo.mesh.visible = false;
     for (const weapon of Object.values(this.weapons)) weapon.pose.visible = false;
   }
 
@@ -263,9 +456,10 @@ export class HeldWeapon {
     return this.side;
   }
 
-  draw(dt: number, { classId, yaw, moving, nextAttack }: Hold): void {
+  draw(dt: number, { classId, yaw, moving, nextAttack, level = 0, dim = false }: Hold): void {
     this.hide();
     const { hand, source } = this;
+    this.clock += dt;
     if (classId === 'aprendiz') {
       source.set(...LANTERN_HANGS).applyAxisAngle(UP, yaw).add(hand);
     } else {
@@ -282,6 +476,7 @@ export class HeldWeapon {
       if (now || this.shown !== classId) pose.quaternion.copy(this.turn);
       else pose.quaternion.slerp(this.turn, 1 - Math.exp(-22 * dt));
       pose.visible = true;
+      this.light(classId, pose, shineOf(level, dim), dim);
       if (classId === 'mago') source.set(...HOOK).applyQuaternion(pose.quaternion).add(pose.position);
       else source.copy(pose.position);
     }
@@ -291,6 +486,30 @@ export class HeldWeapon {
     }
     this.shown = classId;
     this.since += dt;
+  }
+
+  /** The level of the weapon, over it and behind it. */
+  private light(classId: Fighter, { position, quaternion }: THREE.Object3D, shine: Shine, calm: boolean): void {
+    const { middle, half } = LIGHT[classId];
+    const run = (this.clock % shine.every) / GLINT;
+    this.look.shine.value.set(shine.line, run < 1 ? shine.glint : 0, middle + (run * 2.6 - 1.3) * half, shine.thread);
+    this.look.ran.value = calm ? 0 : (this.clock * RUNS) % 1;
+    this.halo.draw(
+      classId, position, this.lit.set(0, 1, 0).applyQuaternion(quaternion), this.litFront.set(0, 0, 1).applyQuaternion(quaternion),
+      shine.halo, calm ? 0 : this.clock,
+    );
+  }
+
+  /** Leaves the scene and gives back what it has in the graphics card. */
+  dispose(): void {
+    for (const { pose, meshes } of [this.lantern, ...Object.values(this.weapons)]) {
+      pose.removeFromParent();
+      meshes[0].geometry.dispose();
+      (meshes[0].material as THREE.Material).dispose();
+    }
+    this.halo.mesh.removeFromParent();
+    this.halo.mesh.geometry.dispose();
+    this.halo.mesh.material.dispose();
   }
 
   /** Each of these sets length and front, and returns whether the weapon must be there at once. */
