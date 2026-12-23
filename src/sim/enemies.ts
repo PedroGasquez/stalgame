@@ -1,4 +1,4 @@
-import { damageTaken } from './combat';
+import { hurtHero } from './combat';
 import {
   ARENA_RADIUS,
   CALM,
@@ -6,6 +6,7 @@ import {
   ENEMIES,
   ENEMY_HP_GROWTH_PER_MINUTE,
   HERO_RADIUS,
+  KING,
   SPAWN,
 } from './data';
 import { Grid } from './grid';
@@ -26,6 +27,7 @@ export function spawnRate(t: number): number {
 }
 
 export function enemyHp(kind: EnemyKind, t: number): number {
+  if (kind === 'rei') return ENEMIES.rei.hp;
   return Math.round(ENEMIES[kind].hp * ENEMY_HP_GROWTH_PER_MINUTE ** (t / 60));
 }
 
@@ -62,7 +64,7 @@ function spawnPoint(w: World): Vec {
 }
 
 function spawn(w: World, dt: number): void {
-  w.spawnBudget += spawnRate(w.time) * dt;
+  w.spawnBudget += spawnRate(w.time) * (w.king ? KING.spawnShare : 1) * dt;
   const unlocked = KINDS.filter((k) => w.time >= ENEMIES[k].unlockAt);
   for (; w.spawnBudget >= 1; w.spawnBudget--) {
     if (w.enemies.length >= SPAWN.maxAlive) continue; // the excess is discarded
@@ -127,6 +129,28 @@ function separate(enemies: Enemy[]): void {
   }
 }
 
+/** The Rei is not moved by anyone: whoever is in its way is the one that moves. */
+function makeWay(w: World): void {
+  const king = w.king && w.enemies.find((e) => e.id === w.king!.enemyId);
+  if (!king) return;
+  for (const e of w.enemies) {
+    if (e === king) continue;
+    const reach = ENEMIES[e.kind].radius + ENEMIES.rei.radius;
+    let dx = e.pos.x - king.pos.x;
+    let dz = e.pos.z - king.pos.z;
+    if (Math.abs(dx) >= reach || Math.abs(dz) >= reach) continue;
+    let distance = Math.hypot(dx, dz);
+    if (distance >= reach) continue;
+    if (distance === 0) {
+      dx = Math.cos(e.id);
+      dz = Math.sin(e.id);
+      distance = 1;
+    }
+    e.pos.x = king.pos.x + (dx / distance) * reach;
+    e.pos.z = king.pos.z + (dz / distance) * reach;
+  }
+}
+
 function keepInArena(e: Enemy): void {
   const outside = Math.hypot(e.pos.x, e.pos.z) / ARENA_RADIUS;
   if (outside > 1) {
@@ -143,20 +167,20 @@ function touch(w: World, e: Enemy, dt: number): void {
   const distance = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
   if (distance > radius + HERO_RADIUS + CONTACT_SLACK) return;
   e.contactTimer = CONTACT_COOLDOWN;
-  const amount = damage * damageTaken(w);
-  player.hp = Math.max(0, player.hp - amount);
-  w.events.push({ type: 'playerHit', amount });
+  hurtHero(w, damage);
 }
 
-/** Spawns, moves and separates the creatures, then applies contact damage. */
+/** Spawns, moves and separates the creatures, then applies contact damage. The Rei is left to king.ts. */
 export function updateEnemies(w: World, dt: number): void {
   spawn(w, dt);
-  for (const e of w.enemies) {
+  const horde = w.king ? w.enemies.filter((e) => e.kind !== 'rei') : w.enemies;
+  for (const e of horde) {
     if (e.calm) stroll(e, dt);
     else chase(e, w.player.pos, dt);
   }
-  separate(w.enemies);
-  for (const e of w.enemies) {
+  separate(horde);
+  makeWay(w);
+  for (const e of horde) {
     keepInArena(e);
     touch(w, e, dt);
   }

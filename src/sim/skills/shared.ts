@@ -1,4 +1,4 @@
-import { hitEnemy } from '../combat';
+import { hitEnemy, reach } from '../combat';
 import { ARENA_RADIUS, CLASSES, ENEMIES, SKILLS } from '../data';
 import { Grid } from '../grid';
 import type { BuffSkillId, ButtonSkillId, CastSum, Enemy, ProjectileSkillId, SkillId, Stat, Vec, World, Zone, ZoneSkillId } from '../types';
@@ -18,7 +18,7 @@ export function densestTarget(w: World, range: number, radius: number): Vec | nu
   let best: Enemy | null = null;
   let bestCount = 0;
   for (const e of living) {
-    if (distance(e.pos, w.player.pos) > range) continue;
+    if (reach(e, w.player.pos) > range) continue;
     const count = grid.query(e.pos, radius).length;
     if (count > bestCount) {
       best = e;
@@ -46,6 +46,7 @@ export function runCooldowns(w: World, dt: number): void {
 
 /** Moves a creature away from the centre, stopping at the edge of the arena. */
 export function pushAway(e: Enemy, centre: Vec, amount: number): void {
+  if (e.kind === 'rei') return;
   let dx = e.pos.x - centre.x;
   let dz = e.pos.z - centre.z;
   let length = Math.hypot(dx, dz);
@@ -75,7 +76,7 @@ export function tickZone(w: World, zone: Zone): void {
   zone.tick += interval;
   let dealt = 0;
   for (const e of w.enemies) {
-    if (e.hp <= 0 || distance(e.pos, zone.pos) > zone.radius) continue;
+    if (e.hp <= 0 || reach(e, zone.pos) > zone.radius) continue;
     dealt += hitEnemy(w, e, mult + multPerLevel * (level - 1), mainStat(w));
     if (push) pushAway(e, zone.pos, push);
   }

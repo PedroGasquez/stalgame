@@ -1,6 +1,7 @@
 import { cardBonus } from './cards';
-import { BASIC_ATTACK, CALM, CLASSES, DAMAGE, ENEMIES, SKILLS } from './data';
+import { BASIC_ATTACK, CALM, CLASSES, DAMAGE, ENEMIES, KING, SKILLS } from './data';
 import { spawnDrops } from './drops';
+import { defeatKing } from './king';
 import type { Enemy, Stat, Vec, World } from './types';
 
 export function damageRoll(w: World, mult: number, stat: Stat): { amount: number; crit: boolean } {
@@ -32,7 +33,10 @@ function anger(w: World, hit: Enemy): void {
  */
 export function hitEnemy(w: World, e: Enemy, mult: number, stat: Stat, total?: number): number {
   if (e.hp <= 0) return 0;
-  const { amount, crit } = damageRoll(w, mult, stat);
+  const roll = damageRoll(w, mult, stat);
+  const dizzy = e.kind === 'rei' && w.king?.move === 'tonto';
+  const amount = dizzy ? Math.round(roll.amount * KING.dizzy.damageTaken) : roll.amount;
+  const { crit } = roll;
   e.hp -= amount;
   w.stats.maxHit = Math.max(w.stats.maxHit, amount);
   w.events.push({
@@ -49,9 +53,19 @@ export function hitEnemy(w: World, e: Enemy, mult: number, stat: Stat, total?: n
     const { player } = w;
     if (player.hp > 0) player.hp = Math.min(player.maxHp, player.hp + cardBonus(player, 'lifeOnKill'));
     w.events.push({ type: 'kill', kind: e.kind, pos: { ...e.pos } });
-    spawnDrops(w, e);
+    if (e.kind === 'rei') defeatKing(w, e);
+    else spawnDrops(w, e);
   }
   return amount;
+}
+
+/**
+ * How far a creature is from a point, for the range of what aims at it: to its centre, but to the edge of the
+ * body for the Rei, who is too big to be reached otherwise.
+ */
+export function reach(e: Enemy, from: Vec): number {
+  const distance = Math.hypot(e.pos.x - from.x, e.pos.z - from.z);
+  return e.kind === 'rei' ? distance - ENEMIES.rei.radius : distance;
 }
 
 /** Closest living creature within range. */
@@ -60,7 +74,7 @@ export function nearestEnemy(w: World, from: Vec, range: number): Enemy | null {
   let bestDistance = range;
   for (const e of w.enemies) {
     if (e.hp <= 0) continue;
-    const distance = Math.hypot(e.pos.x - from.x, e.pos.z - from.z);
+    const distance = reach(e, from);
     if (distance <= bestDistance) {
       best = e;
       bestDistance = distance;
@@ -72,7 +86,16 @@ export function nearestEnemy(w: World, from: Vec, range: number): Enemy | null {
 /** Fraction of a creature's damage that reaches the hero now. */
 export function damageTaken(w: World): number {
   const shield = (w.buffs.muralha ?? 0) > 0 ? SKILLS.muralha.damageTaken : 1;
-  return CLASSES[w.player.classId].damageTaken * shield;
+  return CLASSES[w.player.classId].damageTaken * shield * (1 - cardBonus(w.player, 'guard'));
+}
+
+/** One blow on the hero, after every defence. */
+export function hurtHero(w: World, damage: number): void {
+  const { player } = w;
+  if (player.hp <= 0) return;
+  const amount = damage * damageTaken(w);
+  player.hp = Math.max(0, player.hp - amount);
+  w.events.push({ type: 'playerHit', amount });
 }
 
 /** Multiplies the pace of the basic attack. */
@@ -92,9 +115,12 @@ function reached(w: World, target: Enemy, range: number, arc: number): Enemy[] {
     if (e === target || e.hp <= 0) return false;
     const x = e.pos.x - pos.x;
     const z = e.pos.z - pos.z;
-    if (Math.hypot(x, z) > range + ENEMIES[e.kind].radius) return false;
+    const distance = Math.hypot(x, z);
+    if (distance > range + ENEMIES[e.kind].radius) return false;
     const turn = Math.atan2(z, x) - aim;
-    return Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) <= arc / 2;
+    // The Rei is wide: the side of its body counts.
+    const half = e.kind === 'rei' ? Math.asin(Math.min(1, ENEMIES.rei.radius / distance)) : 0;
+    return Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) <= arc / 2 + half;
   });
   return [target, ...others];
 }

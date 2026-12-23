@@ -3,6 +3,7 @@ import { updateBasicAttack } from './combat';
 import { ARENA_RADIUS, CARD_SLOTS, CASTING, HERO, MATCH_DURATION, SKILLS } from './data';
 import { updateDrops } from './drops';
 import { spawnCalm, updateEnemies } from './enemies';
+import { updateKing } from './king';
 import { createRng } from './rng';
 import { updateSkills } from './skills';
 import { buffActive } from './skills/shared';
@@ -83,6 +84,7 @@ export function step(w: World, intent: Intent, dt: number): void {
   if (w.status !== 'playing') return;
   w.time += dt;
   movePlayer(w, intent, dt);
+  updateKing(w, intent, dt);
   updateEnemies(w, dt);
   if (w.player.hp <= 0) {
     w.status = 'lost';
@@ -93,4 +95,6 @@ export function step(w: World, intent: Intent, dt: number): void {
     if (w.time >= MATCH_DURATION) w.status = 'won';
   }
   w.enemies = w.enemies.filter((e) => e.hp > 0);
+  // A finished match leaves nothing about to fall.
+  if (w.status === 'won' || w.status === 'lost') w.hangers = [];
 }

@@ -131,6 +131,17 @@ export type King = {
   /** Where the lane of the charge starts. */
   from: Vec;
   rage: boolean;
+  /** How long the lane is from `from`: KING.charge.length, or less when the arena ends first. */
+  length: number;
+  /** The last attack chosen, never picked twice in a row. */
+  last: 'mira' | 'cabides' | 'invoca' | null;
+  /** Charges still to come after this one. */
+  charges: number;
+  /** This charge already hurt the hero. */
+  struck: boolean;
+  /** Hangers still to be called, and seconds until the next one. */
+  toThrow: number;
+  throwTimer: number;
 };
 
 /** A hanger about to fall: it hurts whoever is in the circle when left reaches 0. */
