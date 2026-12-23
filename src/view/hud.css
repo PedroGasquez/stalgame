@@ -497,7 +497,7 @@ kbd {
   text-shadow: 0 2px 0 rgb(0 20 30 / 55%);
   text-wrap: balance;
 }
-.panel p { margin: 4px 0 16px; }
+.panel p { margin: 4px 0 16px; text-wrap: balance; }
 [data-screen='won'] .panel { --bar: #ffb52e; --bar-deep: #dc7a10; }
 [data-screen='lost'] .panel { --bar: #6a70b8; --bar-deep: #343a74; }
 
@@ -1098,6 +1098,7 @@ input[type='checkbox']:checked {
   border-radius: 12px;
   background: color-mix(in srgb, var(--light) 30%, var(--linen));
   font-size: 14px;
+  text-wrap: balance;
 }
 
 .less-glow .ready .face::after { box-shadow: 0 0 0 3px var(--light); animation: none; }
@@ -1145,6 +1146,7 @@ input[type='checkbox']:checked {
   .cards { flex-direction: column; gap: 9px; }
   .card {
     display: grid;
+    flex: none;
     grid-template-columns: 78px 1fr;
     gap: 1px 12px;
     max-width: none;
@@ -1201,7 +1203,7 @@ input[type='checkbox']:checked {
   .cards:has(.card:nth-child(5)) .card { min-height: 62px; padding-block: 5px; }
   .cards:has(.card:nth-child(5)) .card small { margin-block: -5px; }
   .panel .tagline { padding-inline: 13px; font-size: 14px; text-wrap: balance; }
-  .found-card { grid-template-columns: 136px minmax(0, 206px); top: calc(var(--edge) + 92px + env(safe-area-inset-top)); }
+  .found-card { grid-template-columns: 136px minmax(0, 206px); top: calc(var(--edge) + 106px + env(safe-area-inset-top)); }
 }
 
 @media (max-height: 480px) {
@@ -1282,32 +1284,16 @@ input[type='checkbox']:checked {
   .tile .art { grid-area: 1 / 1 / 5 / 1; }
   .tile > :not(.art) { grid-column: 2; }
   .tile strong { margin: 0; }
-  .tile.found .count { grid-area: 1 / 1; top: -8px; right: -8px; }
-  /* The way back waits in the bar of the window. */
-  [data-screen='album'] .panel { display: flex; flex-direction: column; }
-  [data-screen='album'] h2 { position: sticky; top: 0; z-index: 2; flex: none; }
-  [data-screen='album'] .main {
-    order: -1;
-    top: 3px;
-    bottom: auto;
-    z-index: 3;
-    flex: none;
-    align-self: flex-end;
-    min-height: 40px;
-    margin: 0 -12px -40px 0;
-    padding: 3px 16px 5px;
-    border-radius: 14px;
-    font-size: 16px;
-    box-shadow: inset 0 2px 0 rgb(255 255 255 / 60%);
-  }
+  .tile.found .count { grid-area: 1 / 1 / 2 / 2; top: -8px; right: -8px; }
   .slot { height: 124px; }
   .slot::after { inset-block-start: 68px; }
   .slot span { inset-block-start: 72px; }
 
-  /* Beside the hero, who is in the middle. */
+  /* Beside the hero, who is in the middle, and away from the bars and the walking thumb. */
   .found-card {
-    top: calc(var(--edge) + 82px + env(safe-area-inset-top));
-    left: calc(10px + env(safe-area-inset-left));
+    top: calc(var(--edge) + 62px + env(safe-area-inset-top));
+    right: calc(10px + env(safe-area-inset-right));
+    left: auto;
     translate: none;
     grid-template-columns: 104px minmax(0, 190px);
   }
@@ -1342,7 +1328,7 @@ input[type='checkbox']:checked {
   .hero-art { grid-area: art; width: 122px; height: 100%; padding: 0; border: 0; border-right: 4px solid var(--ink); }
   /* He fills the narrow column, with the weapon over his shoulder. */
   .hero-art .hero { transform: translate(28px, 60px) scale(1.42) translate(0, -60px); }
-  .hero-art .carried { transform: translate(-26px, -46px) rotate(-6deg); }
+  .hero-art .carried { transform: translate(-45px, -56px) rotate(-6deg); }
   .about { grid-area: about; padding: 10px 10px 0 0; font-size: 14px; line-height: 1.25; }
   .about strong { font-size: 24px; }
   .path ul { grid-area: skills; gap: 5px; padding: 0 10px 0 0; }
@@ -1363,6 +1349,26 @@ input[type='checkbox']:checked {
   .path li i { font-size: 12px; }
   .path li svg { width: 25px; height: 25px; }
   .points { margin-bottom: 7px; padding: 3px 8px; }
+}
+
+/* The album is longer than a phone: the way back waits in the bar of its window. */
+@media (max-width: 700px), (max-height: 480px) {
+  [data-screen='album'] .panel { display: flex; flex-direction: column; }
+  [data-screen='album'] h2 { position: sticky; top: 0; z-index: 2; flex: none; }
+  [data-screen='album'] .main {
+    order: -1;
+    top: 4px;
+    bottom: auto;
+    z-index: 3;
+    flex: none;
+    align-self: flex-end;
+    min-height: 40px;
+    margin: 4px -8px -44px 0;
+    padding: 3px 16px 5px;
+    border-radius: 14px;
+    font-size: 16px;
+    box-shadow: inset 0 2px 0 rgb(255 255 255 / 60%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
