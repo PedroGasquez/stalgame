@@ -338,12 +338,10 @@ export function createVillageHud(
   /** A panel of the match HUD takes the place of the village windows, and gives it back. */
   function cover(screen: 'album' | 'ranking' | 'options', focus: string): void {
     covered = true;
-    ui.setAttribute('inert', '');
-    layer.classList.add('covered');
+    ui.hidden = true;
     on.open(screen, () => {
       covered = false;
-      ui.removeAttribute('inert');
-      layer.classList.remove('covered');
+      ui.hidden = false;
       if (shown) draw(focus);
       else talkButton.focus({ preventScroll: true });
     });
@@ -504,7 +502,6 @@ export function createVillageHud(
       near = wanted = null;
       purse = '';
       ui.hidden = false;
-      ui.removeAttribute('inert');
       close();
       save.visit();
       updatePurse();
