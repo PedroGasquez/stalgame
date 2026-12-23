@@ -3,7 +3,7 @@ import { hz, kit, loudness, type Kit } from './sound';
 // The music and the air of the place, all made by code. Notes are written ahead on the audio
 // clock, so a slow frame never makes them stumble.
 
-export type Voice = 'box' | 'pad' | 'bass' | 'pluck' | 'wood' | 'kick' | 'shaker' | 'high';
+export type Voice = 'box' | 'pad' | 'bass' | 'pluck' | 'wood' | 'kick' | 'shaker' | 'high' | 'reed';
 export type Note = { at: number; midi: number; beats: number; voice: Voice };
 export type Score = {
   bpm: number;
@@ -15,7 +15,7 @@ export type Score = {
   /** The first always plays; the others join as the horde grows. */
   layers: Note[][];
 };
-export type ThemeName = 'title' | 'field' | 'victory' | 'defeat';
+export type ThemeName = 'title' | 'field' | 'king' | 'victory' | 'defeat';
 export type Theme = ThemeName | 'silence';
 
 /** Voices that are noise, with no pitch of their own. */
@@ -23,18 +23,20 @@ export const UNPITCHED: Voice[] = ['kick', 'shaker'];
 
 const F_MAJOR = [5, 7, 9, 10, 0, 2, 4];
 const G_MAJOR = [7, 9, 11, 0, 2, 4, 6];
+/** D harmonic minor. */
+const D_MINOR = [2, 4, 5, 7, 9, 10, 1];
 
-const CHORDS = {
+export const CHORDS = {
   F: [53, 57, 60], Dm: [50, 53, 57], Bb: [46, 50, 53], C: [48, 52, 55], Am: [45, 48, 52], Gm: [43, 46, 50],
-  G: [55, 59, 62], Em: [52, 55, 59], D: [50, 54, 57], Bm: [47, 50, 54],
+  G: [55, 59, 62], Em: [52, 55, 59], D: [50, 54, 57], Bm: [47, 50, 54], A: [45, 49, 52],
 };
 type Chord = keyof typeof CHORDS;
 
 const note = (voice: Voice, at: number, midi: number, beats: number): Note => ({ voice, at, midi, beats });
 
 /** A melody written bar by bar, each note as [beat of the bar, midi, beats]. */
-const melody = (bar: number, bars: [number, number, number][][]): Note[] =>
-  bars.flatMap((notes, i) => notes.map(([at, midi, beats]) => note('box', i * bar + at, midi, beats)));
+const melody = (bar: number, bars: [number, number, number][][], voice: Voice = 'box'): Note[] =>
+  bars.flatMap((notes, i) => notes.map(([at, midi, beats]) => note(voice, i * bar + at, midi, beats)));
 
 const perBar = (chords: Chord[], bar: number, write: (chord: number[], start: number) => Note[]): Note[] =>
   chords.flatMap((name, i) => write(CHORDS[name], i * bar));
@@ -113,7 +115,48 @@ const FIELD_BELLS = perBar(FIELD_CHORDS, 4, (chord, start) => [
   note('bass', start + 3.5, chord[0] - 12, 0.4),
 ]);
 
+// The Rei: a heavy dance of old furniture that limps, seven halves of a beat to the bar. Its
+// motif is three knocks on wood and a leap, as the warning of his arrival.
+export const KING_BAR = 3.5;
+export const KING_CHORDS: Chord[] = ['Dm', 'Dm', 'A', 'Dm', 'Dm', 'Gm', 'A', 'Dm', 'Bb', 'Bb', 'Gm', 'A', 'Dm', 'Gm', 'A', 'A'];
+/** Three knocks on one note, a leap, and the thud after it. */
+const knocked = (on: number, leap: number, thud: number): [number, number, number][] =>
+  [[0, on, 0.5], [0.5, on, 0.5], [1, on, 0.5], [2, leap, 0.75], [3, thud, 0.5]];
+const KING_THEME: Note[] = [
+  ...melody(KING_BAR, [
+    knocked(62, 69, 65),
+    knocked(65, 74, 69),
+    [[0, 73, 1], [1, 69, 0.5], [1.5, 70, 0.5], [2, 69, 0.75], [3, 64, 0.5]],
+    [[0, 65, 0.5], [0.5, 64, 0.5], [1, 62, 1], [2, 57, 1.5]],
+    knocked(62, 69, 65),
+    knocked(67, 74, 70),
+    [[0, 73, 0.5], [0.5, 74, 0.5], [1, 76, 0.5], [1.5, 74, 0.5], [2, 73, 0.75], [3, 69, 0.5]],
+    [[0, 74, 1], [1, 69, 0.5], [2, 62, 1]],
+    [[0, 70, 1.5], [2, 74, 0.75], [3, 70, 0.5]],
+    [[0, 77, 1], [1, 74, 0.5], [1.5, 70, 0.5], [2, 65, 1.5]],
+    [[0, 67, 0.5], [0.5, 69, 0.5], [1, 70, 1], [2, 74, 1.5]],
+    [[0, 73, 1.5], [2, 69, 0.75], [3, 64, 0.5]],
+    knocked(62, 69, 65),
+    knocked(67, 74, 67),
+    [[0, 76, 0.5], [0.5, 74, 0.5], [1, 73, 0.5], [1.5, 70, 0.5], [2, 69, 1], [3, 67, 0.5]],
+    [[0, 64, 0.5], [0.5, 64, 0.5], [1, 64, 0.5], [2, 61, 1.5]],
+  ], 'reed'),
+  // A tuba step, the chord on the off beats and knocks on the wood: the long third leg is the limp.
+  ...perBar(KING_CHORDS, KING_BAR, (chord, start) => [
+    note('bass', start, chord[0] - 12, 0.8),
+    note('bass', start + 1, chord[2] - 12, 0.8),
+    note('bass', start + 2, chord[0] - 12, 0.9),
+    note('bass', start + 3, chord[2] - 12, 0.4),
+    ...[0.5, 1.5, 2.5].flatMap((at) => [1, 2].map((tone) => note('pluck', start + at, chord[tone] + 12, 0.5))),
+    note('kick', start, 43, 0.5),
+    note('kick', start + 2, 43, 0.5),
+    note('wood', start + 1, 67, 0.25),
+    note('wood', start + 3, 62, 0.25),
+  ]),
+];
+
 export const SCORES: Record<ThemeName, Score> = {
+  king: { bpm: 126, beats: KING_CHORDS.length * KING_BAR, loop: true, key: D_MINOR, layers: [KING_THEME] },
   title: { bpm: 84, beats: 48, loop: true, key: F_MAJOR, layers: [TITLE] },
   field: { bpm: 100, beats: 64, loop: true, key: G_MAJOR, layers: [FIELD_CALM, FIELD_STRINGS, FIELD_DRUMS, FIELD_BELLS] },
   victory: {
@@ -175,6 +218,10 @@ function playNote(k: Kit, { voice, midi }: Note, seconds: number): void {
   switch (voice) {
     case 'box':
       return k.bell(midi, 0, Math.max(0.5, seconds * 1.4), 0.075);
+    case 'reed':
+      // A wheezy old bassoon.
+      k.tone({ freq: hz(midi), type: 'sawtooth', attack: 0.02, decay: seconds, gain: 0.022 });
+      return k.tone({ freq: hz(midi), type: 'triangle', attack: 0.015, decay: seconds * 1.1, gain: 0.075 });
     case 'high':
       return k.bell(midi, 0, 0.5, 0.028);
     case 'pad':
@@ -314,7 +361,7 @@ export function createMusic(context: () => AudioContext | undefined, random = Ma
     }
 
     let want = scene.theme;
-    if (want === 'field') sung = 'silence';
+    if (want === 'field' || want === 'king') sung = 'silence';
     if ((want === 'victory' || want === 'defeat') && sung === want && playing?.name !== want) want = 'silence';
     if (want === 'victory' || want === 'defeat') sung = want;
     if (!on) want = 'silence';

@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createSound, createVoices, MAX_VOICES, soundOf, SOUNDS, type SoundName } from '../src/sound';
+import { KING } from '../src/sim/data';
+import type { KingMove } from '../src/sim/types';
+import { createSound, createVoices, MAX_VOICES, soundOf, SOUNDS, type Kit, type SoundName } from '../src/sound';
+import { knocks } from '../src/view/knocks';
 
 const names = Object.keys(SOUNDS) as SoundName[];
 const lesser = names.filter((name) => !SOUNDS[name].important);
@@ -41,6 +44,73 @@ describe('limite de sons', () => {
     voices.play('pocao', 0, start);
     expect(voices.play('pocao', 0.3, start)).toBe(false);
     expect(voices.play('pocao', SOUNDS.pocao.length + 0.01, start)).toBe(true);
+  });
+});
+
+describe('os sons do Rei', () => {
+  const pos = { x: 0, z: 0 };
+  const moved = (move: KingMove) => soundOf({ type: 'kingMove', move, pos, dir: pos, time: 1 });
+
+  it('cada momento da luta tem o seu, e andar não faz barulho', () => {
+    const heard = [
+      soundOf({ type: 'kingArrived', pos }),
+      ...(['mira', 'investe', 'tonto', 'cabides', 'invoca', 'furia'] as const).map(moved),
+      soundOf({ type: 'hangerFell', pos, radius: 1 }),
+      soundOf({ type: 'kingDefeated', pos }),
+    ];
+    expect(heard).not.toContain(undefined);
+    expect(new Set(heard).size).toBe(heard.length);
+    expect(moved('anda')).toBeUndefined();
+  });
+
+  it('as batidas do aviso seguem o relógio da partida, juntas com o tremor', () => {
+    const ctx = fakeContext();
+    let started = 0;
+    const node = ctx.createOscillator;
+    ctx.createOscillator = () => ({ ...node(), start: () => void started++ });
+    const sound = createSound(() => ctx as unknown as AudioContext);
+    sound.unlock();
+    const total = KING.arriveAt - KING.warnAt;
+    const marks = knocks(total);
+    const heardAt: number[] = [];
+    for (let elapsed = 0; elapsed < total; elapsed += 1 / 60) {
+      const before = started;
+      ctx.currentTime = elapsed; // the match clock and the audio clock together
+      sound.warning(total - elapsed);
+      sound.warning(total - elapsed); // a second step in the same frame says it once
+      if (started > before) heardAt.push(elapsed);
+    }
+    expect(heardAt).toHaveLength(marks.length);
+    heardAt.forEach((at, i) => expect(Math.abs(at - marks[i])).toBeLessThan(0.05));
+    // Out of the warning, the next match starts from the first knock again.
+    sound.warning(null);
+    const before = started;
+    ctx.currentTime = total + 5;
+    sound.warning(total);
+    expect(started).toBeGreaterThan(before);
+  });
+
+  it('os avisos nunca são deixados de fora, mesmo na maior confusão', () => {
+    for (const name of ['reiAviso', moved('mira')!, moved('cabides')!] as const) {
+      const voices = createVoices();
+      let now = 0;
+      for (const other of [...lesser, ...lesser]) voices.play(other, (now += 0.08), start);
+      expect(SOUNDS[name].important).toBe(true);
+      expect(voices.play(name, now + 0.001, start)).toBe(true);
+    }
+  });
+
+  it.each(names)('%s acaba no tempo que diz', (name) => {
+    let end = 0;
+    const note = (at: number, length: number) => void (end = Math.max(end, at + length));
+    const sketch: Kit = {
+      tone: ({ at = 0, attack = 0.004, decay }) => note(at, attack + decay),
+      noise: ({ at = 0, attack = 0.004, decay }) => note(at, attack + decay),
+      bell: (_, at, decay) => note(at, decay),
+      wood: (_, at, __, decay = 0.12) => note(at, decay),
+    };
+    SOUNDS[name].play(sketch, 0);
+    expect(end).toBeLessThanOrEqual(SOUNDS[name].length);
   });
 });
 

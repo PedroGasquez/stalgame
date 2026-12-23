@@ -154,6 +154,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
         saved = world.player.sucata;
       }
       sound.events(world.events);
+      sound.warning(world.kingFall?.left ?? null);
       hud.events(world.events);
       if (isOver() && !measuring) {
         const { time, stats, player, kingStage } = world;
@@ -239,7 +240,15 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
     hud.update(world, clock.paused, celebrating);
     const { x, z } = world.player.pos;
     music.update({
-      theme: hud.inMenu() ? 'title' : world.status === 'won' ? 'victory' : world.status === 'lost' ? 'defeat' : 'field',
+      theme: hud.inMenu()
+        ? 'title'
+        : world.status === 'won'
+          ? 'victory'
+          : world.status === 'lost'
+            ? 'defeat'
+            : world.kingStage === 'luta'
+              ? 'king'
+              : 'field',
       creatures: world.enemies.length,
       paused: clock.paused && !hud.inMenu(),
       water: Math.max(0, 1 + Math.min(0, inside(STREAM, x, z)) / STREAM_HEARD),

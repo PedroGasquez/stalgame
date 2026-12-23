@@ -1,10 +1,14 @@
-import type { ButtonSkillId, ClassId, GameEvent } from './sim/types';
+import { KING } from './sim/data';
+import type { ButtonSkillId, ClassId, GameEvent, KingMove } from './sim/types';
+import { KING_BURST, knocks } from './view/knocks';
 
 // Every effect of the game, synthesised: music box, felt, wood and little bells.
 
 export type SoundName =
   | 'golpe' | 'critico' | 'item' | 'sucata' | 'pocao' | 'cartaCaiu' | 'carta'
   | 'nivel' | 'nivelClasse' | 'classe' | 'conjura' | 'dano'
+  | 'reiAviso' | 'reiQueda' | 'reiMira' | 'reiInvestida' | 'reiTonto' | 'reiCabides' | 'reiCabide'
+  | 'reiInvoca' | 'reiFuria' | 'reiDerrota'
   | ButtonSkillId;
 
 /** Sounds playing at once, whatever the size of the crowd. */
@@ -190,6 +194,109 @@ export const SOUNDS: Record<SoundName, Sound> = {
       k.noise({ filter: 'lowpass', freq: 450, decay: 0.12, gain: 0.26 });
     },
   },
+
+  // ---- the Rei: wood, hinges and hangers
+
+  // One knock from inside an old wardrobe. See warning().
+  reiAviso: {
+    length: 0.35, gap: 0.2, max: 2, important: true,
+    play: (k) => {
+      k.wood(43, 0, 0.34, 0.3);
+      k.tone({ freq: 110, to: 62, decay: 0.22, gain: 0.3 });
+      k.noise({ filter: 'lowpass', freq: 900, decay: 0.05, gain: 0.22 });
+    },
+  },
+  // The crash of the landing, and everything inside rattling.
+  reiQueda: {
+    length: 1.2, gap: 1, max: 1, important: true,
+    play: (k) => {
+      k.tone({ freq: 120, to: 34, decay: 0.8, gain: 0.45 });
+      k.noise({ filter: 'lowpass', freq: 1100, to: 90, decay: 0.55, gain: 0.34 });
+      [31, 38, 34].forEach((note, i) => k.wood(note, i * 0.08, 0.2, 0.45));
+      [86, 81, 84, 79].forEach((note, i) => k.bell(note, 0.15 + i * 0.09, 0.5, 0.04));
+    },
+  },
+  // Warning of the charge: a hinge that strains upwards, with knocks that hurry.
+  reiMira: {
+    length: 1, gap: 0.5, max: 1, important: true,
+    play: (k) => {
+      k.tone({ freq: 130, to: 390, type: 'sawtooth', attack: 0.7, decay: 0.2, gain: 0.1 });
+      k.tone({ freq: 196, to: 590, attack: 0.7, decay: 0.2, gain: 0.09 });
+      [0, 0.3, 0.52, 0.69, 0.82].forEach((at, i) => k.wood(64 + i * 3, at, 0.16, 0.07));
+    },
+  },
+  // The charge: heavy feet and the air moved.
+  reiInvestida: {
+    length: 0.95, gap: 0.5, max: 1, important: true,
+    play: (k) => {
+      k.noise({ freq: 250, to: 1100, q: 0.9, attack: 0.12, decay: 0.7, gain: 0.24 });
+      for (let i = 0; i < 6; i++) {
+        k.tone({ freq: 95, to: 48, at: i * 0.12, decay: 0.11, gain: 0.3 });
+        k.wood(i % 2 ? 41 : 36, i * 0.12, 0.14, 0.09);
+      }
+    },
+  },
+  // Little bells going round his head.
+  reiTonto: {
+    length: 1.5, gap: 1, max: 1,
+    play: (k) => {
+      [88, 84, 91, 86, 83, 89, 84].forEach((note, i) => k.bell(note, i * 0.16, 0.45, 0.07));
+      k.tone({ freq: 230, to: 140, type: 'triangle', attack: 0.3, decay: 0.9, gain: 0.09 });
+    },
+  },
+  // Warning of the hangers: whistles coming down.
+  reiCabides: {
+    length: 1.3, gap: 0.8, max: 1, important: true,
+    play: (k) => {
+      [1900, 2250, 1650].forEach((freq, i) => {
+        k.tone({ freq, to: freq * 0.35, at: i * 0.13, attack: 0.12, decay: 0.9, gain: 0.085 });
+      });
+    },
+  },
+  // One hanger hits the ground: a clack of wood and its spring.
+  reiCabide: {
+    length: 0.32, gap: 0.14, max: 3,
+    play: (k) => {
+      k.tone({ freq: 170, to: 70, decay: 0.16, gain: 0.24 });
+      k.wood(72, 0, 0.14, 0.09);
+      k.tone({ freq: 420, to: 900, at: 0.03, decay: 0.2, gain: 0.07 });
+    },
+  },
+  // The doors creak open and spit out balls of yarn.
+  reiInvoca: {
+    length: 1.2, gap: 0.8, max: 1, important: true,
+    play: (k) => {
+      k.tone({ freq: 150, to: 230, type: 'sawtooth', attack: 0.25, decay: 0.35, gain: 0.08 });
+      k.tone({ freq: 233, to: 160, type: 'sawtooth', at: 0.3, attack: 0.15, decay: 0.25, gain: 0.05 });
+      [0.72, 0.84, 0.96].forEach((at, i) => {
+        k.tone({ freq: 260 + i * 70, to: 700 + i * 90, at, decay: 0.13, gain: 0.14 });
+        k.noise({ filter: 'lowpass', freq: 800, at, decay: 0.07, gain: 0.14 });
+      });
+    },
+  },
+  // The roar: two low reeds that beat against each other, and the trunk of clothes bursting.
+  reiFuria: {
+    length: 1.6, gap: 1, max: 1, important: true,
+    play: (k) => {
+      k.tone({ freq: 87, to: 146, type: 'sawtooth', attack: 0.3, decay: 1.1, gain: 0.16 });
+      k.tone({ freq: 93, to: 139, type: 'sawtooth', attack: 0.3, decay: 1.1, gain: 0.14 });
+      k.noise({ freq: 280, to: 800, q: 0.9, attack: 0.35, decay: 0.9, gain: 0.2 });
+      k.wood(36, 0, 0.22, 0.35);
+    },
+  },
+  // He creaks apart, the doors burst, and the box of bells answers.
+  reiDerrota: {
+    length: 2.4, gap: 1, max: 1, important: true,
+    play: (k) => {
+      [55, 50, 53, 46, 49, 43].forEach((note, i) => {
+        k.wood(note, i * 0.15, 0.2, 0.2);
+        k.noise({ filter: 'lowpass', freq: 1200 - i * 150, at: i * 0.15, decay: 0.08, gain: 0.14 });
+      });
+      k.tone({ freq: 110, to: 36, at: KING_BURST, decay: 0.6, gain: 0.4 });
+      k.noise({ filter: 'lowpass', freq: 2400, to: 200, at: KING_BURST, decay: 0.45, gain: 0.3 });
+      [74, 78, 81, 86].forEach((note, i) => k.bell(note, KING_BURST + 0.15 + i * 0.12, 0.85, 0.11));
+    },
+  },
 };
 
 // ------------------------------------------------------------------ synthesis
@@ -331,6 +438,16 @@ const CAST_SOUNDS: Partial<Record<string, ButtonSkillId>> = {
   ventoAFavor: 'ventoAFavor',
 };
 
+/** His aims and blows. Walking is silent. */
+const KING_SOUNDS: Partial<Record<KingMove, SoundName>> = {
+  mira: 'reiMira',
+  investe: 'reiInvestida',
+  tonto: 'reiTonto',
+  cabides: 'reiCabides',
+  invoca: 'reiInvoca',
+  furia: 'reiFuria',
+};
+
 /** What one event of the match sounds like, if anything. */
 export function soundOf(e: GameEvent): SoundName | undefined {
   switch (e.type) {
@@ -354,6 +471,14 @@ export function soundOf(e: GameEvent): SoundName | undefined {
       return CAST_SOUNDS[e.skill];
     case 'playerHit':
       return 'dano';
+    case 'kingArrived':
+      return 'reiQueda';
+    case 'kingMove':
+      return KING_SOUNDS[e.move];
+    case 'hangerFell':
+      return 'reiCabide';
+    case 'kingDefeated':
+      return 'reiDerrota';
     default:
       return undefined;
   }
@@ -400,6 +525,10 @@ export function createSound(make: () => AudioContext = () => new AudioContext())
     });
   }
 
+  /** The knocks of the warning, and how many were played. */
+  const marks = knocks(KING.arriveAt - KING.warnAt);
+  let knocked = 0;
+
   return {
     /** Browsers only let sound start from a key or a touch: call this on each. */
     unlock(): void {
@@ -426,6 +555,20 @@ export function createSound(make: () => AudioContext = () => new AudioContext())
         if (name) play(name);
       }
     },
+    /**
+     * After each step: the seconds until the Rei falls, or null out of the warning. The knocks go by
+     * the clock of the match, as the shakes of the screen do, so that a pause keeps them together.
+     */
+    warning(left: number | null): void {
+      if (left === null) {
+        knocked = 0;
+        return;
+      }
+      if (knocked < marks.length && KING.arriveAt - KING.warnAt - left >= marks[knocked]) {
+        knocked++;
+        play('reiAviso');
+      }
+    },
     setOptions(on: boolean, level: number): void {
       const changed = on !== enabled;
       enabled = on;
@@ -442,7 +585,8 @@ export function createSound(make: () => AudioContext = () => new AudioContext())
 
 // ------------------------------------------------------------------ checking
 
-export type Measure = { name: string; peak: number; seconds: number };
+/** length: what the sound says it lasts. */
+export type Measure = { name: string; peak: number; seconds: number; length: number };
 
 /**
  * Renders the sounds offline, at the given volume, to see how loud and long they are.
@@ -463,7 +607,7 @@ export async function measureSounds(volume = 100): Promise<Measure[]> {
       peak = Math.max(peak, Math.abs(value));
       if (Math.abs(value) > 0.002) end = i;
     });
-    return { name, peak, seconds: end / rate };
+    return { name, peak, seconds: end / rate, length: Math.max(...play.map((sound) => SOUNDS[sound].length)) };
   };
   const measures = [];
   for (const name of names) measures.push(await measure(name, [name]));

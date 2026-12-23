@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createMusic, LAYER_AT, layersFor, notesBetween, SCORES, UNPITCHED, type Theme } from '../src/music';
+import { CHORDS, createMusic, KING_BAR, KING_CHORDS, LAYER_AT, layersFor, notesBetween, SCORES, UNPITCHED, type Theme } from '../src/music';
 
 const scores = Object.entries(SCORES);
 
@@ -35,6 +35,69 @@ describe('as músicas', () => {
     expect(LAYER_AT.map((mark) => layersFor(mark, 0))).toEqual([0, 1, 2, 3]);
     expect(layersFor(LAYER_AT[2] - 1, 2)).toBe(2);
     expect(layersFor(5, 3)).toBe(0);
+  });
+});
+
+describe('o tema do Rei', () => {
+  const { king } = SCORES;
+  const notes = king.layers[0];
+  const melody = notes.filter((n) => n.voice === 'reed').sort((a, b) => a.at - b.at);
+  const chordAt = (at: number) => CHORDS[KING_CHORDS[Math.floor(at / KING_BAR)]].map((midi) => midi % 12);
+  const inChord = (n: { at: number; midi: number }) => chordAt(n.at).includes(n.midi % 12);
+  /** The dance limps: seven halves of a beat, felt as 2 + 2 + 3. */
+  const strong = (at: number) => [0, 1, 2].includes(at % KING_BAR);
+
+  it('manca: compassos de 7 meios tempos, um acorde em cada', () => {
+    expect(KING_BAR).toBe(3.5);
+    expect(king.beats).toBe(KING_CHORDS.length * KING_BAR);
+    expect(king.loop).toBe(true);
+  });
+
+  it('nos tempos fortes a melodia e o baixo ficam no acorde', () => {
+    const low = notes.filter((n) => n.voice === 'bass');
+    expect([...melody, ...low].filter((n) => strong(n.at) && !inChord(n))).toEqual([]);
+    expect(melody.filter((n) => strong(n.at)).length).toBeGreaterThan(KING_CHORDS.length * 2);
+  });
+
+  it('nota de fora do acorde é de passagem: curta e a um passo da vizinha', () => {
+    melody.forEach((n, i) => {
+      if (inChord(n)) return;
+      const next = melody[(i + 1) % melody.length];
+      expect(n.beats).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(next.midi - n.midi)).toBeLessThanOrEqual(3);
+    });
+  });
+
+  it('os acompanhamentos tocam notas do acorde', () => {
+    expect(notes.filter((n) => ['pluck', 'pad'].includes(n.voice) && !inChord(n))).toEqual([]);
+  });
+
+  it('o motivo das três batidas volta', () => {
+    const rhythm = (bar: number) =>
+      melody.filter((n) => Math.floor(n.at / KING_BAR) === bar).map((n) => [n.at - bar * KING_BAR, n.midi]);
+    const knocked = KING_CHORDS.map((_, bar) => rhythm(bar)).filter(
+      (bar) => bar.length >= 4 && [0, 0.5, 1].every((at, i) => bar[i][0] === at && bar[i][1] === bar[0][1]),
+    );
+    expect(knocked.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('o laço não salta: a última nota leva à primeira', () => {
+    expect(Math.abs(melody.at(-1)!.midi - melody[0].midi)).toBeLessThanOrEqual(2);
+  });
+
+  it('toca ao chegar, e o campo volta depois dele', () => {
+    const { ctx, starts } = fakeContext();
+    const music = createMusic(() => ctx as unknown as AudioContext, () => 0.5);
+    music.setOptions(true, 60, false, 70);
+    for (const theme of ['field', 'king', 'field'] as const) {
+      const before = starts.length;
+      music.update({ theme, creatures: 0, paused: false, water: 0 });
+      music.tick();
+      ctx.currentTime += 1;
+      music.tick();
+      expect(starts.length).toBeGreaterThan(before);
+    }
+    music.stop();
   });
 });
 
