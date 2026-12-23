@@ -172,8 +172,12 @@ const CROWN = `${inked(shape('M-27-8C-31-31-14-35 0-35C14-35 31-31 27-8z', '#b82
   ${[-22, 22, 0].map((x) => wire(`M${x} -24v-5q0-6 5.5-5`, 2.6, '#ffe08a') + wire(`M${x - 11} -7L${x}-23L${x + 11}-7`, 4)).join('')}
   ${inked(shape('M-33-9C-13-4 13-4 33-9L31 3C12 8-12 8-31 3z', '#ffd873'), 3)}${line('M-25-5v5M-17-3.5v3M-8.5-2.5v5M0-2.5v3M8.5-2.5v5M17-3.5v3M25-5v5', INK, 1.8)}`;
 
-/** The crown of who defeated the Rei. */
-export const crownIcon = () => `<svg class="crown-art" viewBox="-37 -44 74 54" aria-hidden="true">${CROWN}</svg>`;
+/** The crown of who defeated the Rei. So small, the one of his head would look like a pie: this one is three tall points. */
+export const crownIcon = () => `<svg class="crown-art" viewBox="-31 -33 62 50" aria-hidden="true">
+  ${inked(shape('M-18 6C-21-24 21-24 18 6z', '#c4263f'), 3.4)}
+  ${[[-24, -12], [24, -12], [0, -19]].map(([x, y]) => wire(`M${x} ${y}v-4q0-7 6-5.5`, 3.4, '#ffe08a')).join('')}
+  ${inked(shape('M-20 12L-25-13L-12 1L0-19L12 1L25-13L20 12Q0 17-20 12z', '#ffc93c'), 3.4)}${line('M-17 5Q0 9.5 17 5', '#fff0b8', 3)}
+  ${dot(-10, 6, 3, 3.2, '#b8243c')}${dot(0, 7.4, 3, 3.2, '#b8243c')}${dot(10, 6, 3, 3.2, '#b8243c')}</svg>`;
 
 export type KingMood = 'calm' | 'mad' | 'dizzy';
 
