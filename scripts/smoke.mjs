@@ -1,13 +1,15 @@
 // Plays the built game in a real browser, on a PC screen and on a phone screen.
 // Usage: npm run smoke   (or, with dist/ up to date: node scripts/smoke.mjs)
 // Screenshots go to SMOKE_OUT, or to .smoke/ in the project.
+// SMOKE_ONLY runs some parts only, so that several runs can share the work. The parts are pc,
+// celular, vila-pc, vila-celular, normal, imagens, audio and fps, separated by commas.
 import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
-import { CARDS, CASTING, CLASSES, KING, LEVELING } from '../src/sim/data.ts';
+import { CARDS, CASTING, CLASSES, FORGE, KING, LEVELING, SCRAP, SLOT_PRICES } from '../src/sim/data.ts';
 import { KING_NAME } from '../src/sim/names.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -579,6 +581,198 @@ async function play(browser, url, device) {
   return checks;
 }
 
+/** What the village starts with: enough to buy one of everything, and a first visit. */
+const VILLAGE_SAVE = {
+  version: 3,
+  sucata: 2000,
+  retalhos: 20,
+  album: { bulim: 3, noveloDourado: 2 },
+  equipped: [],
+  weapons: { espadachim: 0, mago: 6, arqueiro: 0 },
+  visits: 0,
+};
+
+/** From the title into the village: walk, talk, spend, reload, and out by the gate. */
+async function village(browser, url, device) {
+  const checks = [];
+  const check = (what, ok, detail = '') => checks.push({ what, ok: Boolean(ok), detail });
+  const { context, page, errors } = await openPage(browser, `${url}?teste&titulo`, device);
+  const touch = device.context.hasTouch === true;
+  const shot = (name) => page.screenshot({ path: path.join(out, `${device.name}-vila-${name}.png`) });
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('stalgame.save') ?? '{}'));
+  const tap = (x, y) => (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  /** Waits for the guard against early clicks, then presses the middle of an element. */
+  const press = async (selector) => {
+    await page.waitForSelector(selector);
+    await sleep(CARD_GUARD);
+    const [x, y] = await page.evaluate((s) => {
+      const element = document.querySelector(s);
+      element.scrollIntoView({ block: 'center' });
+      const box = element.getBoundingClientRect();
+      return [box.x + box.width / 2, box.y + box.height / 2];
+    }, selector);
+    await tap(x, y);
+  };
+  const open = (name) => page.waitForSelector(`.v-layer[data-window="${name}"]:not([hidden])`);
+  const closed = () => page.waitForSelector('.v-layer', { state: 'hidden' });
+  /** Behind the curtain the places are traded: it is over when the curtain is gone too. */
+  const arrive = async (screen) => {
+    await page.waitForFunction((name) => window.__jogo?.screen === name, screen);
+    await page.waitForFunction(() => !document.querySelector('.v-curtain.closed'));
+    await sleep(CARD_GUARD);
+  };
+  const enter = async () => {
+    await press('.overlay[data-screen="title"] [data-action="village"]');
+    await arrive('village');
+  };
+  /** Beside someone, without the walk, then talking until the window of their service. */
+  const serve = async (id, name) => {
+    await page.evaluate((who) => window.__jogo.stand(who), id);
+    await page.waitForFunction((who) => window.__jogo.village.near === who, id);
+    await press('.v-talk');
+    await open('conversa');
+    const lines = [await page.textContent('.v-line')];
+    while ((await page.locator('.v-actions [data-action="next"]').count()) > 0) {
+      await press('.v-actions [data-action="next"]');
+      lines.push(await page.textContent('.v-line'));
+    }
+    await shot(`conversa-${id}`);
+    await press('.v-actions [data-action="serve"]');
+    await open(name);
+    return lines;
+  };
+  const roll = (value) => page.evaluate((n) => void (window.__jogo.roll = n), value);
+
+  try {
+    await page.evaluate((data) => localStorage.setItem('stalgame.save', JSON.stringify(data)), VILLAGE_SAVE);
+    await page.reload();
+    await page.waitForSelector('.overlay[data-screen="title"]');
+    await enter();
+    await shot('1-praca');
+    const time = await page.evaluate(() => window.__jogo.world.time);
+    await sleep(500);
+    check(
+      'o título leva à vila, e a partida fica parada',
+      (await page.evaluate(() => window.__jogo.world.time)) === time && (await saved()).visits === 1,
+    );
+
+    // A touch on someone far walks the hero there and starts the talk.
+    const spot = await page.waitForFunction(() => {
+      const found = [];
+      for (let y = 0; y < window.innerHeight; y += 8) {
+        for (let x = 0; x < window.innerWidth; x += 8) if (window.__jogo.at(x, y) === 'fita') found.push([x, y]);
+      }
+      return found.length ? found[Math.floor(found.length / 2)] : null;
+    }, null, { polling: 500 }).then((handle) => handle.jsonValue(), () => null);
+    const from = await page.evaluate(() => ({ ...window.__jogo.village.pos }));
+    if (spot) await tap(...spot);
+    await open('conversa');
+    const to = await page.evaluate(() => window.__jogo.village.pos);
+    await shot('2-conversa');
+    check(
+      'tocar em quem está longe leva o herói até lá e abre a conversa',
+      spot && Math.hypot(to.x - from.x, to.z - from.z) > 3 && (await page.textContent('.v-title')) === 'Vó Fita',
+      await page.textContent('.v-line'),
+    );
+    await press('.v-close');
+    await closed();
+
+    const intro = await serve('dedal', 'forja');
+    check('na primeira visita o Mestre Dedal explica a forja', intro.length >= 2, intro.join(' / '));
+    await shot('3-forja');
+    await roll(0);
+    await press('.v-blow');
+    await page.waitForSelector('.v-layer.striking');
+    const spent = await saved();
+    check(
+      'a martelada já está guardada quando a cena começa',
+      spent.weapons.espadachim === 1 && spent.sucata === VILLAGE_SAVE.sucata - FORGE.sucata[0],
+    );
+    await shot('4-martelando');
+    if (touch) await page.touchscreen.tap(20, 200);
+    else await page.keyboard.press('KeyQ');
+    await page.waitForSelector('.v-outcome.success');
+    await shot('5-sucesso');
+    check('um toque ou tecla pula as marteladas, e o sucesso é contado', true, (await page.textContent('.v-outcome')).trim());
+    await press('[data-action="again"]');
+    await press('[data-class="mago"]');
+    await roll(0.99);
+    await shot('6-risco');
+    const risk = await page.textContent('.v-risk');
+    await press('.v-blow');
+    await page.waitForSelector('.v-outcome.failure');
+    await shot('7-falha');
+    check('a falha avisada tira um nível, e não a arma', risk.includes('+5') && (await saved()).weapons.mago === 5, risk);
+    await press('[data-action="again"]');
+    await press('.v-close');
+    await closed();
+
+    await serve('alfinete', 'atelie');
+    await press('[data-action="sew"]');
+    await page.waitForFunction(() => document.querySelectorAll('.v-place.sewn').length === 3);
+    await shot('8-atelie');
+    check('Dona Alfinete costura o terceiro lugar', (await saved()).slots === 3);
+    await press('.v-close');
+    await closed();
+
+    await serve('retros', 'banca');
+    await shot('9-banca');
+    const before = (await saved()).retalhos;
+    await press('.v-all');
+    await press('[data-action="confirm"]');
+    await page.waitForSelector('.v-cards', { state: 'detached' });
+    const traded = await saved();
+    check(
+      'Seu Retrós troca as cartas que sobram, depois de confirmar',
+      traded.retalhos === before + 2 * SCRAP.common + SCRAP.golden && traded.album.bulim === 1 && traded.album.noveloDourado === 1,
+      `${before} -> ${traded.retalhos} retalhos`,
+    );
+    await press('.v-close');
+    await closed();
+
+    const kept = await saved();
+    await page.reload();
+    await page.waitForSelector('.overlay[data-screen="title"]');
+    await enter();
+    const purse = await page.textContent('.v-purse');
+    check(
+      'depois de recarregar está tudo lá',
+      kept.slots === 3 && kept.weapons.espadachim === 1 && kept.weapons.mago === 5 && purse.includes(String(kept.retalhos)) &&
+        kept.sucata < VILLAGE_SAVE.sucata - SLOT_PRICES[0].sucata,
+      purse.replace(/\s+/g, ' ').trim(),
+    );
+
+    await page.evaluate(() => window.__jogo.stand('portao'));
+    await press('.v-talk');
+    await arrive('match');
+    await page.waitForFunction(() => window.__jogo.world.time > 0);
+    await page.evaluate(() => void (window.__jogo.world.player.classId = 'espadachim'));
+    await page.waitForSelector('.weapon-level:not([hidden])');
+    await shot('10-partida');
+    check(
+      'o portão começa a partida, com a arma melhorada e três lugares',
+      (await page.textContent('.weapon-level')) === '+1' && (await page.locator('.status .equip-slot').count()) === 3,
+    );
+
+    await page.evaluate(() => void (window.__jogo.world.player.hp = 0));
+    await press('.overlay[data-screen="lost"] [data-action="village"]');
+    await arrive('village');
+    await press('.v-menu-button');
+    await open('menu');
+    await shot('11-menu');
+    await press('[data-action="title"]');
+    await arrive('match');
+    await page.waitForSelector('.overlay[data-screen="title"]');
+    check('do fim se volta à vila, e o menu da vila leva ao título', true);
+  } catch (error) {
+    check('roteiro completo', false, String(error.message).split('\n')[0]);
+    await shot('erro').catch(() => {});
+  }
+  check('nenhum erro no console', errors.length === 0, errors.join(' | '));
+  await context.close();
+  return checks;
+}
+
 /** Without ?teste the page must not expose the match nor show the test panel. */
 async function checkNormalPage(browser, url) {
   const { context, page, errors } = await openPage(browser, url, DEVICES[0]);
@@ -647,7 +841,7 @@ function checkMusic(music, effects, errors) {
     { what: `a música fica abaixo dos efeitos (subir de nível: pico ${level.toFixed(2)})`, ok: music.every(({ peak }) => peak > 0.03 && peak < level), detail: numbers },
     {
       what: 'os laços fecham sem buraco nem estalo',
-      ok: loops.length === 3 && loops.every(({ seam, jump }) => seam.every((rms) => rms > 0.005) && jump[0] <= jump[1] * 1.2),
+      ok: loops.length === 4 && loops.every(({ seam, jump }) => seam.every((rms) => rms > 0.005) && jump[0] <= jump[1] * 1.2),
       detail: loops.map(({ name, seam, jump }) => `${name} ${seam.map((v) => v.toFixed(3)).join('/')} salto ${jump.map((v) => v.toFixed(3)).join('/')}`).join(', '),
     },
     { what: 'nenhum erro ao desenhar a música', ok: !errors.length, detail: errors.join(' | ') },
@@ -694,26 +888,34 @@ async function main() {
         console.log(`  ${ok ? 'ok    ' : 'FALHOU'} ${what}${detail ? ` (${detail})` : ''}`);
       }
     };
-    // The two devices play at the same time, and then the short checks, together.
-    const played = await Promise.all(DEVICES.map((device) => play(browser, url, device)));
-    const [normal, blocked, { sounds, music }] = await Promise.all([
-      checkNormalPage(browser, url),
-      checkBlockedPictures(browser, url),
-      checkAudio(browser, url),
+    const only = process.env.SMOKE_ONLY?.split(',').map((part) => part.trim());
+    const wanted = (part) => !only || only.includes(part);
+    const size = ({ context: { viewport } }) => `${viewport.width}x${viewport.height}`;
+    // The two devices play at the same time, then the village on both, and then the short checks.
+    for (const [prefix, script] of [['', play], ['vila-', village]]) {
+      const devices = DEVICES.filter(({ name }) => wanted(prefix + name));
+      const done = await Promise.all(devices.map((device) => script(browser, url, device)));
+      devices.forEach((device, i) => report(`${prefix}${device.name} ${size(device)}`, done[i]));
+    }
+    const [normal, blocked, audio] = await Promise.all([
+      wanted('normal') && checkNormalPage(browser, url),
+      wanted('imagens') && checkBlockedPictures(browser, url),
+      wanted('audio') && checkAudio(browser, url),
     ]);
-    report('página normal', normal);
-    report('imagens bloqueadas', blocked);
-    report('sons, desenhados fora de tempo real', sounds);
-    report('música, desenhada fora de tempo real', music);
-    DEVICES.forEach(({ name, context }, i) =>
-      report(`${name} ${context.viewport.width}x${context.viewport.height}`, played[i]),
-    );
+    if (normal) report('página normal', normal);
+    if (blocked) report('imagens bloqueadas', blocked);
+    if (audio) {
+      report('sons, desenhados fora de tempo real', audio.sounds);
+      report('música, desenhada fora de tempo real', audio.music);
+    }
 
     // One at a time, so that one page does not slow the other down.
-    console.log('\nfps (só referência: aqui pode não haver placa de vídeo; meça no aparelho real)');
-    for (const device of DEVICES) {
-      const fps = await measureFps(browser, url, device);
-      console.log(`  ${device.name}: ${fps.toFixed(1)} fps com ${device.crowd} criaturas`);
+    if (wanted('fps')) {
+      console.log('\nfps (só referência: aqui pode não haver placa de vídeo; meça no aparelho real)');
+      for (const device of DEVICES) {
+        const fps = await measureFps(browser, url, device);
+        console.log(`  ${device.name}: ${fps.toFixed(1)} fps com ${device.crowd} criaturas`);
+      }
     }
   } finally {
     await browser?.close();

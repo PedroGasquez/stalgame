@@ -2,7 +2,7 @@
 
 Roguelite de sobrevivência contra hordas que roda no navegador. No Vale do Sótão, objetos esquecidos ganham vida: você é um Aprendiz com uma lanterna e precisa resistir por 10 minutos, juntando XP, subindo de nível e vendo o dano ir de dezenas a milhares. Mundo, nomes e arte são originais.
 
-Esta é a primeira etapa: o combate, com o herói (nas quatro classes) e as três criaturas em sprites. Você começa como Aprendiz e escolhe entre três classes (Espadachim, Mago e Arqueiro). Já existem 13 skills e três criaturas (Bulim, Novelo e Relojim). Há um campo de dia com criaturas calmas, um chefe no fim da partida (o Rei Guarda-Roupa), cartas de monstro, efeitos sonoros, música, ranking de tempo e progresso guardado no aparelho. A vila ainda não existe. O plano completo está em `docs/superpowers/specs/`.
+Esta é a primeira etapa: o combate, com o herói (nas quatro classes) e as três criaturas em sprites. Você começa como Aprendiz e escolhe entre três classes (Espadachim, Mago e Arqueiro). Já existem 13 skills e três criaturas (Bulim, Novelo e Relojim). Há um campo de dia com criaturas calmas, um chefe no fim da partida (o Rei Guarda-Roupa), cartas de monstro, efeitos sonoros, música, ranking de tempo progresso guardado no aparelho e uma vila, a Vila Retalho, onde se gasta o que se juntou. O plano completo está em `docs/superpowers/specs/`.
 
 ## Como abrir o jogo no PC
 
@@ -60,6 +60,32 @@ Se a página não abrir no celular:
 - Nas configurações de Wi-Fi do Windows, confira se a rede está como **Rede privada**.
 - Redes de visitantes costumam impedir que um aparelho veja o outro. Use a rede principal da casa.
 
+## A vila
+
+Aperte **Vila** na tela inicial, ou **Voltar para a vila** no fim de uma partida. **Jogar** e **Jogar de novo** continuam indo direto para a partida: a vila é um passeio, não um pedágio. Lá não há criaturas, e a partida não roda enquanto você está nela.
+
+Ande pela praça com os mesmos controles da partida. Perto de alguém aparece o nome e o botão **Falar** (E, Enter ou Espaço). No celular, ou com o mouse, dá para tocar na pessoa: o herói vai até ela. Esc, ou o botão no canto, abre um menu pequeno: continuar, tela inicial e opções.
+
+| Onde | Quem | O que faz |
+|---|---|---|
+| Forja | Mestre Dedal | melhora a arma de uma classe, de +0 a +10 |
+| Ateliê | Dona Alfinete | mostra o álbum e costura o 3º e o 4º lugar de carta |
+| Banca | Seu Retrós | troca cartas que sobram por retalhos |
+| Mural | um quadro | o ranking |
+| Portão do Vale | o portão | começa a partida (**Partir**) |
+
+Botão, Vó Fita e um Bulim Manso só querem conversar. As falas mudam com o que você fez, e na primeira visita cada um explica o seu serviço.
+
+- **Forja.** Cada classe tem a sua arma (Espada de Alfaiate, Cajado da Lanterna, Arco de Varal), e cada nível dá 5% a mais de dano enquanto o herói é daquela classe. O Aprendiz não tem arma. Até o +4 a martelada nunca falha e custa só sucata. Daí em diante custa também retalhos e pode falhar: a arma perde um nível, nunca abaixo de +4, e nunca quebra. A janela mostra a chance, o preço e o que a falha faz antes de você martelar. O resultado é guardado no momento do golpe; um toque ou tecla pula a cena.
+- **Cartas.** São 2 lugares de início; o 3º e o 4º são costurados com sucata e retalhos.
+- **Retalhos** vêm das cópias que sobram: Seu Retrós nunca leva uma carta encaixada nem a última de cada uma. Uma comum vale 1, uma dourada 5, a do Rei 10.
+
+Na partida, o nome no alto ganha o nível da arma ("+7").
+
+### Experimentar tudo de uma vez
+
+Abra o jogo com `?teste&titulo` no fim do endereço e aperte **Vila rica**, no canto. Você ganha sucata, retalhos e cartas em uma **cópia** do que está guardado: dá para forjar, costurar e trocar à vontade. Nada do que acontecer depois disso é gravado, nem partidas; recarregue a página para voltar ao seu jogo de verdade.
+
 ## Como jogar
 
 | | PC | Celular |
@@ -70,6 +96,7 @@ Se a página não abrir no celular:
 | Escolher carta | 1 a 4, ou clique | toque |
 | Escolher a classe | 1 a 3, ou clique | toque |
 | Pausar | Esc, ou o botão no canto | botão no canto |
+| Falar com alguém na vila | E, Enter ou Espaço, ou clique na pessoa | botão **Falar**, ou toque na pessoa |
 | Começar, abrir o álbum ou o ranking | Enter ou clique (Tab troca de botão) | toque |
 | Ligar e desligar o som na tela inicial | clique no botão de som | toque |
 | Encaixar e tirar cartas | Tab e Enter, ou clique; Esc volta | toque |
@@ -101,7 +128,7 @@ Para enfrentá-lo sem esperar 8 minutos, abra o jogo com `?teste` no fim do ende
 
 ### Cartas e álbum
 
-Cada criatura pode, muito de vez em quando, deixar cair uma carta: uma comum ou, ainda mais rara, uma dourada. Ela cai com um feixe de luz e um som próprio, fica no chão e não é puxada: vá buscar. Há 2 espaços. Com um espaço livre, a carta encaixa na hora e já vale; senão, vai para o álbum. A mesma carta pode ocupar os dois espaços se você tiver duas cópias.
+Cada criatura pode, muito de vez em quando, deixar cair uma carta: uma comum ou, ainda mais rara, uma dourada. Ela cai com um feixe de luz e um som próprio, fica no chão e não é puxada: vá buscar. Há 2 espaços de início, e a [vila](#a-vila) costura até 4. Com um espaço livre, a carta encaixa na hora e já vale; senão, vai para o álbum. A mesma carta pode ocupar mais de um espaço se você tiver as cópias.
 
 | Carta | Efeito enquanto encaixada |
 |---|---|
@@ -119,7 +146,7 @@ O **álbum** se abre na tela inicial e no fim de cada partida. Ele mostra as set
 
 ### O que fica guardado
 
-O álbum, as cartas encaixadas, o total de sucata e o ranking ficam guardados no próprio navegador (`localStorage`, na chave `stalgame.save`), e as opções da pausa em `stalgame.options`. Cada carta é guardada na hora em que é achada, e a sucata conforme é recolhida: morrer ou fechar a página não apaga nada. Não há conta nem servidor, então outro aparelho ou outro navegador começa do zero, e limpar os dados do site apaga o progresso. O endereço também conta: o que foi guardado em `localhost` não aparece no endereço "Network". Se o navegador não deixar guardar (por exemplo, em uma página isolada dentro de outra), o jogo funciona igual, mas o álbum dura só até a página ser fechada, e ele avisa.
+O álbum, as cartas encaixadas, a sucata, os retalhos, os lugares de carta, o nível das armas e o ranking ficam guardados no próprio navegador (`localStorage`, na chave `stalgame.save`), e as opções da pausa em `stalgame.options`. Cada carta é guardada na hora em que é achada, e a sucata conforme é recolhida: morrer ou fechar a página não apaga nada. Não há conta nem servidor, então outro aparelho ou outro navegador começa do zero, e limpar os dados do site apaga o progresso. O endereço também conta: o que foi guardado em `localhost` não aparece no endereço "Network". Se o navegador não deixar guardar (por exemplo, em uma página isolada dentro de outra), o jogo funciona igual, mas o álbum dura só até a página ser fechada, e ele avisa.
 
 ### Ranking de tempo
 
@@ -128,7 +155,7 @@ Cada partida terminada entra no ranking guardado no aparelho: os 10 melhores no 
 ### Sons
 
 Todos os sons são sintetizados pelo próprio jogo, sem arquivos: golpe, crítico, itens, poção, carta caindo e carta achada, subida de nível, troca de classe, preparo, cada skill de botão, dano recebido e os do Rei (as batidas do aviso, a queda, cada golpe, tonto, fúria e derrota). Eles só começam depois do primeiro toque ou tecla, porque os navegadores exigem isso. Há um limite de sons simultâneos, para uma multidão não virar barulho. 
-A música também é feita por código, com melodias próprias: um tema calmo na tela inicial, no álbum e no ranking, um tema de campo que ganha camadas conforme a horda cresce, o tema do Rei, da chegada dele até a derrota ou o fim, e uma vinheta de vitória ou de derrota. Há ainda vento, pássaros e o riacho quando o herói está perto. A música tem volume próprio; vento, pássaros e riacho seguem o volume dos efeitos.
+A música também é feita por código, com melodias próprias: um tema calmo na tela inicial, no álbum e no ranking, um tema de campo que ganha camadas conforme a horda cresce, o tema do Rei, da chegada dele até a derrota ou o fim, o tema da vila, que entra e sai suave, e uma vinheta de vitória ou de derrota. A vila tem ainda os seus sons: martelo, sucesso, falha, costura, troca, o portão e o murmúrio de cada morador. Há ainda vento, pássaros e o riacho quando o herói está perto. A música tem volume próprio; vento, pássaros e riacho seguem o volume dos efeitos.
 
 ### Classes
 
@@ -191,12 +218,12 @@ Os botões **Herói** e **Bulim**, logo abaixo, trocam o desenho entre a forma f
 | Comando | O que faz |
 |---|---|
 | `npm test` | testa as regras, a entrada e a interface |
-| `npm run smoke` | gera o build e joga nele em um navegador de verdade, em 1280x720 e em 390x844 com toque, com as três classes: tela inicial, álbum, uma carta, o Rei, o progresso depois de recarregar, o preparo e a troca de classe. Também passa pelo ranking e desenha cada som e cada música fora de tempo real, medindo pico, volume médio e a emenda dos laços. Leva uns 6 minutos em uma máquina sem placa de vídeo, e menos com uma |
+| `npm run smoke` | gera o build e joga nele em um navegador de verdade, em 1280x720 e em 390x844 com toque, com as três classes: tela inicial, álbum, uma carta, o Rei, o progresso depois de recarregar, o preparo e a troca de classe. Na vila: andar, conversar, forjar com sucesso e com falha, costurar, trocar cartas, recarregar e sair pelo portão. Também passa pelo ranking e desenha cada som e cada música fora de tempo real, medindo pico, volume médio e a emenda dos laços. Leva uns 6 minutos em uma máquina sem placa de vídeo, e menos com uma. `SMOKE_ONLY` roda só algumas partes (`pc`, `celular`, `vila-pc`, `vila-celular`, `normal`, `imagens`, `audio`, `fps`), para dividir o trabalho: `SMOKE_ONLY=vila-pc,vila-celular npm run smoke` |
 | `npm run balance` | um jogador automático joga as sementes 1 a 40 com cada uma das três classes e as compara. Outras sementes: `npm run balance -- 41 80`. Uma classe só, com uma linha por partida: `npm run balance -- 1 20 mago` |
 
 O `smoke` precisa do Playwright instalado fora do projeto: `npm install --global playwright && playwright install chromium`. Se ele não for encontrado, rode com `NODE_PATH="$(npm root -g)"`. As capturas vão para `.smoke/`, ou para a pasta em `SMOKE_OUT`. Os fps que ele mostra só valem em uma máquina com placa de vídeo. Em uma máquina lenta ou ocupada ele passa dos dois minutos; aumente a espera com `SMOKE_PATIENCE=60000`.
 
-Com `?teste` no endereço, a página também expõe `window.__jogo` (`world`, `spawn(n)`, `callKing(classe)`, `dangers()`, `fps()`, `sprites`, `measureSounds()` e `measureMusic()`).
+Com `?teste` no endereço, a página também expõe `window.__jogo` (`world`, `spawn(n)`, `callKing(classe)`, `dangers()`, `fps()`, `sprites`, `measureSounds()`, `measureMusic()` e, para a vila, `screen`, `village`, `stand(quem)`, `at(x, y)` e `roll`, que fixa o sorteio da forja).
 
 ## Balanceamento
 
