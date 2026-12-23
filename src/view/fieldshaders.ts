@@ -56,6 +56,15 @@ const LAND = /* glsl */ `
  */
 const FARTHER = { ground: 1.02, flat: 1.018, water: 1.016, cards: 1.011 };
 
+/**
+ * How far to draw a point of a plant of the arena, by where its foot is and how high the point is:
+ * about as far as the lawn that it covers there. With the depth of its foot, a tall one would hide
+ * the lower half of whoever is behind it. Short of the lawn, so that near plants hide the far ones.
+ */
+const LOW = /* glsl */ `
+  float lowDepth(float foot, float high) { return (foot - high * ${glsl(0.9 / Math.tan(TILT))}) * ${glsl(FARTHER.cards)}; }
+`;
+
 const FINISH = /* glsl */ `
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -314,6 +323,7 @@ export function cardMaterial(shared: FieldUniforms, cards: THREE.Texture): THREE
       varying vec3 vTint;
       #include <fog_pars_vertex>
       ${LAND}
+      ${LOW}
       void main() {
         vUv = cell.xy + position.xy * cell.zw;
         vec2 corner = size.xy + position.xy * size.zw;
@@ -328,7 +338,7 @@ export function cardMaterial(shared: FieldUniforms, cards: THREE.Texture): THREE
         float outside = step(${glsl(ARENA_RADIUS + 0.5)}, length(p));
         // What is painted below its foot lies on the ground, nearer than the foot.
         float near = max(0.0, -corner.y) * ${glsl(1 / Math.tan(TILT))};
-        vec4 depth = projectionMatrix * vec4(mvPosition.xy, near + mix(mvPosition.z * ${glsl(FARTHER.cards)}, mvPosition.z + high * ${glsl(Math.tan(TILT))}, outside), 1.0);
+        vec4 depth = projectionMatrix * vec4(mvPosition.xy, near + mix(lowDepth(mvPosition.z, high), mvPosition.z + high * ${glsl(Math.tan(TILT))}, outside), 1.0);
         gl_Position.z = depth.z / depth.w * gl_Position.w;
         vTint = look.rgb * mix(vec3(1.0), lawnTone(p, nearAt(p), 0.0) / mean * shadeOf(landAt(p).b), look.a) * cloudsAt(p);
         #include <fog_vertex>
@@ -356,6 +366,7 @@ export function carpetMaterial(shared: FieldUniforms, cards: THREE.Texture, view
       varying vec3 vTint;
       #include <fog_pars_vertex>
       ${LAND}
+      ${LOW}
       void main() {
         vec2 copy = floor(middle / tile - spot.xy + 0.5);
         vec2 p = (spot.xy + copy) * tile;
@@ -390,7 +401,9 @@ export function carpetMaterial(shared: FieldUniforms, cards: THREE.Texture, view
         vUv = (vec2((kind + 0.5 + side * (position.x - 0.5)) * ${glsl(width)}, (flower ? ${glsl(flowers)} : ${glsl(tufts)}) + (1.0 - position.y) * ${glsl(height)})) / ${glsl(CARDS_SIZE)};
         vec4 mvPosition = viewMatrix * vec4(p.x, 0.0, p.y, 1.0);
         mvPosition.xy += corner * size;
-        gl_Position = projectionMatrix * vec4(mvPosition.xyz * ${glsl(FARTHER.cards)}, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        vec4 depth = projectionMatrix * vec4(mvPosition.xy, lowDepth(mvPosition.z, max(0.0, corner.y * size)), 1.0);
+        gl_Position.z = depth.z / depth.w * gl_Position.w;
         vec3 lawn = lawnTone(p, nearAt(p), 0.0) / mean;
         vTint = (flower ? mix(vec3(1.0), lawn, 0.35) : lawn * mix(0.98, 1.1, luck.x)) * shadeOf(here.b) * cloudsAt(p);
         #include <fog_vertex>

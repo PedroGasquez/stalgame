@@ -6,6 +6,7 @@ import { drawWay, FORD, heightAt, inside, insidePaths, LAND_SIZE, LAND_TEXELS, l
 import { growPlants, hidesArena } from '../src/view/fieldplants';
 import { buildProps, LOST } from '../src/view/fieldprops';
 import { createField } from '../src/view/ground';
+import { TILT } from '../src/view/sprites';
 
 const START = { x: 0, z: 0 };
 const around = (r: number) => Array.from({ length: 90 }, (_, i) => ({ x: Math.cos((i / 45) * Math.PI) * r, z: Math.sin((i / 45) * Math.PI) * r }));
@@ -141,6 +142,24 @@ describe('o desenho do campo', () => {
     // The mark is no larger than the button.
     const [{ x, z, r }] = LOST;
     expect(pathAt(x, z + r + 1)).toBeLessThan(110);
+  });
+
+  it('planta nenhuma tampa quem está atrás dela, e as da frente tampam as de trás', () => {
+    // The rule of the shaders is plain arithmetic: here it runs as it is written there.
+    const [, carpet, planted] = draw(false, 0).seen.map(({ material }) => (material as THREE.ShaderMaterial).vertexShader);
+    for (const shader of [carpet, planted]) {
+      expect(shader.match(/lowDepth\(mvPosition\.z/g)).toHaveLength(1);
+      const [, rule] = /float lowDepth\(float foot, float high\) \{ return (.*); \}/.exec(shader)!;
+      const depth = new Function('foot', 'high', `return ${rule}`) as (foot: number, high: number) => number;
+      for (const eye of [-14, -23]) for (let ahead = 0.1; ahead < 3; ahead += 0.1) for (let high = 0; high < 1.4; high += 0.1) {
+        const plant = depth(eye + ahead * Math.cos(TILT), high);
+        /** The same point of the screen, above the foot of who stands behind the plant. */
+        const up = high - ahead * Math.sin(TILT);
+        // The depth of a creature is the one of sprites.ts.
+        expect(plant).toBeLessThan(eye + (up > 0 ? up * Math.tan(TILT) : -up / Math.tan(TILT)));
+        if (up > 0) expect(plant).toBeGreaterThan(depth(eye, up) + 0.001);
+      }
+    }
   });
 
   it('é pintado uma vez só, mesmo que a cena seja feita de novo', () => {
