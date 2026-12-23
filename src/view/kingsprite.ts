@@ -35,12 +35,16 @@ const PLACES = new Map(
   Object.entries(KING_SHEETS).flatMap(([sheet, { names }]) => names.map((name, frame) => [name, { sheet: sheet as keyof typeof KING_SHEETS, frame }] as const)),
 );
 
-/** Where a picture is, seen from that direction. The one that nobody photographed is the still one. */
-export function placeOf(picture: KingPicture, direction: number): { sheet: keyof typeof KING_SHEETS; frame: number; row: number } {
+/**
+ * Where a picture is, seen from that direction, and the yaw it was taken at. The one that nobody
+ * photographed is the still one.
+ */
+export function placeOf(picture: KingPicture, direction: number): { sheet: keyof typeof KING_SHEETS; frame: number; row: number; yaw: number } {
   const place = PLACES.get(picture)!;
   const { rows } = KING_SHEETS[place.sheet];
-  const row = rows ? rows.indexOf(direction) : direction;
-  return row < 0 ? { ...PLACES.get('parado')!, row: direction } : { ...place, row };
+  const away = rows.map((taken) => Math.abs(taken - direction));
+  const row = away.indexOf(Math.min(...away));
+  return away[row] < 1 ? { ...place, row, yaw: (rows[row] * TAU) / DIRECTIONS } : placeOf('parado', direction);
 }
 
 const [SIN, COS] = [Math.sin(TILT), Math.cos(TILT)];
@@ -48,7 +52,7 @@ const RADIAN = Math.PI / 180;
 /** How far below the middle of his feet the lowest part of the picture touches the ground, and how high his top is over that. */
 const FLOOR = -0.8;
 const HEIGHT = 3.4;
-/** Units nearer than he is: the marks on the ground are pulled 1 to reach the knees of the creatures (WADE in marks.ts), but not him. */
+/** Units nearer than he is: the marks on the ground are pulled too, to reach the knees of the creatures (WADE in marks.ts), but not his. */
 const CLOSER = LIFT + 1;
 /** How far the camera is, more or less (cameraDistance in scene.ts). */
 const DISTANCE = 25;
@@ -495,8 +499,10 @@ function shadeTexture(): THREE.DataTexture {
 }
 
 export class KingSprite {
-  /** The top of the crown and the middle of the doors, in the world. */
+  /** The top of the crown, in the world. */
   readonly top = new THREE.Vector3();
+  /** Where he faces in the picture that is there. */
+  yaw = 0;
   private readonly pictures: Pictures;
   private readonly body: ReturnType<typeof pictureMesh>;
   private readonly crown: ReturnType<typeof pictureMesh>;
@@ -578,8 +584,8 @@ export class KingSprite {
     const wanted = act.front ? 0 : directionIndex(pose.yaw, this.direction);
     if (this.direction < 0 || act.front || act.turns || act.picture !== this.picture) this.direction = wanted;
     this.picture = act.picture;
-    const yaw = (this.direction * TAU) / DIRECTIONS;
-    const { sheet: name, frame, row } = placeOf(act.picture, this.direction);
+    const { sheet: name, frame, row, yaw } = placeOf(act.picture, this.direction);
+    this.yaw = yaw;
     const sheet = KING_SHEETS[name];
     const [pullX, pullY] = pullOf({ ...act, tall: act.tall * (1 - 0.045 * pose.flash) }, sheet.tilts[frame], yaw);
     const lateX = turned(...act.late, yaw);

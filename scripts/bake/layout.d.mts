@@ -15,8 +15,8 @@ export type Sheet = {
 
 /** The same for the Rei, with what each frame has already done and what the game draws on it. */
 export type BossSheet = Sheet & {
-  /** The direction of each row, when they are not the 8 of them. */
-  rows?: number[];
+  /** The direction of each row. They are not whole, because from the side he turns to the camera: 1.4 is 63 degrees. */
+  rows: number[];
   names: string[];
   /** Degrees he leans ahead, rolls to his right and twists, and the x and z that he does it around. */
   tilts: number[][];

@@ -61,16 +61,22 @@ function hero(who) {
 const creature = (name, size, make) => async () => [{ name, size, subject: make }];
 
 /**
+ * The directions of the boss. From above, a flat face seen from the side is only a line, so he
+ * turns to the camera like an actor on a stage: 1.4 is 63 degrees, in the place of 90.
+ */
+const STAGE = [0, 0.85, 1.4, 3, 4, 5, 6.6, 7.15];
+
+/**
  * The boss is large and moves mostly as one piece, so the game bends and rolls a few pictures of
  * him. What he only does facing the camera has one direction, and nobody sees his doors from behind.
  */
 const boss = async () => [
-  { name: 'rei-anda', size: 352, subject: () => rei(['parado', 'esquerda', 'direita']) },
-  { name: 'rei-investe', size: 336, subject: () => rei(['mira', 'corre']) },
-  { name: 'rei-abre', size: 336, directions: [0, 1, 2, 6, 7], subject: () => rei(['cabides', 'abre']) },
+  { name: 'rei-anda', size: 352, directions: STAGE, subject: () => rei(['parado', 'esquerda', 'direita']) },
+  { name: 'rei-investe', size: 336, directions: STAGE, subject: () => rei(['mira', 'corre']) },
+  { name: 'rei-abre', size: 336, directions: STAGE.filter((direction) => direction < 2 || direction > 6), subject: () => rei(['cabides', 'abre']) },
   { name: 'rei-cena', size: 336, directions: [0], subject: () => rei(['tonto', 'tontinho', 'furia', 'cai', 'cede', 'monte', 'acena']) },
   { name: 'rei-coroa', size: 144, directions: [0], subject: reiCrown },
-].map((sheet) => ({ ...sheet, times: TIMES, quality: 0.64 }));
+].map((sheet) => ({ ...sheet, times: TIMES, quality: 0.56 }));
 
 export const RECIPES = {
   aprendiz: hero('aprendiz'),

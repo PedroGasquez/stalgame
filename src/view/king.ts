@@ -13,7 +13,6 @@ export { KING_BEAT, KING_END, KING_LANDS, KING_STEP, type KingPose } from './kin
 export const KING_TOP = 4.9;
 export const KING_MOUTH = { up: 1.7, ahead: 1.2 };
 
-
 /** The wardrobe without its doors: dark inside, with clothes on a rod. It faces +z. */
 const bodyShape = () =>
   mergeGeometries([
@@ -110,13 +109,13 @@ export function createKing(scene: THREE.Scene, renderer: ConstructorParameters<t
       }
       leaving = pose.move === 'fim';
       const act = actOf(pose, time);
-      const yaw = act.front ? 0 : pose.yaw;
+      const drawn = sprite.draw(pose, act, dt);
+      const yaw = drawn ? sprite.yaw : act.front ? 0 : pose.yaw;
       frame.position.set(pose.x, pose.high + act.hop, pose.z);
       frame.rotation.set(THREE.MathUtils.degToRad(act.lean), yaw + THREE.MathUtils.degToRad(act.twist), THREE.MathUtils.degToRad(act.roll), 'YXZ');
       frame.scale.set(1 / Math.sqrt(act.tall), act.tall, 1 / Math.sqrt(act.tall));
       frame.updateMatrix();
       mouth.set(0, KING_MOUTH.up, KING_MOUTH.ahead).applyMatrix4(frame.matrix);
-      const drawn = sprite.draw(pose, act, dt);
       shape.whole.visible = !drawn;
       if (drawn) {
         crown.copy(sprite.top);

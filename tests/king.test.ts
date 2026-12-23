@@ -92,8 +92,18 @@ describe('as folhas do Rei', () => {
   it('dizem de cada quadro o que o jogo precisa saber', () => {
     for (const { frames, names, tilts, eyes, seats, rows, directions } of Object.values(KING_SHEETS)) {
       expect([names, tilts, eyes, seats].map((list) => list.length)).toEqual([frames, frames, frames, frames]);
-      expect(rows?.length ?? 8).toBe(directions);
+      expect(rows).toHaveLength(directions);
     }
+  });
+
+  it('de lado ele se vira para a câmera, para a cara não virar uma linha', () => {
+    for (const picture of ['parado', 'mira', 'corre', 'cabides'] as const) {
+      const [right, left] = [placeOf(picture, 2).yaw, placeOf(picture, 6).yaw];
+      expect(Math.cos(right)).toBeGreaterThan(0.35);
+      expect(Math.sin(right)).toBeGreaterThan(0.8);
+      expect(left).toBeCloseTo(Math.PI * 2 - right);
+    }
+    expect(placeOf('parado', 4).yaw).toBeCloseTo(Math.PI);
   });
 
   it('de costas, com as portas abertas, é o quadro parado', () => {
@@ -215,7 +225,7 @@ describe('o Rei em cena', () => {
     warn.mockRestore();
   });
 
-  it('fica por cima das marcas do chão, que são puxadas 1 unidade para a câmera', () => {
+  it('fica por cima das marcas do chão, que são puxadas até 1 unidade para a câmera', () => {
     const scene = new THREE.Scene();
     createKing(scene, { initTexture: () => {} });
     const pulls = scene.children.flatMap((child) => (child as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material?.uniforms?.closer?.value ?? []);
