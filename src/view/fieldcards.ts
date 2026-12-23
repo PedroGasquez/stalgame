@@ -291,11 +291,16 @@ function rock(sheet: Sheet, rng: Rng, x: number, y: number, rx: number, ry: numb
   sheet.shape(x, y, rx, ry, ROCK, (u, v, out) => {
     out.inside = 1;
     for (const side of sides) out.inside = Math.min(out.inside, side.away - u * side.u - v * side.v);
-    let [first, second, light] = [9, 9, 0];
+    let first = 9;
+    let second = 9;
+    let light = 0;
     for (const face of faces) {
       const away = (u - face.u) * (u - face.u) + (v - face.v) * (v - face.v) * 1.4;
-      if (away < first) [second, first, light] = [first, away, face.light];
-      else if (away < second) second = away;
+      if (away < first) {
+        second = first;
+        first = away;
+        light = face.light;
+      } else if (away < second) second = away;
     }
     // The edge between two faces catches some light.
     out.light = light + (second - first < 0.035 ? 0.07 : 0) - Math.max(0, v - 0.45) * 0.3;

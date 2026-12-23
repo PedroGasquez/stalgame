@@ -53,6 +53,19 @@ export class Sheet {
     }
     if (x < 0 || y < 0 || x >= width || y >= height) return;
     const at = (y * width + x) * 4;
+    if (cover >= 1) {
+      data[at] = r;
+      data[at + 1] = g;
+      data[at + 2] = b;
+      data[at + 3] = 255;
+      return;
+    }
+    if (data[at + 3] === 255) {
+      data[at] += (r - data[at]) * cover;
+      data[at + 1] += (g - data[at + 1]) * cover;
+      data[at + 2] += (b - data[at + 2]) * cover;
+      return;
+    }
     const old = (data[at + 3] / 255) * (1 - cover);
     const total = cover + old;
     data[at] = (r * cover + data[at] * old) / total;
@@ -63,19 +76,23 @@ export class Sheet {
 
   /** An oval of paint. soft goes from 0, a clean edge, to 1, a mist. */
   dab(x: number, y: number, rx: number, ry: number, turn: number, [r, g, b]: Rgb, strength = 1, soft = 0): void {
-    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    const cos = Math.cos(turn);
+    const sin = Math.sin(turn);
     const reachX = Math.sqrt((rx * cos) ** 2 + (ry * sin) ** 2) + 1;
     const reachY = Math.sqrt((rx * sin) ** 2 + (ry * cos) ** 2) + 1;
-    const edge = soft > 0 ? soft : 1.4 / Math.min(rx, ry);
-    const start = soft > 0 ? 0 : 0.5;
+    // The paint is whole up to full, and there is none from none on. The middle is 0 and the edge 1.
+    const blur = 0.7 / Math.min(rx, ry);
+    const none = soft > 0 ? 1 : 1 + blur;
+    const full = soft > 0 ? 1 - soft : 1 - blur;
+    const [far, near] = [none * none, full > 0 ? full * full : -1];
+    const left = Math.ceil(x - reachX);
     for (let row = Math.ceil(y - reachY); row <= y + reachY; row++) {
-      const dy = row - y;
-      for (let col = Math.ceil(x - reachX); col <= x + reachX; col++) {
-        const dx = col - x;
-        const u = (dx * cos + dy * sin) / rx;
-        const v = (dy * cos - dx * sin) / ry;
-        const cover = clamp01((1 - Math.sqrt(u * u + v * v)) / edge + start) * strength;
-        if (cover > 0.01) this.touch(col, row, r, g, b, cover);
+      let u = ((left - x) * cos + (row - y) * sin) / rx;
+      let v = ((row - y) * cos - (left - x) * sin) / ry;
+      for (let col = left; col <= x + reachX; col++, u += cos / rx, v -= sin / ry) {
+        const away = u * u + v * v;
+        if (away < near) this.touch(col, row, r, g, b, strength);
+        else if (away < far) this.touch(col, row, r, g, b, ((none - Math.sqrt(away)) / (none - full)) * strength);
       }
     }
   }
@@ -152,8 +169,9 @@ export function texture(
   const made = new THREE.DataTexture(texels, width, height);
   made.wrapS = made.wrapT = wraps ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
   made.magFilter = THREE.LinearFilter;
-  made.minFilter = THREE.LinearMipmapLinearFilter;
-  made.generateMipmaps = true;
+  // Pictures need smaller copies of themselves. Numbers are always seen larger than they are.
+  made.generateMipmaps = space !== THREE.NoColorSpace;
+  made.minFilter = made.generateMipmaps ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
   made.colorSpace = space;
   made.needsUpdate = true;
   return made;
@@ -230,9 +248,9 @@ export function paintGrass(size: number, units: number) {
   const drifts = noiseField(64, 4, 2, 71);
   const driftAt = (x: number, y: number) => drifts[Math.floor((y / size) * 64) * 64 + Math.floor((x / size) * 64)];
   sheet.fill(LAWN.body, 1);
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 60; i++) {
     const color = rng() < 0.5 ? LAWN.low : LAWN.tip;
-    sheet.dab(rng() * size, rng() * size, between(rng, 0.7, 2) * px, between(rng, 0.4, 1) * px, around(rng) * 0.6, color, 0.35, 1);
+    sheet.dab(rng() * size, rng() * size, between(rng, 0.5, 1.3) * px, between(rng, 0.3, 0.7) * px, around(rng) * 0.6, color, 0.35, 1);
   }
   // From the far side to the near one, so that each tuft covers the feet of those behind it.
   // Tufts come in drifts, with calm lawn in between.
@@ -275,15 +293,19 @@ function lightNet(size: number, cells: number): Float32Array {
     const v = (y / size) * cells;
     for (let x = 0; x < size; x++) {
       const u = (x / size) * cells;
-      const [cx, cy] = [Math.floor(u), Math.floor(v)];
-      let [first, second] = [9, 9];
-      for (let i = 0; i < 9; i++) {
-        const [col, row] = [cx + (i % 3) - 1, cy + Math.floor(i / 3) - 1];
-        const at = (((row + cells) % cells) * cells + ((col + cells) % cells)) * 2;
-        const [dx, dy] = [col + points[at] - u, row + points[at + 1] - v];
-        const away = Math.sqrt(dx * dx + dy * dy);
-        if (away < first) [second, first] = [first, away];
-        else if (away < second) second = away;
+      let first = 9;
+      let second = 9;
+      for (let row = Math.floor(v) - 1; row <= v + 1; row++) {
+        for (let col = Math.floor(u) - 1; col <= u + 1; col++) {
+          const at = (((row + cells) % cells) * cells + ((col + cells) % cells)) * 2;
+          const dx = col + points[at] - u;
+          const dy = row + points[at + 1] - v;
+          const away = Math.sqrt(dx * dx + dy * dy);
+          if (away < first) {
+            second = first;
+            first = away;
+          } else if (away < second) second = away;
+        }
       }
       net[y * size + x] = Math.max(0, 1 - (second - first) * 2.4) ** 2;
     }
@@ -316,13 +338,20 @@ export function paintEarth(size: number, units: number) {
     sheet.dab(x, y, r, r * 0.75, around(rng), stone);
     sheet.dab(x - r * 0.25, y - r * 0.25, r * 0.5, r * 0.32, 0, mix(stone, [255, 250, 232], 0.6), 0.8);
   }
-  const half = size / 2;
-  const net = lightNet(half, 7);
-  for (let i = 0; i < size * size; i++) {
-    const [x, y] = [i % size, Math.floor(i / size)];
-    const [a, b] = [(y >> 1) * half, (((y + 1) >> 1) % half) * half];
-    const [c, d] = [x >> 1, ((x + 1) >> 1) % half];
-    sheet.data[i * 4 + 3] = (net[a + c] + net[a + d] + net[b + c] + net[b + d]) * 63.75;
+  const small = size / 4;
+  const net = lightNet(small, 7);
+  for (let y = 0; y < size; y++) {
+    const high = (y >> 2) * small;
+    const low = (((y >> 2) + 1) % small) * small;
+    const down = (y & 3) / 4;
+    for (let x = 0; x < size; x++) {
+      const here = x >> 2;
+      const next = (here + 1) % small;
+      const t = (x & 3) / 4;
+      const above = net[high + here] + (net[high + next] - net[high + here]) * t;
+      const below = net[low + here] + (net[low + next] - net[low + here]) * t;
+      sheet.data[(y * size + x) * 4 + 3] = (above + (below - above) * down) * 255;
+    }
   }
   return sheet.texture();
 }

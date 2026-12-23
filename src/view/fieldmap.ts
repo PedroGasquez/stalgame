@@ -62,12 +62,23 @@ export const FORD: Vec = { x: 9.3, z: -11.2 };
 
 /** How far inside a way a point is, in units. Below 0 it is outside. */
 export function inside(points: Way, x: number, z: number): number {
+  const depthAt = (i: number) => points[i].half - Math.sqrt((x - points[i].x) ** 2 + (z - points[i].z) ** 2);
   let best = -Infinity;
-  for (const p of points) best = Math.max(best, p.half - Math.hypot(x - p.x, z - p.z));
+  for (let i = 0; i < points.length; i += 24) best = Math.max(best, depthAt(i));
+  // From one point to the next the depth changes by little more than a pace: far ones are jumped.
+  for (let i = 0; i < points.length;) {
+    const depth = depthAt(i);
+    best = Math.max(best, depth);
+    i += Math.max(1, Math.floor((best - depth) / (PACE * 1.5)));
+  }
   return best;
 }
 
-export const insidePaths = (x: number, z: number) => Math.max(...PATHS.map((path) => inside(path, x, z)));
+export function insidePaths(x: number, z: number): number {
+  let best = -Infinity;
+  for (const path of PATHS) best = Math.max(best, inside(path, x, z));
+  return best;
+}
 
 const ramp = (from: number, to: number, value: number) => {
   const t = Math.min(1, Math.max(0, (value - from) / (to - from)));
@@ -79,15 +90,32 @@ export const CLEARINGS = [
   { x: -9, z: -67.4, r: 6.4 }, { x: -39.7, z: -52.2, r: 3 }, { x: 66.6, z: 1, r: 5.4 }, { x: -61.8, z: 24, r: 3.6 },
 ];
 
-/** Around the arena the land goes up by a step, that comes and goes: how far it is and how high. */
-export function ledgeAt(a: number): { away: number; high: number } {
+/** From 0 near the middle of a clearing to 1, border units past its edge. */
+function clear(x: number, z: number, border: number): number {
+  let least = 1;
+  for (const place of CLEARINGS) least = Math.min(least, ramp(place.r, place.r + border, Math.hypot(x - place.x, z - place.z)));
+  return least;
+}
+
+type Ledge = { away: number; high: number };
+
+function measureLedge(a: number): Ledge {
   const away = 67.2 + 1.7 * Math.sin(a * 3 + 1) + Math.sin(a * 7 + 2) + 0.5 * Math.sin(a * 17);
   const [x, z] = [Math.cos(a) * away, Math.sin(a) * away];
-  const comes = Math.min(1, Math.max(0, 0.72 + 0.7 * Math.sin(a * 4 - 0.4) + 0.35 * Math.sin(a * 9)));
-  const open = CLEARINGS.reduce((least, place) => Math.min(least, ramp(place.r, place.r + 3, Math.hypot(x - place.x, z - place.z))), 1);
   // Only where its face can be seen from the camera.
   const seen = ramp(-0.2, -0.5, z / away);
-  return { away, high: 2.3 * comes * seen * open * ramp(-1, -4.5, insidePaths(x, z)) * ramp(-1, -5, inside(STREAM, x, z)) };
+  if (!seen) return { away, high: 0 };
+  const comes = Math.min(1, Math.max(0, 0.72 + 0.7 * Math.sin(a * 4 - 0.4) + 0.35 * Math.sin(a * 9)));
+  return { away, high: 2.3 * comes * seen * clear(x, z, 3) * ramp(-1, -4.5, insidePaths(x, z)) * ramp(-1, -5, inside(STREAM, x, z)) };
+}
+
+const LEDGES = 1024;
+const ledges: Ledge[] = [];
+
+/** Around the arena the land goes up by a step, that comes and goes: how far it is and how high. */
+export function ledgeAt(a: number): Ledge {
+  const at = ((Math.round((a / (Math.PI * 2)) * LEDGES) % LEDGES) + LEDGES) % LEDGES;
+  return (ledges[at] ??= measureLedge((at / LEDGES) * Math.PI * 2));
 }
 
 /**
@@ -101,8 +129,7 @@ export function heightAt(x: number, z: number, ledge = ledgeAt(Math.atan2(z, x))
   const round = 4.4 + 1.6 * Math.sin(a * 3 + 0.8) + 1.2 * Math.sin(a * 7 + r * 0.06) + 0.7 * Math.sin(a * 15 - r * 0.1);
   const near = 1 - 0.68 * ramp(0.1, 0.65, z / r);
   const gap = ramp(-1.2, -9, inside(STREAM, x, z)) * (0.2 + 0.8 * ramp(-0.5, -7, insidePaths(x, z)));
-  const open = CLEARINGS.reduce((least, place) => Math.min(least, ramp(place.r, place.r + 7, Math.hypot(x - place.x, z - place.z))), 1);
-  return ledge.high * ramp(ledge.away - 0.1, ledge.away + 0.45, r) + round * near * gap * open * ramp(ledge.away - 2, ledge.away + 16, r);
+  return ledge.high * ramp(ledge.away - 0.1, ledge.away + 0.45, r) + round * near * gap * clear(x, z, 7) * ramp(ledge.away - 2, ledge.away + 16, r);
 }
 
 /** Writes how far inside a way each texel is into one channel of the map. 128 is the edge. */

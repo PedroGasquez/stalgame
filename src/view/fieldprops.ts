@@ -9,7 +9,8 @@ import { SKY, SOIL, SUN, SUNLIGHT } from './light';
 // colours, and each side of the field is a single mesh.
 
 type Paint = (at: THREE.Vector3, normal: THREE.Vector3) => THREE.Color;
-type Triangle = [ax: number, az: number, bx: number, bz: number, cx: number, cz: number];
+/** x and z of its three corners. */
+type Triangle = number[];
 
 const TAU = Math.PI * 2;
 /** Light that comes back from the ground, less green than the grass would send it. */
@@ -25,6 +26,10 @@ const rooted = (hex: number, height: number, low = 0.55): Paint => {
   return ({ y }) => out.copy(one).multiplyScalar(low + (1 - low) * Math.min(1, Math.max(0, y / height)));
 };
 
+const point = new THREE.Vector3();
+const normal = new THREE.Vector3();
+const turned = new THREE.Matrix3();
+
 /** Shapes gathered in one mesh. */
 class Pile {
   private readonly positions: number[] = [];
@@ -37,30 +42,32 @@ class Pile {
   add(shape: THREE.BufferGeometry, place: THREE.Matrix4, paint: Paint, floor?: number): void {
     const at = shape.getAttribute('position');
     const normals = shape.getAttribute('normal');
-    const base = this.positions.length / 3;
-    const turn = new THREE.Matrix3().getNormalMatrix(place);
-    const point = new THREE.Vector3();
-    const normal = new THREE.Vector3();
-    const lit = new THREE.Color();
+    const { positions, colors } = this;
+    const base = positions.length / 3;
+    turned.getNormalMatrix(place);
     for (let i = 0; i < at.count; i++) {
       point.fromBufferAttribute(at, i);
-      normal.fromBufferAttribute(normals, i).applyMatrix3(turn).normalize();
+      normal.fromBufferAttribute(normals, i).applyMatrix3(turned).normalize();
       const own = paint(point, normal);
       const sun = Math.max(0, normal.dot(SUN));
-      lit.copy(BOUNCE).lerp(SKY, normal.y * 0.5 + 0.5);
-      this.colors.push(own.r * (lit.r + SUNLIGHT.r * sun), own.g * (lit.g + SUNLIGHT.g * sun), own.b * (lit.b + SUNLIGHT.b * sun));
+      const sky = normal.y * 0.5 + 0.5;
+      colors.push(
+        own.r * (BOUNCE.r + (SKY.r - BOUNCE.r) * sky + SUNLIGHT.r * sun),
+        own.g * (BOUNCE.g + (SKY.g - BOUNCE.g) * sky + SUNLIGHT.g * sun),
+        own.b * (BOUNCE.b + (SKY.b - BOUNCE.b) * sky + SUNLIGHT.b * sun),
+      );
       point.applyMatrix4(place);
-      this.positions.push(point.x, point.y, point.z);
+      positions.push(point.x, point.y, point.z);
     }
-    const order = shape.index ? Array.from(shape.index.array) : Array.from({ length: at.count }, (_, i) => i);
-    for (const i of order) this.index.push(base + i);
+    const count = shape.index?.count ?? at.count;
+    for (let i = 0; i < count; i++) this.index.push(base + (shape.index?.getX(i) ?? i));
     if (floor === undefined) return;
     const fallen = (i: number) => {
-      const [x, y, z] = this.positions.slice((base + i) * 3, (base + i) * 3 + 3);
-      const high = Math.max(0, y - floor) / SUN.y;
-      return [x - SUN.x * high, z - SUN.z * high];
+      const n = this.index[i] * 3;
+      const high = Math.max(0, positions[n + 1] - floor) / SUN.y;
+      return [positions[n] - SUN.x * high, positions[n + 2] - SUN.z * high];
     };
-    for (let i = 0; i < order.length; i += 3) this.shadow.push([...fallen(order[i]), ...fallen(order[i + 1]), ...fallen(order[i + 2])] as Triangle);
+    for (let i = this.index.length - count; i < this.index.length; i += 3) this.shadow.push([...fallen(i), ...fallen(i + 1), ...fallen(i + 2)]);
   }
 
   shape(): THREE.BufferGeometry {
@@ -253,6 +260,8 @@ export function buildProps() {
   const rng = createRng(73);
   const wood = () => WOODS[Math.floor(rng() * WOODS.length)];
 
+  const post = new THREE.CylinderGeometry(0.15, 0.18, 1.2, 7).translate(0, 0.52, 0);
+  const rail = new THREE.BoxGeometry(1, 0.19, 0.1);
   // The fence goes from each gate to the next one.
   const lean = () => (rng() - 0.5) * 0.12;
   GATES.forEach((gate, n) => {
@@ -274,7 +283,6 @@ export function buildProps() {
       } else if (rng() < 0.12) {
         pencil(pile, matrix(spot.x, -0.1, spot.z, rng() * TAU, 1, lean() * 2, lean() * 2), 1.45, [0xe3b23c, 0x3f8c94, CORAL][Math.floor(rng() * 3)]);
       } else {
-        const post = new THREE.CylinderGeometry(0.15, 0.18, 1.2, 7).translate(0, 0.52, 0);
         pile.add(post, matrix(spot.x, 0, spot.z, rng() * TAU, 1, lean(), lean()), rooted(wood(), 0.8));
       }
       if (i === count) return;
@@ -284,9 +292,9 @@ export function buildProps() {
         const place = new THREE.Matrix4().compose(
           a.clone().add(b).multiplyScalar(0.5),
           new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), way.clone().normalize()),
-          new THREE.Vector3(1, 1, 1),
+          new THREE.Vector3(way.length() + 0.24, 1, 1),
         );
-        pile.add(new THREE.BoxGeometry(way.length() + 0.24, 0.19, 0.1), place, plain(wood()));
+        pile.add(rail, place, plain(wood()));
       }
     });
     const place = matrix(Math.cos(gate.a) * FENCE, 0, Math.sin(gate.a) * FENCE, Math.PI / 2 - gate.a);

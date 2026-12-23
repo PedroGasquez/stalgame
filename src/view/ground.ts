@@ -6,13 +6,13 @@ import { drawWay, heightAt, LAND_SIZE, LAND_TEXELS, ledgeAt, PATHS, STREAM } fro
 import { noiseField, noiseTexture, paintEarth, paintGrass, texture } from './fieldpaint';
 import { growPlants, type Plant } from './fieldplants';
 import { buildProps, FENCE } from './fieldprops';
-import { cardMaterial, carpetMaterial, type FieldUniforms, groundMaterial, propMaterial, waterMaterial } from './fieldshaders';
+import { butterflyMaterial, cardMaterial, carpetMaterial, type FieldUniforms, groundMaterial, propMaterial, waterMaterial } from './fieldshaders';
 import { SUN } from './light';
 import { TILT } from './sprites';
 
 /** Flat up to the edge of the arena, then rings that follow the steps and the hills. */
 function landShape(): THREE.BufferGeometry {
-  const SIDES = 192;
+  const SIDES = 256; // the steps are measured in as many places, or a multiple of them
   const positions: number[] = [];
   /** Where a point is on the face of the step, from 0 at its foot to 1 at its top, how high it is there and along it. */
   const steps: number[] = [];
@@ -109,7 +109,7 @@ function shadeMap(triangles: number[][], plants: Plant[]): Float32Array {
     round(x + 0.3, z - 0.15, shade * 0.6, shade * 0.36, 0.8);
   }
   for (let a = 0; a < Math.PI * 2; a += 0.004) {
-    round(Math.cos(a) * FENCE + 0.45, Math.sin(a) * FENCE - 0.32, 0.55, 0.55, 0.3);
+    round(Math.cos(a) * FENCE + 0.4, Math.sin(a) * FENCE - 0.28, 0.6, 0.6, 0.55);
     // The step hides the sun from the land at its foot, on the side where the sun is.
     const { away, high } = ledgeAt(a);
     const [x, z] = [Math.cos(a) * away, Math.sin(a) * away];
@@ -122,11 +122,11 @@ function shadeMap(triangles: number[][], plants: Plant[]): Float32Array {
 /** What each place of the land is like, for the shaders: path, stream, light and wildness. */
 function landTexture(shade: Float32Array): THREE.DataTexture {
   const texels = new Uint8Array(LAND_TEXELS * LAND_TEXELS * 4);
-  const wild = noiseField(LAND_TEXELS / 2, 9, 3, 91);
+  const wild = noiseField(LAND_TEXELS / 4, 9, 3, 91);
   for (let row = 0; row < LAND_TEXELS; row++) {
     for (let col = 0; col < LAND_TEXELS; col++) {
       const at = row * LAND_TEXELS + col;
-      const value = wild[(row >> 1) * (LAND_TEXELS / 2) + (col >> 1)];
+      const value = wild[(row >> 2) * (LAND_TEXELS / 4) + (col >> 2)];
       // The edges of the shadows are soft.
       const near = (shade[at] * 2 + (shade[at - 1] ?? 0) + (shade[at + 1] ?? 0) + (shade[at - LAND_TEXELS] ?? 0) + (shade[at + LAND_TEXELS] ?? 0)) / 6;
       texels[at * 4] = texels[at * 4 + 1] = 1;
@@ -163,40 +163,63 @@ function plantShape(plants: Plant[]): THREE.InstancedBufferGeometry {
   return shape;
 }
 
+/** Everything that is painted or built. It takes a good part of a second and never changes, so it is made once. */
+function make() {
+  const grass = paintGrass(1024, 16);
+  const props = buildProps();
+  const plants = growPlants();
+  const rng = createRng(12);
+  return {
+    noise: noiseTexture(),
+    land: landTexture(shadeMap(props.shadow, plants)),
+    grass,
+    earth: paintEarth(512, 8),
+    cards: paintCards().texture(),
+    ground: landShape(),
+    water: waterShape(),
+    lost: props.flat,
+    around: props.sides,
+    planted: plantShape(plants),
+    spots: Float32Array.from({ length: MOST_TUFTS * 4 }, rng),
+  };
+}
+let made: ReturnType<typeof make> | undefined;
+
 /** Tufts in each square unit of what the camera sees. */
 const TUFTS = { pc: 1.9, phone: 1.5 };
 const MOST_TUFTS = 3000;
+const BUTTERFLIES = 9;
 
 /** The field and everything around it. */
 export function createField(scene: THREE.Scene, isPhone: boolean) {
-  const grass = paintGrass(1024, 16);
-  const earth = paintEarth(512, 8);
-  const cards = paintCards().texture();
-  const props = buildProps();
-  const plants = growPlants();
+  made ??= make();
+  const { noise, land, grass, earth, cards, spots } = made;
   const shared: FieldUniforms = {
     time: { value: 0 },
-    noise: { value: noiseTexture() },
-    land: { value: landTexture(shadeMap(props.shadow, plants)) },
+    noise: { value: noise },
+    land: { value: land },
     mean: { value: grass.average },
     hero: { value: new THREE.Vector2() },
   };
-  const ground = new THREE.Mesh(landShape(), groundMaterial(shared, grass.texture, earth));
-  const water = new THREE.Mesh(waterShape(), waterMaterial(shared, earth));
-  const lost = new THREE.Mesh(props.flat, propMaterial(shared, true));
-  const solid = propMaterial(shared, false);
-  const around = props.sides.map((shape) => new THREE.Mesh(shape, solid));
-  const planted = new THREE.Mesh(plantShape(plants), cardMaterial(shared, cards));
-  planted.frustumCulled = false; // its places are only known by the shader
-
+  /** What the camera sees of the ground, with some room to spare: what follows it repeats in tiles of this size. */
   const view = { middle: { value: new THREE.Vector2() }, tile: { value: new THREE.Vector2(1, 1) } };
-  const tuft = square();
-  const rng = createRng(12);
-  tuft.setAttribute('spot', new THREE.InstancedBufferAttribute(Float32Array.from({ length: MOST_TUFTS * 4 }, rng), 4));
-  const carpet = new THREE.Mesh(tuft, carpetMaterial(shared, cards, view));
-  carpet.frustumCulled = false; // its place is only known by the shader
-  carpet.onBeforeRender = (_renderer, _scene, camera) => {
-    // The part of the ground that the camera sees, with some room to spare.
+  const scattered = (count: number) => {
+    const shape = square();
+    shape.setAttribute('spot', new THREE.InstancedBufferAttribute(spots, 4));
+    shape.instanceCount = count;
+    return shape;
+  };
+  const solid = propMaterial(shared, false);
+  const tufts = scattered(MOST_TUFTS);
+  const carpet = new THREE.Mesh(tufts, carpetMaterial(shared, cards, view));
+  const planted = new THREE.Mesh(made.planted, cardMaterial(shared, cards));
+  const butterflies = new THREE.Mesh(scattered(BUTTERFLIES), butterflyMaterial(shared, view));
+  // Only the shaders know the places of these.
+  for (const mesh of [carpet, planted, butterflies]) mesh.frustumCulled = false;
+  const ground = new THREE.Mesh(made.ground, groundMaterial(shared, grass.texture, earth));
+  // The ground is the first one to be drawn, or the first ones of the others would miss the frame.
+  ground.renderOrder = -1;
+  ground.onBeforeRender = (_renderer, _scene, camera) => {
     const { fov, aspect, position: { x, y, z } } = camera as THREE.PerspectiveCamera;
     const half = (fov * Math.PI) / 360;
     const far = y / Math.tan(TILT - half) + 1;
@@ -204,10 +227,14 @@ export function createField(scene: THREE.Scene, isPhone: boolean) {
     const wide = 2 * (y / Math.sin(TILT - half)) * Math.sin(half) * aspect + 2;
     view.middle.value.set(x, z - (far + near) / 2);
     view.tile.value.set(wide, far - near);
-    tuft.instanceCount = Math.min(MOST_TUFTS, Math.round(wide * (far - near) * (isPhone ? TUFTS.phone : TUFTS.pc)));
+    tufts.instanceCount = Math.min(MOST_TUFTS, Math.round(wide * (far - near) * (isPhone ? TUFTS.phone : TUFTS.pc)));
   };
-
-  scene.add(ground, lost, water, carpet, planted, ...around);
+  scene.add(
+    ground, carpet, planted, butterflies,
+    new THREE.Mesh(made.water, waterMaterial(shared, earth)),
+    new THREE.Mesh(made.lost, propMaterial(shared, true)),
+    ...made.around.map((shape) => new THREE.Mesh(shape, solid)),
+  );
 
   return {
     /** Moves what moves on its own. hero is where he is in this frame. */

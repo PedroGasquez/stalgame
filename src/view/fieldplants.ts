@@ -130,9 +130,9 @@ export function growPlants(): Plant[] {
     else clump(x, z, 0.6 + rng() * 0.25);
   }
   // Stones to cross the ford without getting wet, and leaves on the pool.
-  for (let i = 0; i < 6; i++) {
-    const [ahead, side] = [(i / 5 - 0.5) * 3.7, (i % 2 ? 0.45 : -0.45) + around() * 0.2];
-    put(CARDS.slabs[i % 2], FORD.x + ahead * 0.55 + side * 0.83, FORD.z - ahead * 0.83 + side * 0.55, 0.8 + rng() * 0.2, { sway: 0 });
+  for (let i = 0; i < 5; i++) {
+    const [across, along] = [(i - 2) * 0.72, (i % 2 ? 0.5 : -0.35) + around() * 0.3];
+    put(CARDS.slabs[i % 2], FORD.x + across * 0.31 + along * 0.95, FORD.z - across * 0.95 + along * 0.31, 0.72 + rng() * 0.2, { sway: 0 });
   }
   for (let i = 0; i < 40; i++) {
     const [x, z] = [36 + around() * 14, 9.5 + around() * 9];

@@ -37,9 +37,9 @@ const LAND = /* glsl */ `
     vec4 wide = texture2D(noise, p / 83.0);
     vec4 near = texture2D(noise, p / 31.0 + 0.37);
     float a = wide.r * 0.6 + near.r * 0.4 + stroke;
-    vec3 tone = mix(${tone(0x64a34d)}, ${tone(0x87b953)}, smoothstep(0.34, 0.48, a));
-    tone = mix(tone, ${tone(0xa9cd60)}, smoothstep(0.52, 0.66, a));
-    return mix(tone, ${tone(0xc9d468)}, 0.45 * smoothstep(0.6, 0.85, near.b + stroke));
+    vec3 tone = mix(${tone(0x689f4b)}, ${tone(0x8bb654)}, smoothstep(0.34, 0.48, a));
+    tone = mix(tone, ${tone(0xaecb62)}, smoothstep(0.52, 0.66, a));
+    return mix(tone, ${tone(0xcfd06e)}, 0.45 * smoothstep(0.6, 0.85, near.b + stroke));
   }
 
   /** What is left of the sun under the clouds, that go by slowly. */
@@ -140,7 +140,7 @@ export function groundMaterial(shared: FieldUniforms, strokes: THREE.Texture, ea
 
         // Where the land steps up, grass hangs over a face of earth and stones.
         float face = vStep.x;
-        float hangs = 0.98 - 0.55 * texture2D(noise, vec2(vStep.z * 1.3, 0.2)).a - 0.3 * max(0.0, tall) - face;
+        float hangs = 1.0 - 0.42 * texture2D(noise, vec2(vStep.z * 0.8, 0.2)).a - 0.22 * texture2D(noise, vec2(vStep.z * 2.7, 0.6)).a - 0.2 * max(0.0, tall) - face;
         float cliff = smoothstep(-0.03, 0.03, min(hangs, face - 0.02 - 0.12 * max(0.0, tall))) * smoothstep(0.35, 0.6, vStep.y + small.r);
         if (cliff > 0.0) {
           // Columns of stone and earth, light where they come forward.
@@ -377,5 +377,53 @@ export function carpetMaterial(shared: FieldUniforms, cards: THREE.Texture, view
     `,
     CARD_FRAGMENT,
     CUT,
+  );
+}
+
+/** A few butterflies, that wander where the camera looks. They are drawn by the shader itself. */
+export function butterflyMaterial(shared: FieldUniforms, view: { middle: THREE.IUniform; tile: THREE.IUniform }): THREE.ShaderMaterial {
+  return material(
+    { ...shared, ...view },
+    /* glsl */ `
+      attribute vec4 spot;
+      uniform vec2 middle;
+      uniform vec2 tile;
+      varying vec2 vWing;
+      varying vec3 vTint;
+      #include <fog_pars_vertex>
+      ${LAND}
+      void main() {
+        float t = time * 0.45 + spot.z * 40.0;
+        vec2 p = spot.yx * tile + vec2(sin(t) * 2.4 + sin(t * 2.7) * 0.9, cos(t * 0.8) * 1.8 + sin(t * 3.1) * 0.5);
+        p += floor((middle - p) / tile + 0.5) * tile;
+        float beat = 0.24 + 0.76 * abs(sin(time * 9.0 + spot.w * 30.0));
+        vWing = position.xy * 2.0 - 1.0;
+        vec2 corner = vWing * vec2(0.19 * beat, 0.17);
+        // It leans to where it goes.
+        float lean = 0.5 * cos(t);
+        corner = mat2(cos(lean), -sin(lean), sin(lean), cos(lean)) * corner;
+        vec4 mvPosition = viewMatrix * vec4(p.x, 0.9 + 0.35 * sin(t * 1.7) + 0.12 * beat, p.y, 1.0);
+        mvPosition.xy += corner;
+        gl_Position = projectionMatrix * mvPosition;
+        vTint = (spot.w < 0.4 ? ${tone(0xfff6dc)} : spot.w < 0.75 ? ${tone(0xf7c948)} : ${tone(0x9cc7ef)}) * cloudsAt(p);
+        #include <fog_vertex>
+      }
+    `,
+    /* glsl */ `
+      varying vec2 vWing;
+      varying vec3 vTint;
+      #include <fog_pars_fragment>
+      void main() {
+        vec2 q = vec2(abs(vWing.x), vWing.y);
+        float upper = length((q - vec2(0.52, 0.30)) / vec2(0.48, 0.62));
+        float lower = length((q - vec2(0.38, -0.48)) / vec2(0.34, 0.46));
+        float body = length(q / vec2(0.10, 0.62));
+        float wing = min(upper, lower);
+        if (min(wing, body) > 1.0) discard;
+        vec3 color = vTint * mix(1.0, 0.62, smoothstep(0.62, 0.95, wing));
+        gl_FragColor = vec4(body < 1.0 ? vec3(0.09, 0.05, 0.04) : color, 1.0);
+        ${FINISH}
+      }
+    `,
   );
 }
