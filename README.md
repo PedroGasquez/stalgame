@@ -2,7 +2,7 @@
 
 Roguelite de sobrevivência contra hordas que roda no navegador. No Vale do Sótão, objetos esquecidos ganham vida: você é um Aprendiz com uma lanterna e precisa resistir por 10 minutos, juntando XP, subindo de nível e vendo o dano ir de dezenas a milhares. Mundo, nomes e arte são originais.
 
-Esta é a primeira etapa: o combate, com formas provisórias. Já existem duas classes (Aprendiz e Acendedora), três criaturas (Bulim, Novelo e Relojim) e quatro skills. Chefe, cartas, vila, som e progresso salvo ainda não existem. O plano completo está em `docs/superpowers/specs/`.
+Esta é a primeira etapa: o combate, com o herói e o Bulim em sprite e as outras criaturas em formas provisórias. Já existem duas classes (Aprendiz e Acendedora), três criaturas (Bulim, Novelo e Relojim) e quatro skills. Chefe, cartas, vila, som e progresso salvo ainda não existem. O plano completo está em `docs/superpowers/specs/`.
 
 ## Como abrir o jogo no PC
 
@@ -138,3 +138,9 @@ O jogador automático foge do grupo mais próximo, recolhe itens quando está li
 | Vitórias | 20% a 60% | 9 de 20 (45%) | 8 de 20 (40%) |
 
 Uma pessoa joga diferente do jogador automático, então a dificuldade ainda precisa ser sentida jogando.
+
+## Créditos
+
+Os modelos 3D do Aprendiz e do Bulim foram gerados com o [Tripo](https://www.tripo3d.ai), no plano gratuito, a partir de descrições próprias deste jogo. As cores do Bulim foram repintadas por código, e as sprites são feitas com `npm run sprites`.
+
+As páginas do Tripo indicam que modelos do plano gratuito são públicos e não podem ter uso comercial. Antes de ganhar dinheiro com o jogo, refaça essa arte num plano pago ou confirme com o Tripo.

@@ -243,12 +243,14 @@ async function play(browser, url, device) {
     await page.waitForFunction(() => /^[1-9]\d* fps, \d+ criaturas$/.test(document.querySelector('.test-panel output').textContent));
     check('o botão de teste põe mais criaturas e o fps aparece', true, await page.textContent('.test-panel output'));
     await shot('8-teste');
-    await press('.test-panel button:nth-of-type(3)');
+    const bulim = '.test-panel button:nth-of-type(3)';
     await page.waitForFunction(() => window.__jogo.sprites.bulim.current);
-    const label = await page.textContent('.test-panel button:nth-of-type(3)');
-    await sleep(500);
-    check('o botão troca o Bulim para sprite', label === 'Bulim: sprite', label);
+    const labels = [await page.textContent(bulim)];
     await shotOfFrozen('9-bulim-sprite');
+    await press(bulim);
+    await page.waitForFunction(() => !window.__jogo.sprites.bulim.current);
+    labels.push(await page.textContent(bulim));
+    check('o Bulim começa em sprite e o botão volta para a forma', labels.join() === 'Bulim: sprite,Bulim: forma', labels.join(', '));
   } catch (error) {
     check('roteiro completo', false, String(error.message).split('\n')[0]);
     await shot('erro').catch(() => {});
@@ -271,10 +273,7 @@ async function checkNormalPage(browser, url) {
 async function checkBlockedPictures(browser, url) {
   const { context, page, errors } = await openPage(browser, `${url}?teste`, DEVICES[0], /\.png$/);
   await page.waitForFunction(() => window.__jogo?.world.time > 0);
-  await page.evaluate(() => {
-    window.__jogo.sprites.bulim.enabled = true;
-    window.__jogo.spawn(30);
-  });
+  await page.evaluate(() => window.__jogo.spawn(30));
   const refused = () => new Set(errors.map((error) => error.match(/(heroi-\w+|bulim)-[^/]*\.png/)?.[1]));
   for (const end = performance.now() + PATIENCE; refused().size < 4 && performance.now() < end; ) await sleep(50);
   const time = await page.evaluate(() => window.__jogo.world.time);

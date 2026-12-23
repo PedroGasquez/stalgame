@@ -2,9 +2,9 @@
   "frame": 128,
   "directions": 8,
   "frames": 6,
-  "unitsPerFrame": 1.87,
+  "unitsPerFrame": 1.83,
   "anchor": {
     "x": 0.5,
-    "y": 0.7613
+    "y": 0.786
   }
 }

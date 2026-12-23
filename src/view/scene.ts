@@ -123,6 +123,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     bulim: new SpriteSource(async () => new SpriteBatch(scene, await loadBulim(upload), SPAWN.maxAlive + GHOSTS)),
   };
   heroArt.enabled = true;
+  creatureArt.bulim!.enabled = true;
 
   const heroShapes = {
     aprendiz: mergeGeometries(heroParts(COLORS.cream, COLORS.petrol, COLORS.brass)),
