@@ -321,3 +321,16 @@ export function cardArt(card: CardId, found: boolean): string {
   const picture = !found ? missing(from, rare, id) : rare ? golden(from, id) : common(from, id);
   return `<svg xmlns="http://www.w3.org/2000/svg" class="card-art" viewBox="0 0 200 280" aria-hidden="true">${picture}</svg>`;
 }
+
+/** Where the face of each creature is, from its middle, and how much of it a small picture shows. */
+const CLOSE_UP: Record<EnemyKind, [number, number, number]> = { bulim: [0, -4, 62], novelo: [4, -8, 60], relojim: [22, -4, 68] };
+
+/** The creature of a card alone, on a square, for the small places of the interface. */
+export function cardFace(card: CardId): string {
+  const { from, golden: rare } = CARDS[card];
+  const id = `card${++drawings}`;
+  const [x, y, size] = STAND[from][rare ? 'great' : 'day'];
+  const [dx, dy, reach] = CLOSE_UP[from];
+  const [left, top, side] = [x + (dx - reach) * size, y + (dy - reach) * size, reach * 2 * size];
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="card-face" viewBox="${left.toFixed(1)} ${top.toFixed(1)} ${side.toFixed(1)} ${side.toFixed(1)}" aria-hidden="true">${(rare ? GREAT : DAY)[from](id)}${at(x, y, CREATURES[from]({ id, golden: rare }), size)}</svg>`;
+}
