@@ -343,3 +343,42 @@ describe('embrulho no chão', () => {
     expect(after).not.toContain(LOOK.fan);
   });
 });
+
+describe('avisos do embrulho', () => {
+  /** What the canvas over the world was asked to do in the last picture of these. */
+  const written = (draw: () => void) => {
+    let calls: string[] = [];
+    const paper: object = new Proxy({}, {
+      get: (_, key) => (key === 'width' ? 1 : () => {
+        if (key === 'clearRect') calls = [];
+        calls.push(String(key));
+        return paper;
+      }),
+      set: () => true,
+    });
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(paper as never);
+    scene = createScene(document.body.appendChild(document.createElement('canvas')), false);
+    world.enemies = [];
+    world.drops = [];
+    draw();
+    return calls;
+  };
+
+  it('a etiqueta aponta só para o embrulho que está fora da tela', () => {
+    const parcelAt = (x: number) => () => {
+      world.drops = [{ id: -1, kind: 'embrulho', value: 0, pos: { x, z: 0 }, pulled: false }];
+      scene.render(world, []);
+    };
+    expect(written(parcelAt(1.5))).not.toContain('setLineDash');
+    expect(written(parcelAt(60))).toContain('setLineDash');
+  });
+
+  it('o item vestido aparece sobre o herói só por um instante', () => {
+    const equipFor = (seconds: number) => () => {
+      scene.afterStep({ ...world, events: [{ type: 'itemEquipped', id: 'botaoDaSorte', level: 1 }] });
+      for (let t = 0; t < seconds; t += 1 / 60) scene.render(world, []);
+    };
+    expect(written(equipFor(0.2))).toContain('roundRect');
+    expect(written(equipFor(1))).not.toContain('roundRect');
+  });
+});

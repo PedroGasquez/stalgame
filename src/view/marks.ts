@@ -528,7 +528,7 @@ const COMMON = /* glsl */ `
     lay(ink, 0.85 * fill(handle - 0.022));
     lay(vec3(0.78, 0.45, 0.2), fill(handle));
     lay(PALE, 0.6 * fill(max(abs(across - 0.02) - 0.01, max(RIM + 0.07 - along, along - 0.92))));
-    lay(vec3(0.56, 0.92, 0.95), 0.2 * fill(r - RIM) + 0.22 * smoothstep(RIM * 0.55, RIM, r) * fill(r - RIM));
+    lay(vec3(0.56, 0.92, 0.95), 0.08 * fill(r - RIM) + 0.34 * smoothstep(RIM * 0.6, RIM, r) * fill(r - RIM));
     float from = abs(atan(across, -along));
     lay(PALE, 0.85 * line(r - RIM * 0.83, 0.022) * fill((from - 0.5) * r));
     lay(PALE, 0.85 * line(r - RIM * 0.83, 0.022) * fill((abs(from - 0.72) - 0.07) * r));
@@ -540,11 +540,11 @@ const COMMON = /* glsl */ `
   void thread() {
     float fresh = smoothstep(0.0, 0.35, t);
     float light = (1.0 - smoothstep(0.3, 1.0, abs(vAt.x))) * (1.0 - smoothstep(0.25, 1.0, abs(vAt.y)));
-    lay(tone, (0.3 + 0.2 * t) * light * fresh);
+    lay(tone, (0.5 + 0.2 * t) * light * fresh);
     // One foot is always ahead of the other.
     float foot = vAt.x < 0.0 ? -1.0 : 1.0;
-    float wide = 0.075 * fresh;
-    vec2 q = vec2(abs(vAt.x) - 0.32, (vAt.y - 0.2 * foot) * extra);
+    float wide = 0.09 * fresh;
+    vec2 q = vec2(abs(vAt.x) - 0.34, (vAt.y - 0.2 * foot) * extra);
     float d = length(vec2(q.x, max(abs(q.y) - 0.27 * extra, 0.0))) - wide;
     lay(ink, 0.7 * fresh * fill(d - 0.045));
     lay(PALE, fresh * fill(d));
@@ -576,8 +576,8 @@ const COMMON = /* glsl */ `
     float from = mix(0.1, 0.56, out_);
     from = mix(from, to, smoothstep(0.55, 1.0, t));
     float fade = 1.0 - smoothstep(0.8, 1.0, t);
-    lay(tone, 0.42 * (1.0 - t) * (1.0 - smoothstep(0.1, 0.95, r)));
-    float d = length(vec2(q.x, q.y - clamp(q.y, from, to))) - 0.03;
+    lay(tone, 0.3 * (1.0 - t) * (1.0 - t) * (1.0 - smoothstep(0.05, 0.8, r)));
+    float d = length(vec2(q.x, q.y - clamp(q.y, from, to))) - 0.026;
     lay(ink, 0.85 * fade * fill(d - 0.018));
     lay(tone, fade * fill(d));
     lay(PALE, fade * fill(d + 0.016));

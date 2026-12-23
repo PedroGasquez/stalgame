@@ -48,7 +48,7 @@ export type View = {
 };
 
 /** Seconds the item just put on is over the hero, and those it takes to fly to its row. */
-const HOLD = 0.7;
+const HOLD = 0.35;
 const FLY = 0.38;
 const TILE = 50;
 

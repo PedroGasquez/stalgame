@@ -37,7 +37,9 @@ const BOUNCE = { time: 0.26, high: 0.55 };
 /** Once it lies there: seconds from one hop to the next, and in it to crouch, to fly and to settle. */
 const HOP = { every: 2.1, crouch: 0.16, time: 0.34, high: 0.62 };
 /** How large a parcel is, next to a card of width 1. */
-const PARCEL_SIZE = { horde: 1.16, rei: 1.4 };
+const PARCEL_SIZE = { horde: 1.3, rei: 1.55 };
+/** How high its light goes when it lies there. */
+const FAN = { horde: 6, rei: 8 };
 
 const color = (hex: number) => new THREE.Color(hex);
 const TONES: Record<EnemyKind, THREE.Color> = { bulim: color(0x37bcc0), novelo: color(0xf0708a), relojim: color(0x8c90ee), rei: color(0xc98aff) };
@@ -228,10 +230,10 @@ export function createCardDrops(scene: THREE.Scene, kit: Kit, upload: (texture: 
   function fan(x: number, z: number, age: number, size: number, royal: boolean): void {
     const grown = easeOut(clamp01(age / 0.4));
     const calm = clamp01((age - 0.8) / 1.4);
-    const high = (royal ? 11 : 8.5) * lerp(1.1, 1, calm);
-    const wide = size * (royal ? 3.1 : 2.5) * (1 + 0.04 * Math.sin(age * 2.6));
+    const high = (royal ? FAN.rei : FAN.horde) * lerp(1.35, 1, calm);
+    const wide = size * 1.9 * (1 + 0.04 * Math.sin(age * 2.6));
     const low = -0.18 * size;
-    const strength = strong() * lerp(1, 0.86, calm);
+    const strength = strong() * lerp(1, 0.78, calm);
     const [one, other] = royal ? [GOLD, WINE] : [ORANGE, AQUA];
     behind.add(pose(x, low + high / 2, z, wide, 1, high / 2, UPRIGHT), LOOK.fan, grown, one, strength, age * 0.22);
     behind.add(pose(x, low + high / 2, z, wide, 1, high / 2, UPRIGHT), LOOK.fan, grown, other, strength, age * 0.22 + 0.5);
