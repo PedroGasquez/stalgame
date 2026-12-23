@@ -1,7 +1,8 @@
 // Photographs the characters in 8 directions and writes their sprite sheets: a WebP and a JSON each.
 // Usage: npm run sprites -- <folder of the models> [characters]
 // The folder has aprendiz-animado.glb and bulim-pintado.glb, which stay out of the repository;
-// the Novelo, the Relojim and the outfits are made in code, in bake/. Without names, everybody.
+// the Novelo, the Relojim, the Rei and the outfits are made in code, in bake/. Without names,
+// everybody.
 //   --out <folder>  default: src/assets
 // How to read a sheet is described at the top of bake/layout.mjs, and what is in each one in
 // bake/recipes.mjs.

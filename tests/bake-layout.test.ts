@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cell, directionYaw, DIRECTIONS, fit, outline, shrink, toPetrol } from '../scripts/bake/layout.mjs';
 import { ANKLE, runningFoot, STRIDE } from '../scripts/bake/poses.mjs';
-import { chunksOf, joinAlpha } from '../scripts/bake/webp.mjs';
+import { chunksOf, continueColour, joinAlpha } from '../scripts/bake/webp.mjs';
 
 const FRAME = 128;
 const PETROL = [0x1f, 0x6f, 0x7c];
@@ -166,5 +166,23 @@ describe('WebP com a cor e a transparência separadas', () => {
     expect([...VP8X]).toEqual([0x10, 0, 0, 0, 1727 & 255, 1727 >> 8, 0, 1151 & 255, 1151 >> 8, 0]);
     expect([...ALPH]).toEqual([1, 50, 51, 52]); // 1 says that it is lossless
     expect([...picture]).toEqual([1, 2, 3]);
+  });
+
+  it('a cor segue por baixo do que é transparente, sem mexer no que aparece', () => {
+    const [width, height] = [9, 5];
+    const pixels = new Uint8ClampedArray(width * height * 4);
+    const [red, blue] = [[200, 40, 20, 255], [20, 40, 200, 128]];
+    pixels.set(red, 0);
+    pixels.set(blue, pixels.length - 4);
+    const out = continueColour(pixels, width, height);
+    expect([...out.slice(0, 4), ...out.slice(-4)]).toEqual([...red, ...blue]);
+    for (let i = 4; i < out.length - 4; i += 4) {
+      const [r, g, b, a] = out.slice(i, i + 4);
+      expect(a).toBe(0);
+      expect(g).toBeGreaterThan(37);
+      expect(r + b).toBeGreaterThan(200);
+    }
+    // Closer to the red, redder.
+    expect(out[4]).toBeGreaterThan(out[out.length - 8]);
   });
 });
