@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { labelOn, placeLabel, screenKind, underTheBar, WORN_ROW } from '../src/view/kingsigns';
 import { placeTag, tagOn } from '../src/view/parcelsigns';
 
-/** The three sizes, with the corner of the skill buttons that hud.css puts on them. */
+/** The three sizes, with what the life of the Rei takes at the foot and the corner of the skill buttons in hud.css. */
 const SCREENS = {
-  computador: { width: 1280, height: 720, buttons: { left: 1052, top: 601 } },
-  'celular em pé': { width: 390, height: 844, buttons: { left: 150, top: 715 } },
-  'celular deitado': { width: 844, height: 390, buttons: { left: 604, top: 261 } },
+  computador: { width: 1280, height: 720, buttons: { left: 1052, top: 601 }, foot: 40 },
+  'celular em pé': { width: 390, height: 844, buttons: { left: 150, top: 715 }, foot: 0 },
+  'celular deitado': { width: 844, height: 390, buttons: { left: 604, top: 261 }, foot: 32 },
 };
 const heroOn = ({ width, height }: { width: number; height: number }) => {
   const tall = height < 480 ? 34 : 62;
@@ -24,7 +24,7 @@ describe.each(Object.entries(SCREENS))('etiqueta do embrulho no %s', (_name, scr
     expect(x, where).toBeGreaterThanOrEqual(size);
     expect(x, where).toBeLessThanOrEqual(screen.width - size);
     expect(y, where).toBeGreaterThanOrEqual(underTheBar(screen) + size);
-    expect(y, where).toBeLessThanOrEqual(screen.height - size);
+    expect(y, where).toBeLessThanOrEqual(screen.height - size - screen.foot);
     expect(x + size <= screen.buttons.left || y + size <= screen.buttons.top, `botões, ${where}`).toBe(true);
     expect(x - size >= row.width || y - size >= row.height, `itens, ${where}`).toBe(true);
     expect(Math.abs(x - hero.x) >= size + hero.half || y + size <= hero.head || y - size >= hero.feet, `herói, ${where}`).toBe(true);
