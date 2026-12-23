@@ -1,8 +1,10 @@
-# Bulim em sprite: Implementation Plan
+# Herói e Bulim em sprite: Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Provar, com uma só criatura, o caminho modelo do Tripo -> sprite em 8 direções -> jogo, e deixar o usuário comparar com a forma atual.
+**Mudança pedida pelo usuário (23/12):** o personagem principal vem primeiro; o Bulim fica para depois dele. O usuário informou 175 créditos disponíveis e autorizou gastar.
+
+**Goal:** Provar, com o herói e depois com uma criatura, o caminho modelo do Tripo -> sprite em 8 direções -> jogo, e deixar o usuário comparar com a forma atual.
 
 **Architecture:** Um script abre uma página com Three.js no Chromium, carrega um GLB, anima por código e fotografa cada quadro numa folha PNG com um JSON ao lado. No jogo, um `SpriteBatch` desenha os quadros em lote, sempre de frente para a câmera. A simulação não muda.
 
@@ -12,7 +14,7 @@
 
 ## Global Constraints
 - Criatura, nome, forma e cores originais deste jogo.
-- Nenhum crédito é gasto sem autorização explícita do usuário. Teto deste plano: 25 créditos, uma geração. Refazer exige nova autorização.
+- Nenhum crédito é gasto sem autorização explícita do usuário. Autorizado: herói (modelo 25, já feito; esqueleto 20; correr 10; atacar 10) e depois o Bulim (25). Refazer qualquer item exige nova autorização.
 - 300 inimigos a 60 fps num PC comum; 150 a 30 fps num celular mediano.
 - `src/sim` não muda.
 - Links assinados, chaves e identificadores do Tripo não entram no repositório nem em relatórios.
@@ -26,9 +28,11 @@
 
 ### Task 1: Fotografar um modelo em 8 direções
 
+Vale para dois tipos de modelo: **herói**, com esqueleto e animações dentro do GLB (uma folha por animação: `parado`, `correr`, `atacar`), e **criatura**, sem esqueleto, animada por código como descrito abaixo.
+
 **Files:** Create `scripts/bake-sprites.mjs`, `scripts/bake/page.html`, `scripts/bake/layout.mjs`; Test `tests/bake-layout.test.ts`; Modify `package.json` (script `sprites`)
 
-**Interfaces (Produces):** `npm run sprites -- <modelo.glb> <nome>` grava `src/assets/<nome>.png` e `src/assets/<nome>.json`:
+**Interfaces (Produces):** `npm run sprites -- <modelo.glb> <nome> [--clip <animação>] [--yaw <graus>] [--height <unidades>]` grava `src/assets/<nome>.png` e `src/assets/<nome>.json`:
 ```ts
 type Sheet = { frame: number /* 128 px */; directions: 8; frames: number /* 6 */;
   unitsPerFrame: number; anchor: { x: number; y: number } /* pés, 0..1 */ };
@@ -43,6 +47,8 @@ Direções nas linhas, em passos de 45°, começando de frente para a câmera; q
 
 ### Task 2: Sprites no jogo
 
+O herói entra primeiro: `parado`, `correr` e `atacar` conforme o movimento e o ataque básico; a lanterna e o brilho continuam desenhados por código, à frente ou atrás da sprite conforme a direção; ao virar Acendedora, casaco e gorro mudam de cor por código, como hoje. As criaturas usam o mesmo caminho.
+
 **Files:** Create `src/view/sprites.ts`; Modify `src/view/scene.ts`, `scripts/smoke.mjs`; Test `tests/sprites.test.ts`
 
 **Interfaces (Produces):**
@@ -51,13 +57,17 @@ function directionIndex(heading: number, previous: number): number; // 0..7, his
 function frameIndex(age: number, frames: number): number;           // 10 quadros por segundo
 class SpriteBatch { begin(): void; add(pos: Vec, direction: number, frame: number, flash: number, scale: number): void; end(): void }
 ```
-Clarão branco ao levar golpe, sombra, entrada e morte continuam como hoje. A folha é carregada sem travar o começo da partida; até lá, ou se falhar, vale a forma 3D. Uma opção de teste no painel de `?teste`/`#teste` alterna "Bulim: forma" e "Bulim: sprite", para comparar.
+Clarão branco ao levar golpe, sombra, entrada e morte continuam como hoje. A folha é carregada sem travar o começo da partida; até lá, ou se falhar, vale a forma 3D. Uma opção de teste no painel de `?teste`/`#teste` alterna entre as formas atuais e as sprites, para comparar.
 
 - [ ] Testes: 8 direções certas; a histerese segura oscilação de 5° na divisa; índice de quadro sempre válido; falha de carga mantém a forma.
 - [ ] Implementar com a folha de teste da Task 1. `npm test`, `npm run build` e `npm run smoke` passam; comparar tempo de script com 300 criaturas antes e depois.
 - [ ] Commit: `Draw creatures from sprite sheets`.
 
-### Task 3: O Bulim do Tripo
+### Task 3: Os modelos do Tripo
+
+**Herói (primeiro):** modelo v2.5 gerado; esqueleto `biped`; animações prontas `preset:biped:run` e `preset:biped:slash`; exportar um GLB com as duas. `parado` é respiração por código. O azul do gorro e do remendo é puxado para o azul-petróleo do jogo (0x1f6f7c) na hora da foto.
+
+**Bulim (depois do herói):**
 
 Feita na sessão principal, não por subagente, porque gasta créditos. **Só começa com autorização do usuário.**
 
@@ -68,4 +78,4 @@ Feita na sessão principal, não por subagente, porque gasta créditos. **Só co
 - [ ] Atualizar a página de jogo e mostrar ao usuário o antes e o depois. Commit: `Add Bulim sprite`. Push.
 
 ## Pronto quando
-O usuário vê as duas versões lado a lado e escolhe: seguir com sprites para todas as criaturas, ajustar, ou manter as formas atuais. Os cerca de 690 créditos restantes só são discutidos depois dessa escolha.
+O usuário vê as duas versões lado a lado e escolhe: seguir com sprites para todas as criaturas, ajustar, ou manter as formas atuais. Os créditos do restante da arte só são discutidos depois dessa escolha.
