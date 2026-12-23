@@ -1,27 +1,38 @@
-// Plays whole matches with the auto-player and prints how they went.
-// Usage: npm run balance            seeds 1 to 20
-//        npm run balance -- 21 40   any other range
+// Plays whole matches with the auto-player and prints how each class did.
+// Usage: npm run balance                  the three classes, seeds 1 to 40
+//        npm run balance -- 41 80         other seeds
+//        npm run balance -- 1 20 mago     one class, with a line for each match
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 
+const CLASSES = { espadachim: 'Espadachim', mago: 'Mago', arqueiro: 'Arqueiro' };
+/** Goals of the design. */
+const WINS = [20, 60];
+const CLASS_TEN = [90, 180];
+
 if (isMainThread) await main();
 else {
   const { playMatch } = await import(workerData);
-  parentPort.on('message', (seed) => parentPort.postMessage(playMatch(seed)));
+  parentPort.on('message', ({ seed, classId }) => parentPort.postMessage(playMatch(seed, classId)));
 }
 
 async function main() {
-  const [first = 1, last = first + 19] = process.argv.slice(2).map(Number);
-  if (!Number.isInteger(first) || !Number.isInteger(last) || last < first) {
-    console.error('Uso: npm run balance -- [primeira semente] [última semente]');
+  const args = process.argv.slice(2);
+  const only = args.find((arg) => Number.isNaN(Number(arg)));
+  const [first = 1, last = first + 39] = args.filter((arg) => arg !== only).map(Number);
+  if (!Number.isInteger(first) || !Number.isInteger(last) || last < first || (only && !(only in CLASSES))) {
+    console.error(`Uso: npm run balance -- [primeira semente] [última semente] [${Object.keys(CLASSES).join(' | ')}]`);
     process.exit(1);
   }
   const started = performance.now();
   const seeds = Array.from({ length: last - first + 1 }, (_, i) => first + i);
-  const results = await playAll(seeds, await bundle());
-  print(results.sort((a, b) => a.seed - b.seed));
-  console.log(`\n${seeds.length} partidas em ${((performance.now() - started) / 1000).toFixed(1)} s`);
+  const classes = only ? [only] : Object.keys(CLASSES);
+  const matches = seeds.flatMap((seed) => classes.map((classId) => ({ seed, classId })));
+  const results = await playAll(matches, await bundle());
+  if (only) printMatches(results.sort((a, b) => a.seed - b.seed));
+  printSummary(classes, results);
+  console.log(`\n${matches.length} partidas, sementes ${first} a ${last}, em ${((performance.now() - started) / 1000).toFixed(1)} s`);
 }
 
 /** The auto-player and the simulation as one module, in a URL the workers can import. */
@@ -39,11 +50,11 @@ async function bundle() {
   return `data:text/javascript;charset=utf-8,${encodeURIComponent(output[0].code)}`;
 }
 
-/** Hands one seed at a time to each worker, at most one worker per core. */
-function playAll(seeds, url) {
-  const waiting = [...seeds];
+/** Hands one match at a time to each worker, at most one worker per core. */
+function playAll(matches, url) {
+  const waiting = [...matches];
   const results = [];
-  const count = Math.min(availableParallelism(), seeds.length);
+  const count = Math.min(availableParallelism(), matches.length);
   const play = () =>
     new Promise((resolve, reject) => {
       const worker = new Worker(new URL(import.meta.url), { workerData: url });
@@ -61,22 +72,51 @@ function playAll(seeds, url) {
   return Promise.all(Array.from({ length: count }, play)).then(() => results);
 }
 
-function print(results) {
-  const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-  const row = (cells) => console.log(cells.map((c, i) => String(c).padStart(11)).join(' '));
-  row(['semente', 'tempo', 'base', 'base 5 em', 'mortes', 'maior golpe', 'resultado']);
-  for (const r of results) {
-    const five = r.levelFiveAt === null ? '-' : `${Math.round(r.levelFiveAt)} s`;
-    row([r.seed, clock(r.time), r.baseLevel, five, r.kills, r.maxHit, r.won ? 'vitória' : 'derrota']);
-  }
+function row(cells) {
+  console.log(cells.map((cell, i) => (i ? String(cell).padStart(16) : String(cell).padEnd(11))).join(''));
+}
 
-  const fives = results.map((r) => r.levelFiveAt);
-  const inTime = fives.filter((t) => t !== null && t >= 60 && t <= 120).length;
-  const long = results.filter((r) => r.time > 480);
-  const strong = long.filter((r) => r.maxHit > 1000).length;
-  const wins = results.filter((r) => r.won).length;
-  const share = Math.round((wins / results.length) * 100);
-  console.log(`\nBase 5 entre 60 e 120 s: ${inTime} de ${results.length}`);
-  console.log(`Maior golpe acima de 1000, em partidas de mais de 8 min: ${strong} de ${long.length}`);
-  console.log(`Vitórias: ${wins} de ${results.length} (${share}%; meta de 20% a 60%)`);
+function clock(s) {
+  return s === null ? '-' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+}
+
+function printMatches(results) {
+  row(['semente', 'tempo', 'base', 'classe', 'classe 10 em', 'classe 15 em', 'mortes', 'maior golpe', 'resultado']);
+  for (const r of results) {
+    const { seed, time, baseLevel, classLevel, classTenAt, classFifteenAt, kills, maxHit, won } = r;
+    row([seed, clock(time), baseLevel, classLevel, clock(classTenAt), clock(classFifteenAt), kills, maxHit, won ? 'vitória' : 'derrota']);
+  }
+  console.log();
+}
+
+function printSummary(classes, results) {
+  /** Smallest, middle and largest of the matches that got there. */
+  const spread = (times) => {
+    const known = times.filter((t) => t !== null).sort((a, b) => a - b);
+    return known.length ? [known[0], known[known.length >> 1], known.at(-1)].map(clock).join(' ') : '-';
+  };
+  row(['classe', 'vitórias', 'tempo médio', 'classe 10 em', `${CLASS_TEN.join('-')} s`, 'classe 15 em', 'maior golpe']);
+  const shares = classes.map((classId) => {
+    const played = results.filter((r) => r.classId === classId);
+    const wins = played.filter((r) => r.won).length;
+    const share = (wins / played.length) * 100;
+    const tens = played.map((r) => r.classTenAt).filter((t) => t !== null);
+    const inTime = tens.filter((t) => t >= CLASS_TEN[0] && t <= CLASS_TEN[1]).length;
+    row([
+      CLASSES[classId],
+      `${wins}/${played.length} (${Math.round(share)}%)`,
+      clock(played.reduce((sum, r) => sum + r.time, 0) / played.length),
+      spread(played.map((r) => r.classTenAt)),
+      `${inTime}/${tens.length}`,
+      spread(played.map((r) => r.classFifteenAt)),
+      Math.max(...played.map((r) => r.maxHit)),
+    ]);
+    return share;
+  });
+  console.log('\nTempos: menor, do meio e maior. Metas:');
+  console.log(`  vitórias entre ${WINS.join('% e ')}% em cada classe: ${shares.every((s) => s >= WINS[0] && s <= WINS[1]) ? 'sim' : 'NÃO'}`);
+  if (classes.length > 1) {
+    const gap = Math.max(...shares) - Math.min(...shares);
+    console.log(`  no máximo 20 pontos entre as classes: ${gap <= 20 ? 'sim' : 'NÃO'} (${Math.round(gap)})`);
+  }
 }
