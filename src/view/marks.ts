@@ -565,4 +565,12 @@ export class MarkBatch {
     this.mark.needsUpdate = true;
     this.count = 0;
   }
+
+  /** Leaves the scene and gives back what it has in the graphics card. */
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+    this.mesh.dispose();
+  }
 }

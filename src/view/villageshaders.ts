@@ -11,11 +11,11 @@ const vec = (color: THREE.Color | THREE.Vector3) => `vec3(${color.toArray().map(
 
 /** Towards the sun: on the same side as in the field, and lower. */
 export const LOW_SUN = new THREE.Vector3(-9, 6.5, 5).normalize();
-const SUNLIGHT = new THREE.Color(1.1, 0.88, 0.36);
-const SKY = new THREE.Color(0.52, 0.5, 0.64);
+const SUNLIGHT = new THREE.Color(1.5, 0.94, 0.3);
+const SKY = new THREE.Color(0.4, 0.375, 0.53);
 /** What the ground sends back. */
-const BOUNCE = new THREE.Color(0.47, 0.38, 0.32);
-const FIRE = new THREE.Color(1.25, 0.62, 0.2);
+const BOUNCE = new THREE.Color(0.42, 0.3, 0.27);
+const FIRE = new THREE.Color(1.5, 0.72, 0.2);
 /** The air far away, and what is behind everything. */
 export const EVENING = 0xf0dcae;
 
@@ -321,7 +321,8 @@ export function mapSun(renderer: THREE.WebGLRenderer, shapes: THREE.BufferGeomet
   const box = new THREE.Box3();
   const view = eye.matrixWorldInverse.copy(eye.matrixWorld).invert();
   for (const x of [-extent.x, extent.x]) for (const z of [-extent.z, extent.z]) for (const y of [0, high]) box.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(view));
-  Object.assign(eye, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: -box.max.z - 1, far: -box.min.z + 1 });
+  // The leaves are higher than anything else, on the side of the sun.
+  Object.assign(eye, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: -box.max.z - 14, far: -box.min.z + 1 });
   eye.updateProjectionMatrix();
 
   const depth = new THREE.DepthTexture(SUN_SIZE, SUN_SIZE);

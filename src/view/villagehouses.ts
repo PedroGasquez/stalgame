@@ -187,7 +187,7 @@ export function stall(site: Site): void {
     { color: 0x4f8f5c, weave: 'linen' }, { color: 0xf0dfb4, weave: 'stripes', print: 0x7fae78 }, { color: 0xd9a03f, weave: 'dots', print: 0xfbeec8 }, { color: 0x4f8f5c, weave: 'plaid', print: 0xbcd29a },
     { color: 0xf0dfb4, weave: 'flowers', print: 0xc8553f }, { color: 0x3f7f72, weave: 'dots', print: 0xe6e2b8 }, { color: 0xc8694a, weave: 'linen' }, { color: 0xf0dfb4, weave: 'plaid', print: 0x86b48a },
   ];
-  const dome = here.at(0.1, 3.15, 0, 0.2, 1, 0.1, 0.09);
+  const dome = here.at(0.1, 3.4, -0.15, 0.2, 1, -0.2, 0.06);
   const RIM = 2.72;
   const high = (r: number) => 1.42 * Math.sqrt(Math.max(0, 1 - (r / (RIM * 1.08)) ** 2)) - 0.53;
   patches.forEach((cover, i) => {
@@ -214,7 +214,7 @@ export function stall(site: Site): void {
     }
   });
   dome.put(lathe([[0.16, 0], [0.12, 0.12], [0.05, 0.3], [0, 0.34]], 10), BRASS, 0, high(0) - 0.02, 0);
-  here.put(tube(0.07, 0.07, 4.0, 8), OAK, 0.1, 0, 0, 0, 0.02, 0);
+  here.put(tube(0.07, 0.07, 4.2, 8), OAK, 0.1, 0, 0.1, 0, -0.06, 0);
 
   // The suitcase on its trestles.
   const counter = here.at(-0.35, 0, 0.85);

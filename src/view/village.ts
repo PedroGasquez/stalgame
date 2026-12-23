@@ -4,10 +4,12 @@ import type { Vec } from '../sim/types';
 import { type PlaceId, PLACES } from '../village/map';
 import type { Village } from '../village/village';
 import { addLight } from './light';
-import { createResidents } from './residents';
+import { ANVIL, createResidents } from './residents';
 import { HeroSprite, SpriteSource, TILT } from './sprites';
+import { createVillageFx } from './villagefx';
 import { buildPlace } from './villageplace';
 import { EVENING, HOUR } from './villageshaders';
+import { createSigns } from './villagesigns';
 import type { VillageState } from './villagestate';
 import { clothesOf } from './wardrobe';
 import { HeldWeapon } from './weapons';
@@ -25,6 +27,13 @@ const AHEAD = 2.3;
 const TOUCH = 30;
 /** Milliseconds that the curtain waits for the pictures of the residents and of the hero. */
 const PATIENCE = 3000;
+/**
+ * While somebody is talked to, the camera frames them in what the windows leave free: where they
+ * go, from -1 to 1 on the screen, and how close the camera comes. The windows are on the right of
+ * a wide screen and on the lower part of a tall one.
+ */
+const TALKING = { wide: { x: -0.3, y: 0.16, close: 0.74 }, tall: { x: 0, y: 0.5, close: 0.78 } };
+const FORGING = { wide: { x: 0, y: 0.2, close: 0.56 }, tall: { x: 0, y: 0.36, close: 0.6 } };
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -38,6 +47,8 @@ export function createVillageView(renderer: THREE.WebGLRenderer, isPhone: boolea
   const focus = new THREE.Vector3();
   const seen = new THREE.Vector3();
   let distance = 23;
+  /** What is left of the distance while the camera is close to somebody. */
+  let closer = 1;
   let yaw = 0;
   let clock = 0;
   /** Changes each time the hero comes in or leaves: what was still on its way belongs to another visit. */
@@ -58,26 +69,36 @@ export function createVillageView(renderer: THREE.WebGLRenderer, isPhone: boolea
     const hero = new SpriteSource(async () => new HeroSprite(scene, await clothesOf('aprendiz'), free, clothesOf));
     hero.enabled = true;
     const held = new HeldWeapon(scene, () => {});
-    const marker = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.5, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0xffc93a }));
-    scene.add(marker);
+    const signs = createSigns(scene);
+    const fx = createVillageFx(scene);
     return {
-      scene, fog, place, residents, hero, held, marker,
+      scene, fog, place, residents, hero, held, signs, fx,
       dispose() {
-        place.dispose();
-        residents.dispose();
-        hero.loaded?.dispose();
-        held.dispose();
-        marker.geometry.dispose();
-        marker.material.dispose();
+        for (const part of [place, residents, hero.loaded, held, signs, fx]) part?.dispose();
       },
     };
   }
 
-  function placeCamera(dt: number): void {
-    const follow = 1 - Math.exp(-14 * dt);
-    focus.x = lerp(focus.x, now.x, follow);
-    focus.z = lerp(focus.z, now.z - AHEAD, follow);
-    camera.position.set(focus.x, 0.6 + Math.sin(TILT) * distance, focus.z + Math.cos(TILT) * distance);
+  /** shake is how much a blow moves the camera, from 0 to 1. */
+  function placeCamera(dt: number, state: VillageState | null, shake: number): void {
+    const someone = state?.forge ? ANVIL : PLACES.find(({ id }) => id === state?.talking)?.pos;
+    const spread = Math.tan((camera.fov * Math.PI) / 360);
+    let [x, z, near] = [now.x, now.z - AHEAD, 1];
+    if (someone) {
+      const frame = (state!.forge ? FORGING : TALKING)[camera.aspect > 1.1 ? 'wide' : 'tall'];
+      // For who asked for a calm screen it only looks at them.
+      near = options.shake ? frame.close : 1;
+      x = someone.x - frame.x * spread * camera.aspect * distance * near;
+      z = someone.z - 0.8 + (frame.y * spread * distance * near) / Math.sin(TILT);
+    }
+    // Quick behind the hero, slow from one framing to the other.
+    const eased = 1 - Math.exp(-(someone || Math.abs(closer - near) > 0.02 ? 5 : 14) * dt);
+    closer = lerp(closer, near, eased);
+    focus.x = lerp(focus.x, x, eased);
+    focus.z = lerp(focus.z, z, eased);
+    const far = distance * closer;
+    const [sx, sy] = [Math.sin(clock * 71) * shake * 0.16, Math.cos(clock * 83) * shake * 0.2];
+    camera.position.set(focus.x + sx, 0.6 + Math.sin(TILT) * far + sy, focus.z + Math.cos(TILT) * far);
     camera.rotation.set(-TILT, 0, 0);
     camera.updateMatrixWorld();
   }
@@ -90,11 +111,12 @@ export function createVillageView(renderer: THREE.WebGLRenderer, isPhone: boolea
     if (built) Object.assign(built.fog, { near: distance + 10, far: distance + 62 });
   }
 
-  /** Where a point of the village is on the page, in CSS pixels. */
-  function toPage(x: number, y: number, z: number): { x: number; y: number } {
+  /** The canvas on the page, in CSS pixels, measured once in each picture. */
+  let box = { left: 0, top: 0, width: 1, height: 1 };
+  /** Where a point of the village is on the canvas. */
+  function toCanvas(x: number, y: number, z: number): { x: number; y: number } {
     seen.set(x, y, z).project(camera);
-    const box = canvas.getBoundingClientRect();
-    return { x: box.left + ((seen.x + 1) / 2) * box.width, y: box.top + ((1 - seen.y) / 2) * box.height };
+    return { x: ((seen.x + 1) / 2) * box.width, y: ((1 - seen.y) / 2) * box.height };
   }
 
   return {
@@ -111,8 +133,9 @@ export function createVillageView(renderer: THREE.WebGLRenderer, isPhone: boolea
       Object.assign(now, pos);
       focus.set(pos.x, 0, pos.z - AHEAD);
       yaw = 0;
+      closer = 1;
       resize();
-      placeCamera(1);
+      placeCamera(1, null, 0);
       await Promise.race([Promise.all([made.residents.ready, clothesOf('aprendiz')]).catch(() => {}), wait(PATIENCE)]);
       if (mine !== visit) return;
       // Where the browser can tell when the shaders are ready, the page does not stop for them.
@@ -132,7 +155,7 @@ export function createVillageView(renderer: THREE.WebGLRenderer, isPhone: boolea
     render({ pos, near }: Village, state: VillageState, dt: number, alpha = 1): void {
       if (!built) return;
       clock += dt;
-      const { scene, marker, hero, held, residents, place } = built;
+      const { scene, hero, held, residents, place, signs, fx } = built;
       now.x = lerp(before.x, pos.x, alpha);
       now.z = lerp(before.z, pos.z, alpha);
       const moved = Math.hypot(pos.x - before.x, pos.z - before.z);
@@ -153,20 +176,22 @@ export function createVillageView(renderer: THREE.WebGLRenderer, isPhone: boolea
         held.draw(dt, { classId, yaw: sprite.yaw, moving: speed > 0, nextAttack: 0, level: state.weaponLevel, dim: !options.glow });
       }
       residents.draw(state, dt, now);
-      const someone = PLACES.find(({ id }) => id === near);
-      marker.visible = !!someone && !state.talking;
-      if (someone) marker.position.set(someone.pos.x, (residents.top[someone.id] || 3) + 0.5 + Math.sin(clock * 4) * 0.12, someone.pos.z);
-      placeCamera(dt);
+      const spot = near && !state.talking && !state.forge ? PLACES.find(({ id }) => id === near)!.pos : null;
+      const { shake, fire } = fx.draw(dt, now, place.darkAt(now.x, now.z), spot, state.forge, options);
+      place.shared.forge.value = fire;
+      placeCamera(dt, state, shake);
+      box = canvas.getBoundingClientRect();
+      signs.draw(dt, residents.top, toCanvas, box, near, !!state.talking || !!state.forge, !options.shake);
       renderer.render(scene, camera);
     },
-    /** Who is drawn under a point of the page, if anyone. */
+    /** Who is drawn under a point of the page, or whose badge, if anyone. */
     at(clientX: number, clientY: number): PlaceId | null {
-      let found: PlaceId | null = null;
-      let best = Infinity;
+      const [x, y] = [clientX - box.left, clientY - box.top];
+      let found: PlaceId | null = built?.signs.at(x, y) ?? null;
+      let best = found ? 0 : Infinity;
       for (const { id, pos } of PLACES) {
-        const [foot, head] = [toPage(pos.x, 0, pos.z), toPage(pos.x, 2.2, pos.z)];
-        const y = Math.min(Math.max(clientY, head.y), foot.y);
-        const away = Math.hypot(clientX - foot.x, clientY - y);
+        const [foot, head] = [toCanvas(pos.x, 0, pos.z), toCanvas(pos.x, 2.2, pos.z)];
+        const away = Math.hypot(x - foot.x, y - Math.min(Math.max(y, head.y), foot.y));
         if (away <= TOUCH && away < best) [found, best] = [id, away];
       }
       return found;

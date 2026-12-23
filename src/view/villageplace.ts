@@ -62,6 +62,34 @@ function smokeShape(chimneys: Chimney[]): THREE.InstancedBufferGeometry {
   return shape;
 }
 
+/** Where the trees that are out of sight let the sun through in spots: x, z, and how far around. The middle stays clear. */
+const LEAVES = [[-13, 7.6, 3.4], [-8.6, 9.6, 2.8], [-14.6, 1.5, 2.4], [-3.4, 10.6, 2.2], [13.6, 9.4, 3], [8.4, 10.8, 2.2], [-13.4, -3.4, 2.4], [-11, -1.2, 1.7], [14.2, -1, 1.8]];
+
+/** Leaves high in the air, that are only seen as the shadow they leave on the square. */
+function leafShape(): THREE.BufferGeometry {
+  const rng = createRng(77);
+  const HIGH = 9;
+  const [at, index]: number[][] = [[], []];
+  for (const [x, z, reach] of LEAVES) {
+    for (let i = 0; i < reach * 24; i++) {
+      const [a, out] = [rng() * Math.PI * 2, Math.sqrt(rng()) * reach];
+      const [r, turn] = [(0.18 + 0.34 * rng()) * (1.25 - (0.7 * out) / reach), rng() * Math.PI];
+      const [cx, cz] = [x + Math.cos(a) * out, z + Math.sin(a) * out * 0.8];
+      const base = at.length / 3;
+      for (let k = 0; k < 8; k++) {
+        const [u, v] = [Math.cos((k / 8) * Math.PI * 2) * r * 1.35, Math.sin((k / 8) * Math.PI * 2) * r * 0.8];
+        const [dx, dz] = [u * Math.cos(turn) - v * Math.sin(turn), u * Math.sin(turn) + v * Math.cos(turn)];
+        at.push(cx + dx + (LOW_SUN.x / LOW_SUN.y) * HIGH, HIGH, cz + dz + (LOW_SUN.z / LOW_SUN.y) * HIGH);
+        if (k > 1) index.push(base, base + k - 1, base + k);
+      }
+    }
+  }
+  const shape = new THREE.BufferGeometry();
+  shape.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  shape.setIndex(index);
+  return shape;
+}
+
 /** Where the shadow of each corner of the mesh falls. */
 function shadows(build: Build, shade: Shade, from: number, to: number): void {
   const { positions, index } = build;
@@ -111,7 +139,9 @@ export async function buildPlace(scene: THREE.Scene, renderer: THREE.WebGLRender
   shared.weaves.value = weaves;
   const garden = createLand(scene, isPhone, land);
   await pause();
-  const sunMap = mapSun(renderer, [solid], { x: 17, z: 14 }, 6, shared);
+  const leaves = leafShape();
+  const sunMap = mapSun(renderer, [solid, leaves], { x: 17, z: 14 }, 6, shared);
+  leaves.dispose();
 
   const add = (shape: THREE.BufferGeometry, material: THREE.Material, order: number) => {
     const mesh = new THREE.Mesh(shape, material);
@@ -129,18 +159,23 @@ export async function buildPlace(scene: THREE.Scene, renderer: THREE.WebGLRender
   ];
   const lamps: Lamp[] = site.lamps;
   const fire = new THREE.Color();
+  /** How much of the sun is hidden from whoever stands there, from 0 to 1. */
+  const darkAt = (x: number, z: number) => {
+    let dark = 0;
+    for (const [dx, dz] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) dark += near.at(x + dx, z + dz) / 4.25;
+    return Math.min(1, dark);
+  };
   return {
     shared,
+    darkAt,
     update(dt: number, hero: Vec): void {
       shared.time.value += dt;
       garden.update(dt * shared.wind.value, hero);
     },
     /** The light of the hour on whoever stands there. */
     lightAt(x: number, z: number, out: THREE.Color): THREE.Color {
-      let dark = 0;
-      for (const [dx, dz] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) dark += near.at(x + dx, z + dz) / 4.25;
       const warm = Math.min(1.3, warmth(lamps, x, 0.9, z, 0, 0.6, 0.8)) * (0.45 + 0.55 * shared.glow.value);
-      return out.copy(HOUR.sun).lerp(HOUR.shade, Math.min(1, dark)).add(fire.copy(HOUR.fire).multiplyScalar(warm));
+      return out.copy(HOUR.sun).lerp(HOUR.shade, darkAt(x, z)).add(fire.copy(HOUR.fire).multiplyScalar(warm));
     },
     /** Everything it had in the graphics card. */
     dispose(): void {

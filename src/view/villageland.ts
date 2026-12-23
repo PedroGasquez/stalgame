@@ -17,7 +17,7 @@ import { insideBlanket } from './villageground';
 /** From the gate to the valley, and on. */
 export const ROAD = way([[5.9, -9, 1], [5.9, -12.6, 1.05], [4.7, -16.5, 1.15], [6.4, -21.5, 1.2], [11, -27, 1.3], [11.5, -35, 1.5], [6, -46, 1.7], [8, -60, 1.8]]);
 /** The light of the afternoon over the pictures of the field. */
-const LATE = new THREE.Color(1.1, 0.96, 0.76);
+const LATE = new THREE.Color(1.12, 0.87, 0.58);
 
 /** Where things that were lost lie in the grass of the valley: no plant grows there. */
 export const VALLEY = [
