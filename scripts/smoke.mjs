@@ -7,8 +7,8 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
-import { CARDS, CASTING, CLASSES, LEVELING } from '../src/sim/data.ts';
-import { SOUNDS } from '../src/sound.ts';
+import { CARDS, CASTING, CLASSES, KING, LEVELING } from '../src/sim/data.ts';
+import { KING_NAME } from '../src/sim/names.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const out = path.resolve(process.env.SMOKE_OUT || path.join(root, '.smoke'));
@@ -194,11 +194,66 @@ async function play(browser, url, device) {
   };
 
   try {
+    /** Calls the Rei and takes the fight to its end. Jumps the waits of the match, not its rules. */
+    const fightKing = async (classId) => {
+      await page.evaluate((id) => {
+        window.__jogo.callKing(id);
+        Object.assign(window.__jogo.world.player, { hp: 9000, maxHp: 9000, baseXp: -1e9, classXp: -1e9 });
+      }, classId);
+      await page.waitForFunction(() => window.__jogo.world.kingStage === 'aviso');
+      await page.waitForFunction(() => document.querySelector('.announce').textContent.includes('está chegando'));
+      await shot('14-rei-aviso');
+      await page.evaluate((at) => void (window.__jogo.world.time = at), KING.arriveAt - 0.3);
+      await page.waitForSelector('.king-bar:not([hidden])');
+      const bar = await page.textContent('.king-bar');
+      check('o Rei chega, e a barra dele aparece', bar.includes(KING_NAME) && (await read("enemies.some((e) => e.kind === 'rei')")), bar.trim());
+      await shot('15-rei');
+
+      /** Holds the picture on the first frame where the page says so, skipping his walks. */
+      const holdWhen = async (condition) => {
+        await page.waitForFunction(`(() => {
+          const { world } = window.__jogo;
+          if (world.king?.move === 'anda') world.king.left = 0;
+          if (!(${condition})) return false;
+          window.__congelar(true);
+          return true;
+        })()`);
+      };
+      // The lane of the charge on the ground, once it has been drawn.
+      await holdWhen("world.king?.move === 'mira' && world.king.left < world.king.time / 2");
+      await shot('16-rei-investida');
+      check('a investida é avisada no chão antes de sair', (await read('world.king.move')) === 'mira');
+      await page.evaluate(() => window.__congelar(false));
+      await page.waitForSelector('.king-bar.dizzy');
+      await page.evaluate(() => window.__congelar(true));
+      await shot('17-rei-tonto');
+      check('depois da investida ele fica tonto, e a barra diz', (await page.textContent('.king-state')) === 'Tonto!');
+
+      // The last blow: the hero close enough to reach him, too far to take what falls.
+      await page.evaluate(() => {
+        const { world } = window.__jogo;
+        const king = world.enemies.find((e) => e.kind === 'rei');
+        king.hp = 1;
+        world.enemies = [king];
+        // Towards the middle of the arena, so never outside it.
+        const out = Math.hypot(king.pos.x, king.pos.z);
+        const [ux, uz] = out > 1 ? [-king.pos.x / out, -king.pos.z / out] : [0, 1];
+        world.player.pos = { x: king.pos.x + ux * 2.8, z: king.pos.z + uz * 2.8 };
+        window.__congelar(false);
+      });
+      await page.waitForFunction(() => window.__jogo.world.kingStage === 'derrotado');
+      await page.waitForSelector('.king-bar', { state: 'hidden' });
+      const after = await read('world.time');
+      await page.waitForFunction((time) => window.__jogo.world.time > time + 1.4, after); // the doors burst
+      await shotOfFrozen('18-rei-derrotado');
+      check('o Rei cai, a barra some e uma carta fica no chão', await read("drops.some((d) => d.kind === 'carta')"));
+    };
+
     await screen('title');
     await shot('0-titulo');
     check('a tela inicial aparece, com o mundo parado no tempo', (await read('world.time')) < 0.1);
     await go('[data-action="album"]', 'album');
-    check('o álbum abre com as 6 cartas por achar', (await page.locator('.tile.missing').count()) === 6);
+    check('o álbum abre com as 7 cartas por achar', (await page.locator('.tile.missing').count()) === 7);
     await shotOfAlbum('0-album-vazio');
     await go('[data-action="back"]', 'title');
     await go('[data-action="play"]');
@@ -391,7 +446,7 @@ async function play(browser, url, device) {
       window.__esconder(true);
       return window.__jogo.world.time;
     });
-    await sleep(2000);
+    await sleep(800);
     const hidden = await read('world.time');
     await page.evaluate(() => window.__esconder(false));
     await sleep(600);
@@ -471,9 +526,15 @@ async function play(browser, url, device) {
       note.trim(),
     );
 
+    // The Rei, in this match that counts for the ranking.
+    await fightKing(device.classes[0]);
+
     // A match that ends goes to the ranking, which the title opens too.
     await page.evaluate(() => void (window.__jogo.world.player.hp = 0));
     await screen('lost');
+    const beaten = await page.textContent('.panel .king-end');
+    const crowned = await page.locator('.ranking tr.new .crown').count();
+    check('o fim conta que o Rei caiu, e a linha ganha a coroa', beaten.includes(KING_NAME) && crowned === 1, beaten);
     const marked = await page.locator('.ranking tr.new').count();
     await shot('12-fim-ranking');
     check('no fim a linha da partida aparece em destaque no ranking', marked === 1 && (await saved()).runs.length >= 1);
@@ -490,6 +551,7 @@ async function play(browser, url, device) {
       await page.setViewportSize({ width, height });
     }
     check('o ranking abre pelo título, com o que ficou guardado', lines === Math.min(10, runs), `${lines} linhas`);
+    check('a coroa continua no ranking depois de recarregar', (await page.locator('.ranking .crown[aria-label="Derrotou o Rei"]').count()) === 1);
     await go('[data-action="back"]', 'title');
   } catch (error) {
     check('roteiro completo', false, String(error.message).split('\n')[0]);
@@ -545,7 +607,7 @@ async function checkSounds(browser, url) {
   const single = measures.filter(({ name }) => name !== 'todos');
   const all = measures.find(({ name }) => name === 'todos');
   const list = (items) => items.map(({ name, peak, seconds }) => `${name} ${peak.toFixed(2)}/${seconds.toFixed(2)}s`).join(', ');
-  const wrong = single.filter(({ name, peak, seconds }) => peak < 0.02 || peak > 0.9 || seconds > SOUNDS[name].length + 0.1);
+  const wrong = single.filter(({ peak, seconds, length }) => peak < 0.02 || peak > 0.9 || seconds > length + 0.1);
   return [
     { what: 'cada som se ouve, sem estourar e no tempo previsto (pico/duração)', ok: !wrong.length, detail: list(wrong.length ? wrong : single) },
     { what: 'todos juntos, no volume máximo, não estouram', ok: all.peak < 0.99, detail: `pico ${all.peak.toFixed(2)}` },
@@ -567,7 +629,7 @@ async function checkMusic(browser, url) {
     { what: `a música fica abaixo dos efeitos (subir de nível: pico ${level.toFixed(2)})`, ok: music.every(({ peak }) => peak > 0.03 && peak < level), detail: numbers },
     {
       what: 'os laços fecham sem buraco nem estalo',
-      ok: loops.length === 2 && loops.every(({ seam, jump }) => seam.every((rms) => rms > 0.005) && jump[0] <= jump[1] * 1.2),
+      ok: loops.length === 3 && loops.every(({ seam, jump }) => seam.every((rms) => rms > 0.005) && jump[0] <= jump[1] * 1.2),
       detail: loops.map(({ name, seam, jump }) => `${name} ${seam.map((v) => v.toFixed(3)).join('/')} salto ${jump.map((v) => v.toFixed(3)).join('/')}`).join(', '),
     },
     { what: 'nenhum erro ao desenhar a música', ok: !errors.length, detail: errors.join(' | ') },
