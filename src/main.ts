@@ -107,7 +107,8 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
    */
   function skip(e: Event): void {
     if (!scene.celebrating() || clock.paused) return;
-    if (e instanceof KeyboardEvent && (e.ctrlKey || e.metaKey || e.altKey)) return;
+    // A key held since before the scene keeps repeating: that is not asking to skip it.
+    if (e instanceof KeyboardEvent && (e.repeat || e.ctrlKey || e.metaKey || e.altKey)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     scene.skipCelebration();
@@ -156,6 +157,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
   // A test goes straight into a match, unless it asks for the title screen.
   if (!testing || address.has('titulo')) {
     demo = true;
+    clock.paused = false; // the world lives even if the page opened in the background
     world!.player.attackTimer = Infinity;
     hud.title();
   }
