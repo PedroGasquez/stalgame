@@ -94,6 +94,7 @@ it('muitas criaturas atingidas de uma vez clareiam menos que uma só', async () 
   await vi.waitFor(() => expect(scene.sprites.bulim.current).toBeDefined());
   const whitest = (creatures: number) => {
     world = createWorld(1);
+    world.enemies = []; // without the calm ones of the start
     for (let i = 0; i < creatures; i++) spawnEnemy(world, 'bulim', { x: 3 + i * 0.1, z: 0 });
     scene.beforeStep(world);
     for (const e of world.enemies) e.hp -= 1;
