@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { STEP } from '../clock';
-import { DROPS, ENEMIES, SPAWN } from '../sim/data';
+import { DROPS, ENEMIES, LEVELING, SPAWN } from '../sim/data';
 import { CLASS_NAMES, SKILL_NAMES } from '../sim/names';
 import type { ClassId, Drop, Enemy, EnemyKind, Vec, World } from '../sim/types';
 import { Batch, FlashBatch, flashMaterial, newBolt, newGhost, newParticle, newPop, newRing, Pool } from './batches';
@@ -34,8 +34,8 @@ import {
 } from './shapes';
 import { createSkillFx, FACING, type Kit } from './skillfx';
 import {
-  creatureMaterial, directionIndex, frameIndex, HERO_ORDER, HeroSprite, loadBulim, loadHero, SpriteBatch, SpriteSource,
-  TILT,
+  creatureFrame, creatureMaterial, directionIndex, HERO_ORDER, HERO_TOP, HeroSprite, loadCreature, loadHero, SpriteBatch,
+  SpriteSource, TILT,
 } from './sprites';
 import { HeldWeapon } from './weapons';
 
@@ -68,8 +68,8 @@ const FEW_HITS = 10;
 const LEAST_GLARE = 0.4;
 /** Middle of the hero's body, above the ground. */
 const HERO_MIDDLE = 0.9;
-/** Height over his feet where something can be written clear of what he wears on his head. */
-const HERO_TOP: Record<ClassId, number> = { aprendiz: 1.75, espadachim: 2.2, mago: 2.2, arqueiro: 2.2 };
+/** The clothes of the classes are fetched this many class levels before they are worn. */
+const DRESSING_ROOM = 2;
 /** Pixels that the bars at the top of the screen may take. */
 const TOP_BARS = 64;
 /** How much nearer the camera comes in the class change. */
@@ -139,14 +139,16 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const heroArt = new SpriteSource(async () => new HeroSprite(scene, await loadHero(upload), renderer));
   // Asked is not given: the browser has the last word on antialiasing.
   const antialiased = renderer.getContext().getContextAttributes()?.antialias ?? false;
-  const creatureArt: Partial<Record<EnemyKind, SpriteSource<SpriteBatch>>> = {
-    bulim: new SpriteSource(async () => {
-      const { sheet, texture } = await loadBulim(upload);
-      return new SpriteBatch(scene, sheet, SPAWN.maxAlive + GHOSTS, creatureMaterial(texture, antialiased));
-    }),
-  };
-  heroArt.enabled = true;
-  creatureArt.bulim!.enabled = true;
+  const creatureArt = Object.fromEntries(
+    KINDS.map((kind) => [
+      kind,
+      new SpriteSource(async () => {
+        const { sheet, texture } = await loadCreature(kind, upload);
+        return new SpriteBatch(scene, sheet, SPAWN.maxAlive + GHOSTS, creatureMaterial(texture, antialiased));
+      }),
+    ]),
+  ) as Record<EnemyKind, SpriteSource<SpriteBatch>>;
+  for (const art of [heroArt, ...Object.values(creatureArt)]) art.enabled = true;
 
   const heroShapes = Object.fromEntries(
     Object.entries(CLASS_COLORS).map(([id, { cap, scarf }]) => [id, mergeGeometries(heroParts(cap, scarf))]),
@@ -325,8 +327,8 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
           const [target] = e.targets;
           if (!target) break;
           const aim = Math.atan2(target.x - w.player.pos.x, target.z - w.player.pos.z);
-          if (heroArt.current?.attack(heroSpeed(w), e.classId)) heroYaw = aim;
           const side = held.attack(aim);
+          if (heroArt.current?.attack(heroSpeed(w), e.classId, side)) heroYaw = aim;
           if (e.classId === 'aprendiz') bolt(target, FLAME, 0.24);
           else fx.attack(e, held.source, side);
           break;
@@ -347,6 +349,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
         }
         case 'levelUp':
           ceremony.levelUp(e.track, w.player.pos);
+          if (w.player.classLevel >= LEVELING.changeAtClassLevel - DRESSING_ROOM) heroArt.loaded?.prepare();
           break;
         case 'cardDrop':
           cards.drop(e.card, e.pos);
@@ -375,6 +378,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
           break;
         case 'classChange':
           ceremony.classChange(wearing, e.classId);
+          heroArt.loaded?.prepare(e.classId);
           heroYaw = 0; // towards the camera
           break;
       }
@@ -419,13 +423,12 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     const t = e.timer - (1 - alpha) * STEP;
     let wide = grow * (1 + 0.3 * f);
     let tall = grow * (1 - 0.3 * f);
-    const sprites = creatureArt[e.kind]?.current;
+    const sprites = creatureArt[e.kind].current;
     if (sprites) {
       spot.x = x;
       spot.z = z;
       view.direction = directionIndex(yaw, view.direction);
-      // The walk itself is in the pictures; each creature is at a moment of its own.
-      sprites.add(spot, view.direction, frameIndex(t + e.id * 0.37, sprites.frames), f * view.glare * flashLimit(), wide, tall);
+      sprites.add(spot, view.direction, creatureFrame(e, t), f * view.glare * flashLimit(), wide, tall);
       shadow(x, z, radius * 1.15 * grow);
       return;
     }
@@ -577,7 +580,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     ghostPool.each(dt, (g) => {
       const t = g.age / g.life;
       const wide = 1 + 0.6 * t;
-      const sprites = creatureArt[g.kind]?.current;
+      const sprites = creatureArt[g.kind].current;
       if (sprites) {
         sprites.add(g, directionIndex(g.yaw, -1), 0, flashLimit(), wide, 1 - 0.85 * t);
         return;
@@ -653,7 +656,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
    */
   function render(w: World, numbers: NumberItem[], alpha = 1, dt = STEP): void {
     clock += dt;
-    for (const kind of KINDS) creatureArt[kind]?.loaded?.begin();
+    for (const kind of KINDS) creatureArt[kind].loaded?.begin();
     heroNow.x = lerp(heroBefore.x, w.player.pos.x, alpha);
     heroNow.z = lerp(heroBefore.z, w.player.pos.z, alpha);
     drawHero(w, dt);
@@ -668,7 +671,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     drawEffects(dt);
     for (const kind of KINDS) {
       creatures[kind].flush();
-      creatureArt[kind]?.loaded?.end();
+      creatureArt[kind].loaded?.end();
     }
     for (const kind of DROP_KINDS) drops[kind].flush();
     cards.flush();
@@ -721,7 +724,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     afterStep,
     reset,
     /** Art that can be switched off, to compare it with the shapes. */
-    sprites: { heroi: heroArt, bulim: creatureArt.bulim! },
+    sprites: { heroi: heroArt, ...creatureArt },
     setOptions: (next: SceneOptions) => void Object.assign(options, next),
     /** The scene of the class change is on: the match waits for it. It runs with the dt of render. */
     celebrating: ceremony.celebrating,

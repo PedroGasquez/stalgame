@@ -62,7 +62,7 @@ export function titleArt(): string {
   const all = layOut('STALGAME').width + SIDE * 2 + 96;
   const half = layOut('GAME').width + SIDE * 2;
   return (
-    picture('title-wide', all, 196, `${rope('STALGAME', 0, 16, all, -34)}${hang(all - 50, 24, 0, 9, LANTERN)}`) +
-    picture('title-tall', half, 344, `${rope('STAL', 0, 16, half, -8)}${hang(half - 46, 24, 0, 9, LANTERN)}${rope('GAME', 4, 172, half)}`)
+    picture('title-wide', all, 196, `${rope('STALGAME', 0, 16, all, -34)}${hang(all - 50, 20, 0, 9, LANTERN)}`) +
+    picture('title-tall', half, 344, `${rope('STAL', 0, 16, half, -8)}${hang(half - 46, 20, 0, 9, LANTERN)}${rope('GAME', 4, 172, half)}`)
   );
 }

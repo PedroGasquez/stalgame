@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { LEVELING } from '../src/sim/data';
 import type { SkillId, World } from '../src/sim/types';
 import { spawnEnemy } from '../src/sim/enemies';
 import { createWorld } from '../src/sim/world';
@@ -26,12 +27,13 @@ vi.mock('three', async (original) => ({
 }));
 vi.mock('../src/view/sprites', async (original) => {
   const THREE = await import('three');
-  const sheet = { frame: 128, directions: 8, frames: 6, unitsPerFrame: 2, anchor: { x: 0.5, y: 0.8 } };
+  const hands = Array.from({ length: 24 }, () => [0, 1, 0]);
+  const sheet = { frame: 128, directions: 8, frames: 24, unitsPerFrame: 2, anchor: { x: 0.5, y: 0.8 }, hands, top: 2 };
   const art = { sheet, texture: new THREE.Texture() };
   return {
     ...(await original<typeof import('../src/view/sprites')>()),
     loadHero: async () => ({ parado: art, correr: art, atacar: art }),
-    loadBulim: async () => art,
+    loadCreature: async () => art,
   };
 });
 
@@ -190,6 +192,21 @@ describe('mudança de classe', () => {
     expect(scene.celebrating()).toBe(true);
     run(0.4);
     expect(scene.celebrating()).toBe(false);
+  });
+
+  it('as roupas são buscadas antes de chegar a hora', () => {
+    const prepare = vi.spyOn(HeroSprite.prototype, 'prepare');
+    const level = (classLevel: number) => {
+      world.player.classLevel = classLevel;
+      scene.afterStep({ ...world, events: [{ type: 'levelUp', track: 'class' }] });
+    };
+    level(LEVELING.changeAtClassLevel - 3);
+    expect(prepare).not.toHaveBeenCalled();
+    level(LEVELING.changeAtClassLevel - 2);
+    expect(prepare).toHaveBeenLastCalledWith();
+    change();
+    expect(prepare).toHaveBeenLastCalledWith('mago');
+    prepare.mockRestore();
   });
 
   it('pular termina na hora, já com a roupa nova', () => {
