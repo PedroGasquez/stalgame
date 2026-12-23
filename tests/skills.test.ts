@@ -169,8 +169,8 @@ describe('Chuva de Brasas', () => {
     sturdy(w, 3);
     for (let i = 0; i < 3; i++) sturdy(w, -9, i);
     for (let i = 0; i < 8; i++) sturdy(w, 30, i * 0.1);
-    expect(densestTarget(w, 12)!.x).toBe(-9);
-    expect(densestTarget(w, 2)).toBeNull();
+    expect(densestTarget(w, 12, 3)!.x).toBe(-9);
+    expect(densestTarget(w, 2, 3)).toBeNull();
   });
 
   it('Chuva mira o grupo', () => {

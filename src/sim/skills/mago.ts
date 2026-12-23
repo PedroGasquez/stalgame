@@ -76,9 +76,9 @@ export function updateMago(w: World, dt: number): void {
 /** Casts a button skill. Without a target nothing happens and the cooldown is kept. */
 export function castMago(w: World, skill: ButtonSkillId): void {
   if (skill !== 'chuvaDeBrasas' && skill !== 'circuloDeVelas') return;
-  const { range } = SKILLS[skill];
+  const { range, radius } = SKILLS[skill];
   const near = () => nearestEnemy(w, w.player.pos, range) && { ...w.player.pos };
-  const pos = skill === 'chuvaDeBrasas' ? densestTarget(w, range) : near();
+  const pos = skill === 'chuvaDeBrasas' ? densestTarget(w, range, radius) : near();
   if (!pos) return;
   announce(w, skill, pos);
   placeZone(w, skill, pos);

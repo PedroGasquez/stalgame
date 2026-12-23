@@ -1,5 +1,5 @@
 import { hitEnemy } from '../combat';
-import { ARENA_RADIUS, CLASSES, DENSITY_RADIUS, ENEMIES, SKILLS } from '../data';
+import { ARENA_RADIUS, CLASSES, ENEMIES, SKILLS } from '../data';
 import { Grid } from '../grid';
 import type { BuffSkillId, Enemy, ProjectileSkillId, SkillId, Stat, Vec, World, Zone, ZoneSkillId } from '../types';
 
@@ -11,15 +11,15 @@ const grid = new Grid();
 
 export const distance = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.z - b.z);
 
-/** Position of the creature in range of the hero with the most neighbours. */
-export function densestTarget(w: World, range: number): Vec | null {
+/** Position of the creature in range of the hero with the most others within radius of it. */
+export function densestTarget(w: World, range: number, radius: number): Vec | null {
   const living = w.enemies.filter((e) => e.hp > 0);
   grid.rebuild(living);
   let best: Enemy | null = null;
   let bestCount = 0;
   for (const e of living) {
     if (distance(e.pos, w.player.pos) > range) continue;
-    const count = grid.query(e.pos, DENSITY_RADIUS).length;
+    const count = grid.query(e.pos, radius).length;
     if (count > bestCount) {
       best = e;
       bestCount = count;

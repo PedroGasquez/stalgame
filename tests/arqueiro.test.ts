@@ -87,6 +87,15 @@ describe('projéteis', () => {
     expect(idsHit(w.events)).toEqual([e.id, e.id]);
   });
 
+  it('não passa do alcance quando ele acaba no meio de um passo', () => {
+    const w = world({ corteDeVento: 1 }); // 9 units at 14 per second is not a whole number of steps
+    throwProjectile(w, 'corteDeVento', 0);
+    const [cut] = w.projectiles;
+    for (let i = 0; i < 60; i++) updateProjectiles(w, DT);
+    expect(cut.pos.x).toBeCloseTo(9);
+    expect(w.projectiles).toEqual([]);
+  });
+
   it('some no fim do alcance, na velocidade dos dados', () => {
     for (const skill of ['flechaPerfurante', 'lequeDeFlechas'] as const) {
       const { range, speed } = SKILLS[skill];
@@ -120,6 +129,15 @@ describe('golpe em volta', () => {
     expect(touching.pos.z).toBeCloseTo(4.9);
     expect(out.pos.z).toBe(-3.6);
     expect(dead.pos.x).toBe(1);
+  });
+});
+
+describe('empurrão', () => {
+  it('quem está bem no centro também é empurrado', () => {
+    const w = world({});
+    const e = sturdy(w, 2, 1);
+    hitAround(w, { x: 2, z: 1 }, 3, 1, 1.5);
+    expect(Math.hypot(e.pos.x - 2, e.pos.z - 1)).toBeCloseTo(1.5);
   });
 });
 
@@ -234,6 +252,36 @@ describe('Tempestade de Flechas', () => {
   });
 });
 
+describe('mira no maior grupo', () => {
+  it('conta quem cabe na zona da própria skill', () => {
+    // A tight group on the left; on the right, more creatures on a ring just inside the zone.
+    for (const [classId, skill, ring] of [
+      ['arqueiro', 'tempestadeDeFlechas', 5.4],
+      ['mago', 'chuvaDeBrasas', 3.9],
+    ] as const) {
+      const w = world({ [skill]: 1 });
+      w.player.classId = classId;
+      for (let i = 0; i < 3; i++) sturdy(w, -8 - i * 0.3);
+      const wide = [sturdy(w, 7)];
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2;
+        wide.push(sturdy(w, 7 + ring * Math.cos(angle), ring * Math.sin(angle)));
+      }
+      expect(idsHit(run(w, DT, pressQ))).toEqual(wide.map((e) => e.id));
+    }
+  });
+
+  it('ignora mortos, e a zona não segue a criatura mirada', () => {
+    const w = world({ tempestadeDeFlechas: 1 });
+    for (let i = 0; i < 5; i++) sturdy(w, -8, i * 0.1).hp = 0;
+    const alive = sturdy(w, 3);
+    run(w, DT, pressQ);
+    alive.pos.x = 20;
+    expect(damage(run(w, 1))).toEqual([]);
+    expect(w.zones[0].pos).toEqual({ x: 3, z: 0 });
+  });
+});
+
 describe('Vento a Favor', () => {
   it('não precisa de alvo, dura 6 s e recarrega em 20 s', () => {
     const w = world({ ventoAFavor: 1 });
@@ -255,7 +303,6 @@ describe('Vento a Favor', () => {
       w.player.hp = Infinity;
       sturdy(w, 6);
       step(w, intent, DT);
-      w.player.attackTimer = 0; // the attack already on its way keeps the old pace
       let count = 0;
       for (let i = 0; i < 360; i++) {
         step(w, still, DT);

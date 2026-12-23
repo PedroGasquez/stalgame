@@ -30,7 +30,8 @@ export function castArqueiro(w: World, skill: ButtonSkillId): void {
     announce(w, skill, w.player.pos);
     w.buffs.ventoAFavor = SKILLS.ventoAFavor.duration;
   } else if (skill === 'tempestadeDeFlechas') {
-    const pos = densestTarget(w, SKILLS.tempestadeDeFlechas.range);
+    const { range, radius } = SKILLS.tempestadeDeFlechas;
+    const pos = densestTarget(w, range, radius);
     if (!pos) return;
     announce(w, skill, pos);
     placeZone(w, skill, pos);

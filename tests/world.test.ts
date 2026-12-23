@@ -51,6 +51,13 @@ describe('world', () => {
     expect(w.player.pos.z).toBeCloseTo(-0.5 * 5 * 1.02, 5);
   });
 
+  it('cada ponto de Agilidade anda 2% mais rápido', () => {
+    const w = createWorld(1);
+    w.player.stats.agilidade = 11;
+    step(w, { ...still, move: { x: 1, z: 0 } }, 1);
+    expect(w.player.pos.x).toBeCloseTo(5 * 1.22, 5);
+  });
+
   it('Vento a Favor anda 1,4 vez mais rápido, só enquanto dura', () => {
     const w = createWorld(1);
     const right = { ...still, move: { x: 1, z: 0 } };
