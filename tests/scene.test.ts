@@ -114,6 +114,24 @@ it('muitas criaturas atingidas de uma vez clareiam menos que uma só', async () 
   expect(whitest(60)).toBeLessThan(0.45);
 });
 
+it('muitas criaturas derrotadas de uma vez não viram uma mancha branca', async () => {
+  await vi.waitFor(() => expect(scene.sprites.bulim.current).toBeDefined());
+  const whitest = (creatures: number) => {
+    scene.reset();
+    world.enemies = [];
+    const events = Array.from({ length: creatures }, (_, i) => ({ type: 'kill', kind: 'bulim', pos: { x: 3 + i * 0.1, z: 0 } }) as const);
+    scene.afterStep({ ...world, events });
+    const add = vi.spyOn(SpriteBatch.prototype, 'add');
+    scene.render(world, []);
+    const flashes = add.mock.calls.map(([, , , flash]) => flash);
+    add.mockRestore();
+    expect(flashes.filter(Boolean)).toHaveLength(creatures); // the hero is a sprite too, never white here
+    return Math.max(...flashes);
+  };
+  expect(whitest(1)).toBe(1);
+  expect(whitest(20)).toBeLessThan(0.45);
+});
+
 it('criatura calma olha para onde passeia, e brava olha para o herói', async () => {
   await vi.waitFor(() => expect(scene.sprites.bulim.current).toBeDefined());
   const add = vi.spyOn(SpriteBatch.prototype, 'add');

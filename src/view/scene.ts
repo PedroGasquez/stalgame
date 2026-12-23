@@ -65,6 +65,8 @@ const MAX_RATIO = 2;
 const MAX_WORLD_RATIO_PHONE = 1.5;
 /** With more creatures than this hit at once, each one gets less white, down to LEAST_GLARE. */
 const FEW_HITS = 10;
+/** The same for those defeated together, which lie over one another as they flatten. */
+const FEW_GHOSTS = 3;
 const LEAST_GLARE = 0.4;
 /** Middle of the hero's body, above the ground. */
 const HERO_MIDDLE = 0.9;
@@ -577,16 +579,19 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       const size = 0.75 * Math.sin(Math.PI * Math.min(1, 0.2 + t * 0.9));
       over.add(pose(b.to.x, b.to.y, b.to.z, size, 1, size, FACING), LOOK.star, 0, b.color, strong());
     });
+    let falling = 0;
+    ghostPool.each(0, () => { falling++; });
+    const white = flashLimit() * Math.min(1, Math.max(LEAST_GLARE, FEW_GHOSTS / falling));
     ghostPool.each(dt, (g) => {
       const t = g.age / g.life;
       const wide = 1 + 0.6 * t;
       const sprites = creatureArt[g.kind].current;
       if (sprites) {
-        sprites.add(g, directionIndex(g.yaw, -1), 0, flashLimit(), wide, 1 - 0.85 * t);
+        sprites.add(g, directionIndex(g.yaw, -1), 0, white, wide, 1 - 0.85 * t);
         return;
       }
       const y = g.kind === 'novelo' ? ENEMIES.novelo.radius * (1 - t) : 0;
-      creatures[g.kind].addFlashing(pose(g.x, y, g.z, wide, 1 - 0.85 * t, wide, 0, g.yaw), flashLimit());
+      creatures[g.kind].addFlashing(pose(g.x, y, g.z, wide, 1 - 0.85 * t, wide, 0, g.yaw), white);
     });
   }
 
