@@ -52,8 +52,8 @@ export const SOUNDS: Record<SoundName, Sound> = {
   golpe: {
     length: 0.12, gap: 0.11, max: 2,
     play: (k) => {
-      k.noise({ freq: 900, to: 400, q: 0.8, decay: 0.07, gain: 0.1 });
-      k.tone({ freq: 210, to: 130, type: 'triangle', decay: 0.08, gain: 0.09 });
+      k.noise({ freq: 900, to: 400, q: 0.8, decay: 0.07, gain: 0.18 });
+      k.tone({ freq: 210, to: 130, type: 'triangle', decay: 0.08, gain: 0.15 });
     },
   },
   critico: {
@@ -65,7 +65,7 @@ export const SOUNDS: Record<SoundName, Sound> = {
   },
   item: {
     length: 0.22, gap: 0.07, max: 3,
-    play: (k, step) => k.bell(81 + PENTATONIC[step % PENTATONIC.length], 0, 0.17, 0.055),
+    play: (k, step) => k.bell(81 + PENTATONIC[step % PENTATONIC.length], 0, 0.17, 0.09),
   },
   sucata: {
     length: 0.22, gap: 0.09, max: 2,
@@ -186,8 +186,8 @@ export const SOUNDS: Record<SoundName, Sound> = {
   dano: {
     length: 0.25, gap: 0.35, max: 1, important: true,
     play: (k) => {
-      k.tone({ freq: 190, to: 85, type: 'triangle', decay: 0.18, gain: 0.17 });
-      k.noise({ filter: 'lowpass', freq: 450, decay: 0.12, gain: 0.12 });
+      k.tone({ freq: 190, to: 85, type: 'triangle', decay: 0.18, gain: 0.34 });
+      k.noise({ filter: 'lowpass', freq: 450, decay: 0.12, gain: 0.26 });
     },
   },
   vitoria: {

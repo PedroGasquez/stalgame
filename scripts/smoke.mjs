@@ -7,13 +7,16 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
-import { CLASSES, LEVELING } from '../src/sim/data.ts';
+import { CARDS, CASTING, CLASSES, LEVELING } from '../src/sim/data.ts';
+import { SOUNDS } from '../src/sound.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const out = path.resolve(process.env.SMOKE_OUT || path.join(root, '.smoke'));
 
 /** Longest wait for anything to happen, in milliseconds. Software rendering is slow. */
 const PATIENCE = 15_000;
+const PICTURES = /\.(png|webp)$/;
+const HERO_SHEET = /(?:heroi|aprendiz|espadachim|mago|arqueiro)-(parado|correr|atacar)-[^/]*\.(?:png|webp)$/;
 /** Cards ignore clicks for this long after appearing (GUARD_MS in hud.ts), with some slack. */
 const CARD_GUARD = 400;
 
@@ -75,14 +78,15 @@ function installPageControls() {
  * Runs in the page before the game. Notes in __folhasDesenhadas every hero sheet that a draw
  * call really used, not only those that arrived.
  */
-function watchHeroSheets() {
+function watchHeroSheets(pattern) {
+  const sheet = new RegExp(pattern);
   const names = new WeakMap();
   const drawn = (window.__folhasDesenhadas = new Set());
   const gl = WebGL2RenderingContext.prototype;
   for (const method of ['texImage2D', 'texSubImage2D']) {
     const original = gl[method];
     gl[method] = function (...args) {
-      const name = args.at(-1)?.src?.match(/heroi-(\w+)-[^/]*\.png$/)?.[1];
+      const name = args.at(-1)?.src?.match(sheet)?.[1];
       if (name) names.set(this.getParameter(this.TEXTURE_BINDING_2D), name);
       return original.apply(this, args);
     };
@@ -133,7 +137,7 @@ async function openPage(browser, url, device, blocked) {
   page.on('requestfailed', (request) => errors.push(`${request.url()}: ${request.failure()?.errorText}`));
   if (blocked) await page.route(blocked, (route) => route.abort());
   await page.addInitScript(installPageControls);
-  await page.addInitScript(watchHeroSheets);
+  await page.addInitScript(watchHeroSheets, HERO_SHEET.source);
   await page.goto(url);
   return { context, page, errors };
 }
@@ -141,7 +145,7 @@ async function openPage(browser, url, device, blocked) {
 async function play(browser, url, device) {
   const checks = [];
   const check = (what, ok, detail = '') => checks.push({ what, ok: Boolean(ok), detail });
-  const { context, page, errors } = await openPage(browser, `${url}?teste`, device);
+  const { context, page, errors } = await openPage(browser, `${url}?teste&titulo`, device);
   const touch = device.context.hasTouch === true;
   const shot = (name) => page.screenshot({ path: path.join(out, `${device.name}-${name}.png`) });
   const read = (get) => page.evaluate(`(({ world, world: { player } }) => ${get})(window.__jogo)`);
@@ -157,13 +161,45 @@ async function play(browser, url, device) {
    */
   const press = async (selector) => {
     const [x, y] = await page.evaluate((s) => {
-      const box = document.querySelector(s).getBoundingClientRect();
+      const element = document.querySelector(s);
+      element.scrollIntoView({ block: 'nearest' });
+      const box = element.getBoundingClientRect();
       return [box.x + box.width / 2, box.y + box.height / 2];
     }, selector);
     await (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
   };
 
+  /** Waits for a screen and for the guard against early clicks. */
+  const screen = async (name) => {
+    await page.waitForSelector(`.overlay[data-screen="${name}"]:not([hidden])`);
+    await sleep(CARD_GUARD);
+  };
+  /** Presses a button of the screen that is up. */
+  const go = async (selector, next) => {
+    await press(selector);
+    if (next) await screen(next);
+    else await page.waitForSelector('.overlay', { state: 'hidden' });
+  };
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('stalgame.save') ?? '{}'));
+  /** The album as it is, also with the phone lying down. */
+  const shotOfAlbum = async (name) => {
+    await shot(name);
+    if (!touch) return;
+    const { width, height } = device.context.viewport;
+    await page.setViewportSize({ width: height, height: width });
+    await shot(`${name}-deitado`);
+    await page.setViewportSize({ width, height });
+  };
+
   try {
+    await screen('title');
+    await shot('0-titulo');
+    check('a tela inicial aparece, com o mundo parado no tempo', (await read('world.time')) < 0.1);
+    await go('[data-action="album"]', 'album');
+    check('o álbum abre com as 6 cartas por achar', (await page.locator('.tile.missing').count()) === 6);
+    await shotOfAlbum('0-album-vazio');
+    await go('[data-action="back"]', 'title');
+    await go('[data-action="play"]');
     await page.waitForFunction(() => window.__jogo?.world.time > 0);
     await page.waitForFunction(() => window.__jogo.sprites.heroi.current);
     check('as folhas do herói carregam', true);
@@ -206,6 +242,26 @@ async function play(browser, url, device) {
     await shotOfFrozen('3-combate');
     check('uma criatura morre e aparece um número', true, `${await read('world.stats.kills')} mortes`);
 
+    // A card and some sucata under the hero, picked up like any other.
+    const life = await read('player.maxHp');
+    await page.evaluate(() => {
+      const { world } = window.__jogo;
+      const item = (kind, value, card) => world.drops.push({ id: world.nextId++, kind, value, card, pos: { ...world.player.pos }, pulled: false });
+      item('carta', 0, 'bulim');
+      item('sucata', 5);
+    });
+    await page.waitForSelector('.found-card.show');
+    await shotOfFrozen('3b-carta');
+    const kept = await saved();
+    check(
+      'a carta achada aparece, encaixa e é guardada na hora, com a sucata',
+      kept.album?.bulim >= 1 && kept.equipped.includes('bulim') && kept.sucata >= 5 && (await read('player.maxHp')) >= life + CARDS.bulim.effect.maxHp,
+      JSON.stringify(kept),
+    );
+    await press('.found-close');
+    await page.waitForSelector('.found-card.show', { state: 'detached' });
+    check('a carta achada some quando dispensada', true);
+
     /** Puts XP under the hero, who picks it up like any other. */
     const giveXp = (value) =>
       page.evaluate((amount) => {
@@ -247,8 +303,25 @@ async function play(browser, url, device) {
         const ids = await read('world.pending[0].map(({ id }) => id).join()');
         if (ids.startsWith('class:')) await shot(`5-classes-${classId}`);
         await pick(Math.max(0, ids.split(',').indexOf(`class:${classId}`)));
+        if (ids.startsWith('class:')) await watchClassChange(classId);
       }
       return cards;
+    };
+
+    /** The scene holds the match and the cards, and a key or a touch ends it without doing anything else. */
+    const watchClassChange = async (classId) => {
+      await page.waitForSelector('#hud.celebrating', { state: 'attached' });
+      const time = await read('world.time');
+      const hidden = await page.isHidden('.overlay');
+      await shotOfFrozen(`5b-troca-${classId}`);
+      const offered = await read('world.pending[0].map(({ id }) => id).join()');
+      if (touch) await page.touchscreen.tap(60, 400);
+      else await page.keyboard.press('Digit1');
+      await page.waitForSelector('#hud.celebrating', { state: 'detached' });
+      check(
+        `a cena da troca para ${classId} segura o jogo e pula sem escolher carta`,
+        hidden && (await read('world.time')) === time && (await read('world.pending[0].map(({ id }) => id).join()')) === offered,
+      );
     };
 
     /** From the first class level to both button skills of a class, and uses them. */
@@ -267,8 +340,24 @@ async function play(browser, url, device) {
       await sleep(400); // the closest ones arrive
       for (const [slot, skill] of [first, second].entries()) {
         const ready = await page.waitForSelector(`[data-cast="${slot}"].ready`, { state: 'attached' });
+        // Notes the preparation, which lasts too little to be asked about afterwards.
+        await page.evaluate((id) => {
+          window.__preparou = false;
+          const watch = () => {
+            if (window.__jogo.world.player.casting?.skill === id) {
+              window.__preparou = true;
+              window.__congelar(true);
+            } else requestAnimationFrame(watch);
+          };
+          if (id) requestAnimationFrame(watch);
+        }, CASTING.time[skill] > 0 ? skill : '');
         if (touch) await press(`[data-cast="${slot}"]`);
         else await page.keyboard.press(['KeyQ', 'KeyE'][slot]);
+        if (CASTING.time[skill] > 0) {
+          await page.waitForFunction(() => window.__preparou);
+          await shot(`6-preparo-${skill}`);
+          await page.evaluate(() => window.__congelar(false));
+        }
         await reach(skill);
         await page.waitForFunction((button) => !button.classList.contains('ready'), ready);
       }
@@ -338,6 +427,30 @@ async function play(browser, url, device) {
       check('Jogar de novo começa com um Aprendiz', true);
       await playClass(classId);
     }
+
+    // The end of a match, the album from there, and everything still there after closing the page.
+    await page.evaluate(() => void (window.__jogo.world.player.hp = 0));
+    await screen('lost');
+    await shot('10-fim');
+    await go('[data-action="album"]', 'album');
+    const tile = '[data-tile="bulim"]';
+    await shotOfAlbum('11-album');
+    await go(`${tile} [data-remove]`, 'album');
+    const removed = !(await saved()).equipped.includes('bulim');
+    await go(`${tile} [data-equip]`, 'album');
+    check('no álbum dá para tirar e encaixar', removed && (await saved()).equipped.includes('bulim'));
+    await go('[data-action="back"]', 'lost');
+    const keptBefore = await saved();
+    await page.reload();
+    await screen('title');
+    const note = await page.textContent('.panel .note');
+    await go('[data-action="play"]');
+    await page.waitForFunction(() => window.__jogo?.world.time > 0);
+    check(
+      'depois de recarregar, a carta segue encaixada e a sucata continua',
+      JSON.stringify(await saved()) === JSON.stringify(keptBefore) && (await read("player.cards.includes('bulim')")) && note.includes(String(keptBefore.sucata)),
+      note.trim(),
+    );
   } catch (error) {
     check('roteiro completo', false, String(error.message).split('\n')[0]);
     await shot('erro').catch(() => {});
@@ -350,33 +463,53 @@ async function play(browser, url, device) {
 /** Without ?teste the page must not expose the match nor show the test panel. */
 async function checkNormalPage(browser, url) {
   const { context, page, errors } = await openPage(browser, url, DEVICES[0]);
+  await page.waitForSelector('.overlay[data-screen="title"]');
+  await sleep(CARD_GUARD);
+  await page.keyboard.press('Enter');
   await page.waitForFunction(() => Number(document.querySelector('.clock strong')?.textContent.split(':')[1]) >= 1);
   const exposed = await page.evaluate(() => '__jogo' in window || document.querySelector('.test-panel') !== null);
   await context.close();
-  return [{ what: 'sem ?teste o jogo roda, sem __jogo nem painel de teste', ok: !exposed && !errors.length, detail: errors.join(' | ') }];
+  return [{ what: 'sem ?teste o jogo começa no título, joga com Enter e não expõe nada', ok: !exposed && !errors.length, detail: errors.join(' | ') }];
 }
 
 /** Without the pictures the match goes on with the shapes, and only the browser complains. */
 async function checkBlockedPictures(browser, url) {
-  const { context, page, errors } = await openPage(browser, `${url}?teste`, DEVICES[0], /\.png$/);
+  const { context, page, errors } = await openPage(browser, `${url}?teste`, DEVICES[0], PICTURES);
   await page.waitForFunction(() => window.__jogo?.world.time > 0);
   await page.evaluate(() => window.__jogo.spawn(30));
-  const refused = () => new Set(errors.map((error) => error.match(/(heroi-\w+|bulim)-[^/]*\.png/)?.[1]));
+  const refused = () => new Set(errors.map((error) => error.match(/([\w-]+)-[^/-]{8}\.(png|webp)/)?.[1]).filter(Boolean));
   for (const end = performance.now() + PATIENCE; refused().size < 4 && performance.now() < end; ) await sleep(50);
   const time = await page.evaluate(() => window.__jogo.world.time);
   await page.waitForFunction((before) => window.__jogo.world.time > before + 1, time);
   const buttons = (await page.locator('.test-panel button').allTextContents()).slice(1).join(', ');
   await page.screenshot({ path: path.join(out, 'pc-10-sem-imagens.png') });
   await context.close();
-  const others = errors.filter((error) => !/\.png\b/.test(error));
+  const others = errors.filter((error) => !/\.(png|webp)\b/.test(error));
   return [
-    { what: 'as 4 imagens foram bloqueadas', ok: refused().size === 4, detail: [...refused()].join(', ') },
+    { what: 'as imagens foram bloqueadas', ok: refused().size >= 4, detail: [...refused()].join(', ') },
     {
       what: 'o jogo segue com as formas, e o painel diz por quê',
-      ok: buttons === 'Herói: forma (sprite falhou), Bulim: forma (sprite falhou)',
+      ok: buttons.split(', ').every((label) => label.endsWith('forma (sprite falhou)')),
       detail: buttons,
     },
     { what: 'o jogo não registra nenhum erro', ok: !others.length, detail: others.join(' | ') },
+  ];
+}
+
+/** Renders every sound without playing it, since nobody can listen here. */
+async function checkSounds(browser, url) {
+  const { context, page, errors } = await openPage(browser, `${url}?teste&titulo`, DEVICES[0]);
+  await page.waitForFunction(() => window.__jogo);
+  const measures = await page.evaluate(() => window.__jogo.measureSounds(100));
+  await context.close();
+  const single = measures.filter(({ name }) => name !== 'todos');
+  const all = measures.find(({ name }) => name === 'todos');
+  const list = (items) => items.map(({ name, peak, seconds }) => `${name} ${peak.toFixed(2)}/${seconds.toFixed(2)}s`).join(', ');
+  const wrong = single.filter(({ name, peak, seconds }) => peak < 0.02 || peak > 0.9 || seconds > SOUNDS[name].length + 0.1);
+  return [
+    { what: 'cada som se ouve, sem estourar e no tempo previsto (pico/duração)', ok: !wrong.length, detail: list(wrong.length ? wrong : single) },
+    { what: 'todos juntos, no volume máximo, não estouram', ok: all.peak < 0.99, detail: `pico ${all.peak.toFixed(2)}` },
+    { what: 'nenhum erro ao desenhar os sons', ok: !errors.length, detail: errors.join(' | ') },
   ];
 }
 
@@ -420,13 +553,15 @@ async function main() {
         console.log(`  ${ok ? 'ok    ' : 'FALHOU'} ${what}${detail ? ` (${detail})` : ''}`);
       }
     };
-    const [normal, blocked, ...played] = await Promise.all([
+    const [normal, blocked, sounds, ...played] = await Promise.all([
       checkNormalPage(browser, url),
       checkBlockedPictures(browser, url),
+      checkSounds(browser, url),
       ...DEVICES.map((device) => play(browser, url, device)),
     ]);
     report('página normal', normal);
     report('imagens bloqueadas', blocked);
+    report('sons, desenhados fora de tempo real', sounds);
     DEVICES.forEach(({ name, context }, i) =>
       report(`${name} ${context.viewport.width}x${context.viewport.height}`, played[i]),
     );
