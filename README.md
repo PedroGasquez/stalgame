@@ -2,7 +2,7 @@
 
 Roguelite de sobrevivência contra hordas que roda no navegador. No Vale do Sótão, objetos esquecidos ganham vida: você é um Aprendiz com uma lanterna e precisa resistir por 10 minutos, juntando XP, subindo de nível e vendo o dano ir de dezenas a milhares. Mundo, nomes e arte são originais.
 
-Esta é a primeira etapa: o combate, com o herói (nas quatro classes) e as três criaturas em sprites. Você começa como Aprendiz e escolhe entre três classes (Espadachim, Mago e Arqueiro). Já existem 13 skills e três criaturas (Bulim, Novelo e Relojim). Há um campo de dia com criaturas calmas, cartas de monstro, efeitos sonoros, música, ranking de tempo e progresso guardado no aparelho. Chefe e vila ainda não existem. O plano completo está em `docs/superpowers/specs/`.
+Esta é a primeira etapa: o combate, com o herói (nas quatro classes) e as três criaturas em sprites. Você começa como Aprendiz e escolhe entre três classes (Espadachim, Mago e Arqueiro). Já existem 13 skills e três criaturas (Bulim, Novelo e Relojim). Há um campo de dia com criaturas calmas, um chefe no fim da partida (o Rei Guarda-Roupa), cartas de monstro, efeitos sonoros, música, ranking de tempo e progresso guardado no aparelho. A vila ainda não existe. O plano completo está em `docs/superpowers/specs/`.
 
 ## Como abrir o jogo no PC
 
@@ -85,6 +85,20 @@ Se a página não abrir no celular:
 - Alguns Bulins só passeiam e não machucam. Se uma dessas criaturas calmas apanha, ela e as da mesma espécie por perto ficam bravas.
 - As skills de botão que atacam têm um preparo curto: um círculo marca onde vão cair. Enquanto isso o herói anda mais devagar e não dá o ataque básico.
 
+### O Rei Guarda-Roupa
+
+Aos 7:50 o campo escurece um pouco e batem na madeira: o Rei Guarda-Roupa está chegando. Aos 8:00 ele cai do céu perto do herói, em cima da marca que aparece no chão. A barra dele fica no alto, com uma marca na metade, e uma seta na borda mostra para onde ele está quando sai da tela. Enquanto ele vive chegam menos criaturas.
+
+| Golpe | Aviso | Como escapar |
+|---|---|---|
+| Investida: corre reto até o fim de uma faixa | a faixa no chão, ele se inclina para trás e uma dobradiça range | saia de lado |
+| Chuva de cabides | círculos no chão e assobios | não fique no círculo |
+| Invocação de Novelos | as portas tremem e rangem | limpe ou corra |
+
+Depois da investida ele fica **tonto** por uns 2 segundos e leva 50% a mais de dano: é a hora de bater. Com metade da vida ele entra em **fúria**, uma vez: os intervalos diminuem, são duas investidas seguidas e mais cabides. Ao ser derrotado ele deixa XP, sucata, uma poção e sempre uma carta. A partida continua até os 10:00, e sobreviver continua sendo vitória. Se o tempo acaba com ele vivo, ele volta para o sótão.
+
+Para enfrentá-lo sem esperar 8 minutos, abra o jogo com `?teste` no fim do endereço (veja [Como medir a fluidez](#como-medir-a-fluidez-fps)) e aperte **Chamar o Rei**: começa uma partida nova, pouco antes do aviso, com um herói de nível 20 e uma classe sorteada (quem já tem classe continua com ela). Essa partida não entra no ranking, mas as cartas achadas nela são guardadas.
+
 ### Cartas e álbum
 
 Cada criatura pode, muito de vez em quando, deixar cair uma carta: uma comum ou, ainda mais rara, uma dourada. Ela cai com um feixe de luz e um som próprio, fica no chão e não é puxada: vá buscar. Há 2 espaços. Com um espaço livre, a carta encaixa na hora e já vale; senão, vai para o álbum. A mesma carta pode ocupar os dois espaços se você tiver duas cópias.
@@ -97,8 +111,11 @@ Cada criatura pode, muito de vez em quando, deixar cair uma carta: uma comum ou,
 | Novelo Dourado | ataca 20% mais rápido |
 | Relojim | +10% de dano |
 | Relojim Dourado | o golpe crítico vale o triplo em vez do dobro |
+| Rei Guarda-Roupa | recebe 12% menos dano |
 
-O **álbum** se abre na tela inicial e no fim de cada partida. Ele mostra as seis cartas (as que faltam, em silhueta, com uma pista), quantas você tem, o efeito, e deixa encaixar ou tirar. O que você mudar vale na próxima partida.
+A carta do Rei só cai dele, em 20% das derrotas; nas outras cai uma das comuns.
+
+O **álbum** se abre na tela inicial e no fim de cada partida. Ele mostra as sete cartas (as que faltam, em silhueta, com uma pista), quantas você tem, o efeito, e deixa encaixar ou tirar. O que você mudar vale na próxima partida.
 
 ### O que fica guardado
 
@@ -106,12 +123,12 @@ O álbum, as cartas encaixadas, o total de sucata e o ranking ficam guardados no
 
 ### Ranking de tempo
 
-Cada partida terminada entra no ranking guardado no aparelho: os 10 melhores no geral e os 10 de cada classe. Vale o maior tempo de sobrevivência; no empate (toda vitória é 10:00), mais mortes e depois o maior golpe. No fim da partida a sua linha aparece em destaque, com aviso de recorde quando for o caso; o ranking também se abre pela tela inicial. Partidas em que o botão **+150 criaturas** do modo de teste foi usado não contam. Não existe ranking entre jogadores pela internet.
+Cada partida terminada entra no ranking guardado no aparelho: os 10 melhores no geral e os 10 de cada classe. Vale o maior tempo de sobrevivência; no empate (toda vitória é 10:00), vem primeiro quem derrotou o Rei, depois mais mortes e depois o maior golpe. A linha de quem o derrotou leva uma coroa; os resultados de antes dele continuam valendo, sem coroa. No fim da partida a sua linha aparece em destaque, com aviso de recorde quando for o caso; o ranking também se abre pela tela inicial. Partidas em que o botão **+150 criaturas** ou **Chamar o Rei** do modo de teste foi usado não contam. Não existe ranking entre jogadores pela internet.
 
 ### Sons
 
-Todos os sons são sintetizados pelo próprio jogo, sem arquivos: golpe, crítico, itens, poção, carta caindo e carta achada, subida de nível, troca de classe, preparo, cada skill de botão e dano recebido. Eles só começam depois do primeiro toque ou tecla, porque os navegadores exigem isso. Há um limite de sons simultâneos, para uma multidão não virar barulho. 
-A música também é feita por código, com melodias próprias: um tema calmo na tela inicial, no álbum e no ranking, um tema de campo que ganha camadas conforme a horda cresce, e uma vinheta de vitória ou de derrota. Há ainda vento, pássaros e o riacho quando o herói está perto. A música tem volume próprio; vento, pássaros e riacho seguem o volume dos efeitos.
+Todos os sons são sintetizados pelo próprio jogo, sem arquivos: golpe, crítico, itens, poção, carta caindo e carta achada, subida de nível, troca de classe, preparo, cada skill de botão, dano recebido e os do Rei (as batidas do aviso, a queda, cada golpe, tonto, fúria e derrota). Eles só começam depois do primeiro toque ou tecla, porque os navegadores exigem isso. Há um limite de sons simultâneos, para uma multidão não virar barulho. 
+A música também é feita por código, com melodias próprias: um tema calmo na tela inicial, no álbum e no ranking, um tema de campo que ganha camadas conforme a horda cresce, o tema do Rei, da chegada dele até a derrota ou o fim, e uma vinheta de vitória ou de derrota. Há ainda vento, pássaros e o riacho quando o herói está perto. A música tem volume próprio; vento, pássaros e riacho seguem o volume dos efeitos.
 
 ### Classes
 
@@ -174,12 +191,12 @@ Os botões **Herói** e **Bulim**, logo abaixo, trocam o desenho entre a forma f
 | Comando | O que faz |
 |---|---|
 | `npm test` | testa as regras, a entrada e a interface |
-| `npm run smoke` | gera o build e joga nele em um navegador de verdade, em 1280x720 e em 390x844 com toque, com as três classes: tela inicial, álbum, uma carta, o progresso depois de recarregar, o preparo e a troca de classe. Também passa pelo ranking e desenha cada som e cada música fora de tempo real, medindo pico, volume médio e a emenda dos laços. Leva até dois minutos |
+| `npm run smoke` | gera o build e joga nele em um navegador de verdade, em 1280x720 e em 390x844 com toque, com as três classes: tela inicial, álbum, uma carta, o Rei, o progresso depois de recarregar, o preparo e a troca de classe. Também passa pelo ranking e desenha cada som e cada música fora de tempo real, medindo pico, volume médio e a emenda dos laços. Leva até dois minutos |
 | `npm run balance` | um jogador automático joga as sementes 1 a 40 com cada uma das três classes e as compara. Outras sementes: `npm run balance -- 41 80`. Uma classe só, com uma linha por partida: `npm run balance -- 1 20 mago` |
 
 O `smoke` precisa do Playwright instalado fora do projeto: `npm install --global playwright && playwright install chromium`. Se ele não for encontrado, rode com `NODE_PATH="$(npm root -g)"`. As capturas vão para `.smoke/`, ou para a pasta em `SMOKE_OUT`. Os fps que ele mostra só valem em uma máquina com placa de vídeo. Em uma máquina lenta ou ocupada ele passa dos dois minutos; aumente a espera com `SMOKE_PATIENCE=60000`.
 
-Com `?teste` no endereço, a página também expõe `window.__jogo` (`world`, `spawn(n)`, `fps()`, `sprites`, `measureSounds()` e `measureMusic()`).
+Com `?teste` no endereço, a página também expõe `window.__jogo` (`world`, `spawn(n)`, `callKing(classe)`, `fps()`, `sprites`, `measureSounds()` e `measureMusic()`).
 
 ## Balanceamento
 
