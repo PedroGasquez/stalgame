@@ -76,6 +76,8 @@ export function jumpToKing(w: World, classId: Exclude<ClassId, 'aprendiz'>): voi
   w.events.length = 0;
   player.hp = player.maxHp;
   w.time = KING.warnAt - LEAD;
+  // Or the minutes jumped over would count as waited, and the next creature would leave a parcel.
+  w.parcels.lastAt = w.time;
 }
 
 /**

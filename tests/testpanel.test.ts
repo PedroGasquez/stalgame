@@ -77,6 +77,8 @@ it.each(['espadachim', 'mago', 'arqueiro'] as const)('salta para antes do aviso 
   expect(w.time).toBeLessThan(KING.warnAt);
   step(w, { move: { x: 0, z: 0 }, cast: [false, false] }, 1 / 60);
   expect(w.status).toBe('playing');
+  // The wait for a parcel starts at the jump: the first creature killed would leave one at once.
+  expect(w.parcels.lastAt).toBeGreaterThan(KING.warnAt - 2);
 });
 
 describe('Vila rica', () => {
