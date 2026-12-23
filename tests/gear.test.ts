@@ -66,7 +66,8 @@ describe('sem nada comprado a partida é a mesma de antes da vila', () => {
       kingBeaten: false, kingFight: 64.86666666660767,
     }],
   ])('semente %i, %s', (seed, classId, cards, before) => {
-    expect(playMatch(seed, classId, cards)).toMatchObject(before);
+    // The parcels are left on the ground unseen: without any taken, the match is the same as before the items.
+    expect(playMatch(seed, classId, cards, undefined, { parcels: false })).toMatchObject(before);
   }, 60_000);
 });
 

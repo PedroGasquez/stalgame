@@ -174,7 +174,7 @@ function pickCard({ pending }: World, classId: ClassId, rng: () => number): numb
 }
 
 /** Plays a whole match with the real rules. The same seed and class always give the same result. */
-export function playMatch(seed: number, classId: ClassId, cards: CardId[] = [], gear?: Gear): Result {
+export function playMatch(seed: number, classId: ClassId, cards: CardId[] = [], gear?: Gear, { parcels = true } = {}): Result {
   const w = createWorld(seed, cards, gear);
   const rng = createRng(seed + 1_000_000); // its own, so its choices do not disturb the match
   // The skills are held down: they go off as soon as they are ready and have a target.
@@ -195,6 +195,8 @@ export function playMatch(seed: number, classId: ClassId, cards: CardId[] = [], 
       decideAt = w.time + REACTION;
     }
     step(w, intent, STEP);
+    // Left unseen, a match is the same as before there were items.
+    if (!parcels) w.drops = w.drops.filter((d) => d.kind !== 'embrulho');
     for (const e of w.events) if (e.type === 'cardFound') found.push(e.card);
     if (w.king) arrivedAt ??= w.time;
     if (w.kingStage === 'derrotado') fightEnd ??= w.time;

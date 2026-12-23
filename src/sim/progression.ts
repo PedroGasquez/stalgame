@@ -1,6 +1,7 @@
-import { CLASSES, HERO, LEVELING } from './data';
+import { CLASSES, HERO, LEVELING, PARCELS } from './data';
 import { CLASS_NAMES, SKILL_NAMES, STAT_NAMES } from './names';
-import type { Choice, ClassId, SkillId, Stat, World } from './types';
+import { equip, itemChoices } from './items';
+import type { Choice, ClassId, ItemId, SkillId, Stat, Vec, World } from './types';
 
 type PendingKind = World['pendingKinds'][number];
 
@@ -52,7 +53,16 @@ function classLevelChoices(w: World): Choice[] {
   );
 }
 
-function choicesFor(w: World, kind: PendingKind): Choice[] {
+/** The items of a parcel. Should they run short, attributes fill the places. */
+function parcelChoices(w: World, extra: number): Choice[] {
+  const choices = itemChoices(w, extra);
+  const stats = statChoices(w.player.classId);
+  while (choices.length < PARCELS.choices) choices.push(...stats.splice(Math.floor(w.rng() * stats.length), 1));
+  return choices;
+}
+
+/** extra: the extra levels of the items, only for 'item'. */
+function choicesFor(w: World, kind: PendingKind, extra = 0): Choice[] {
   switch (kind) {
     case 'attribute':
       return statChoices(w.player.classId);
@@ -63,13 +73,22 @@ function choicesFor(w: World, kind: PendingKind): Choice[] {
     case 'classLevel':
       return classLevelChoices(w);
     case 'item':
-      return [];
+      return parcelChoices(w, extra);
   }
 }
 
-function queue(w: World, kind: PendingKind): void {
+function queue(w: World, kind: PendingKind, extra = 0): void {
   w.pendingKinds.push(kind);
-  w.pending.push(choicesFor(w, kind));
+  w.pending.push(choicesFor(w, kind, extra));
+}
+
+/** The hero opens a parcel found at pos, whose items come with these extra levels. */
+export function openParcel(w: World, pos: Vec, extra: number): void {
+  if (w.status === 'won' || w.status === 'lost') return;
+  w.events.push({ type: 'parcelOpened', pos: { ...pos } });
+  w.parcelBonus.push(extra);
+  queue(w, 'item', extra);
+  w.status = 'choosing';
 }
 
 function grantSecondButton({ player }: World): void {
@@ -127,11 +146,13 @@ function changeClass(w: World, classId: ClassId): void {
   w.pending.unshift(choicesFor(w, 'classSkill'));
 }
 
-function apply(w: World, { id }: Choice): void {
+function apply(w: World, { id, level }: Choice): void {
   const { player } = w;
   const [type, key] = id.split(':');
   if (type === 'class') {
     changeClass(w, key as ClassId);
+  } else if (type === 'item') {
+    equip(w, key as ItemId, level!);
   } else if (type === 'stat') {
     player.stats[key as Stat]++;
     if (key === 'vigor') {
@@ -153,9 +174,9 @@ export function choose(w: World, index: number): void {
   if (w.status !== 'choosing' || !choice) return;
   w.events.length = 0;
   w.pending.shift();
-  w.pendingKinds.shift();
+  if (w.pendingKinds.shift() === 'item') w.parcelBonus.shift();
   apply(w, choice);
   // Options made while waiting in the queue may be stale by now.
-  if (w.pendingKinds.length) w.pending[0] = choicesFor(w, w.pendingKinds[0]);
+  if (w.pendingKinds.length) w.pending[0] = choicesFor(w, w.pendingKinds[0], w.parcelBonus[0]);
   else w.status = 'playing';
 }

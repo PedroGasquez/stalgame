@@ -1,8 +1,9 @@
 // Rei Guarda-Roupa: one per match, a creature of World.enemies moved by these rules instead of the horde's.
 import { cardOf } from './cards';
 import { hurtHero } from './combat';
-import { ARENA_RADIUS, CONTACT_COOLDOWN, DROPS, ENEMIES, HERO, HERO_RADIUS, KING, SPAWN } from './data';
+import { ARENA_RADIUS, CONTACT_COOLDOWN, DROPS, ENEMIES, HERO, HERO_RADIUS, KING, PARCELS, SPAWN } from './data';
 import { collect, dropItem } from './drops';
+import { dropParcel } from './items';
 import { spawnEnemy } from './enemies';
 import type { CardId, Enemy, Intent, King, KingMove, Vec, World } from './types';
 
@@ -372,4 +373,7 @@ function dropReward(w: World, at: Vec): void {
   // It is still in the air: without this a hero standing there would take a card never seen.
   w.drops.at(-1)!.wait = cardWait;
   w.events.push({ type: 'cardDrop', card, pos: { ...pos } });
+  // His parcel falls to one side of the card. It has an id of its own, after those of the horde.
+  const parcel = { x: at.x + side.x - side.z * cardAt, z: at.z + side.z + side.x * cardAt };
+  dropParcel(w, parcel, PARCELS.reiBonus, -(PARCELS.max + 1));
 }

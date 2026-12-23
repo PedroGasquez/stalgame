@@ -1,13 +1,14 @@
 import { cardOf, findCard } from './cards';
-import { ARENA_RADIUS, CARD_CHANCE, DROPS, ENEMIES } from './data';
-import { gainXp } from './progression';
+import { ARENA_RADIUS, CARD_CHANCE, DROPS, ENEMIES, PARCELS } from './data';
+import { parcelOnKill } from './items';
+import { gainXp, openParcel } from './progression';
 import type { CardId, Drop, Enemy, Vec, World } from './types';
 
 /** Applies the item's effect. The caller takes it off the ground. */
-export function collect(w: World, { kind, value, card }: Pick<Drop, 'kind' | 'value' | 'card'>): void {
+export function collect(w: World, { kind, value, card, pos }: Pick<Drop, 'kind' | 'value' | 'card'> & { pos?: Vec }): void {
   const { player } = w;
   if (kind === 'carta') return findCard(w, card!); // it has its own event
-  if (kind === 'embrulho') return;
+  if (kind === 'embrulho') return openParcel(w, pos ?? player.pos, value); // and so has a parcel
   if (kind === 'xp') gainXp(w, value);
   else if (kind === 'sucata') player.sucata += value;
   else if (player.hp > 0) player.hp = Math.min(player.maxHp, player.hp + player.maxHp * value);
@@ -23,7 +24,9 @@ function takeOldest(w: World): Drop | undefined {
 
 /** Puts an item on the ground. With the ground full, an old one is collected at once. */
 export function dropItem(w: World, kind: Drop['kind'], value: number, pos: Vec, card?: CardId): void {
-  const oldest = w.drops.length >= DROPS.maxOnGround ? takeOldest(w) : undefined;
+  // Parcels do not count.
+  const full = w.drops.length >= DROPS.maxOnGround && w.drops.filter((d) => d.kind !== 'embrulho').length >= DROPS.maxOnGround;
+  const oldest = full ? takeOldest(w) : undefined;
   if (oldest) collect(w, oldest);
   w.drops.push({ id: w.nextId++, kind, value, pos, pulled: false, ...(card && { card }) });
 }
@@ -55,6 +58,7 @@ export function spawnDrops(w: World, e: Enemy): void {
     dropItem(w, 'carta', 0, pos, card);
     w.events.push({ type: 'cardDrop', card, pos: { ...pos } });
   }
+  parcelOnKill(w, e);
 }
 
 /** Catches the items near the hero, moves the caught ones and collects those that arrive. */
@@ -64,9 +68,10 @@ export function updateDrops(w: World, dt: number): void {
     const dx = hero.x - drop.pos.x;
     const dz = hero.z - drop.pos.z;
     let distance = Math.hypot(dx, dz);
-    if (drop.kind === 'carta') {
+    if (drop.kind === 'carta' || drop.kind === 'embrulho') {
       if (drop.wait && drop.wait > 0) drop.wait -= dt;
-      if ((drop.wait ?? 0) > 0 || distance > DROPS.cardPickupRadius) return true;
+      const near = drop.kind === 'carta' ? DROPS.cardPickupRadius : PARCELS.pickupRadius;
+      if ((drop.wait ?? 0) > 0 || distance > near) return true;
       collect(w, drop);
       return false;
     }
