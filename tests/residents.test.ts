@@ -270,6 +270,24 @@ describe('createResidents', () => {
     expect(after.filter((place, i) => place !== before[i]).length).toBe(1);
   });
 
+  it('cada um recebe a luz do seu lugar, ou todos a mesma', async () => {
+    const scene = new THREE.Scene();
+    const residents = createResidents(scene, renderer, async ([, sheet]) => ({ sheet, texture: new THREE.Texture() }) as SheetArt);
+    await residents.ready;
+    const lit = () => {
+      const tints = new Set<string>();
+      scene.traverse((it) => {
+        const tint = (it as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material?.uniforms?.tint?.value as THREE.Color | undefined;
+        if (tint) tints.add(tint.toArray().map((part) => part.toFixed(2)).join());
+      });
+      return [...tints].sort();
+    };
+    residents.tint((x, z, out) => out.setRGB(x, 0, z));
+    expect(lit()).toEqual(RESIDENTS.map((id) => [posOf(id).x, 0, posOf(id).z].map((part) => part.toFixed(2)).join()).sort());
+    residents.tint(new THREE.Color(1, 0.5, 0.25));
+    expect(lit()).toEqual(['1.00,0.50,0.25']);
+  });
+
   it('sai da cena e devolve tudo, também o que chegar depois', async () => {
     const scene = new THREE.Scene();
     const texture = new THREE.Texture();

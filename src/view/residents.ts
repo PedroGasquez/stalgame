@@ -254,7 +254,7 @@ const MIDDLE: Record<Fighter, number> = { espadachim: 0.72, mago: 0.4, arqueiro:
 // ---------------------------------------------------------------- everybody
 
 /** Somebody made of shapes until his pictures arrive. ahead is how much nearer to the camera he seems to stand. */
-type Resident = { id: ResidentId; pos: Vec; facing: Facing; shape: THREE.Mesh; ahead: number; art?: { batches: SpriteBatch[]; texture: THREE.Texture } };
+type Resident = { id: ResidentId; pos: Vec; facing: Facing; shape: THREE.Mesh; ahead: number; tint: THREE.Color; art?: { batches: SpriteBatch[]; texture: THREE.Texture } };
 
 /** The same pictures in the same place, for somebody who stands that much nearer to the camera. */
 const nearer = (sheet: Sheet, ahead: number): Sheet => ({
@@ -282,9 +282,8 @@ export function createResidents(
   const people: Resident[] = RESIDENTS.map((id) => {
     const shape = new THREE.Mesh(mergeGeometries(SHAPES[id]()), solid);
     scene.add(shape);
-    return { id, pos: PLACE[id], facing: 0, shape, ahead: id === 'dedal' ? AHEAD : 0 };
+    return { id, pos: PLACE[id], facing: 0, shape, ahead: id === 'dedal' ? AHEAD : 0, tint: new THREE.Color(1, 1, 1) };
   });
-  const tint = new THREE.Color(1, 1, 1);
   const spot: Vec = { x: 0, z: 0 };
   let time = 0;
   let speaker: PlaceId | null = null;
@@ -299,7 +298,7 @@ export function createResidents(
     }
     const batchOf = (ahead: number) => {
       const material = creatureMaterial(texture, renderer.getContext().getContextAttributes()?.antialias ?? false);
-      material.uniforms.tint.value = tint;
+      material.uniforms.tint.value = person.tint;
       return new SpriteBatch(scene, nearer(sheet, ahead), 1, material);
     };
     person.art = { batches: [batchOf(person.ahead)], texture };
@@ -346,8 +345,13 @@ export function createResidents(
     ready,
     /** How high something must be to stay over the head of each one. */
     top: Object.fromEntries(PLACES.map(({ id }) => [id, PICTURES[id as ResidentId]?.[1].top ?? 0])) as Record<PlaceId, number>,
-    /** The light of the hour over their pictures, multiplied. */
-    tint: (color: THREE.Color) => void tint.copy(color),
+    /** The light over their pictures, multiplied: the same for everybody, or what reaches the place of each one. */
+    tint(light: THREE.Color | ((x: number, z: number, out: THREE.Color) => void)): void {
+      for (const { pos, tint } of people) {
+        if (light instanceof THREE.Color) tint.copy(light);
+        else light(pos.x, pos.z, tint);
+      }
+    },
     /** Once in each picture of the village. */
     draw(state: VillageState, dt: number, hero: Vec): void {
       time += dt;
