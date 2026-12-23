@@ -547,7 +547,10 @@ describe('o Rei na tela', () => {
   const fight = (hp: number = ENEMIES.rei.hp) => {
     w.kingStage = 'luta';
     w.enemies.push({ id: 900, kind: 'rei', pos: { x: 3, z: 0 }, hp, maxHp: ENEMIES.rei.hp, timer: 0, contactTimer: 0, calm: false });
-    w.king = { enemyId: 900, move: 'anda', left: 1, time: 1, dir: { x: 0, z: 1 }, from: { x: 3, z: 0 }, rage: false };
+    w.king = {
+      enemyId: 900, move: 'anda', left: 1, time: 1, dir: { x: 0, z: 1 }, from: { x: 3, z: 0 }, rage: false,
+      length: 15, last: null, charges: 0, struck: false, toThrow: 0, throwTimer: 0,
+    };
   };
 
   beforeEach(() => {
