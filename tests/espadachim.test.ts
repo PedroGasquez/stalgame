@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SKILLS } from '../src/sim/data';
+import { ENEMIES, SKILLS } from '../src/sim/data';
 import { spawnEnemy } from '../src/sim/enemies';
 import { updateSkills } from '../src/sim/skills';
 import type { EnemyKind, GameEvent, Intent, SkillId, World } from '../src/sim/types';
@@ -68,6 +68,19 @@ describe('Redemoinho', () => {
     const hit = hitIds(run(w, DT));
     expect(hit).toEqual([close.id, edge.id]);
     expect(hit).not.toContain(out.id);
+  });
+
+  it('dispara assim que o corpo de alguém vivo entra no giro, nem antes', () => {
+    for (const kind of ['bulim', 'novelo', 'relojim'] as const) {
+      const w = world({ redemoinho: 1 });
+      const reach = SKILLS.redemoinho.radius + ENEMIES[kind].radius;
+      const e = sturdy(w, reach + 0.01, 0, kind);
+      sturdy(w, 1).hp = 0;
+      expect(run(w, 1)).toEqual([]);
+      expect(w.player.cooldowns.redemoinho ?? 0).toBe(0);
+      e.pos.x = reach - 0.01;
+      expect(hitIds(run(w, DT))).toEqual([e.id]);
+    }
   });
 
   it('bate mais forte a cada nível, a cada 3 s', () => {

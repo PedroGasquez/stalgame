@@ -1,7 +1,7 @@
 import { nearestEnemy } from '../combat';
-import { SKILLS } from '../data';
+import { ENEMIES, SKILLS } from '../data';
 import type { ButtonSkillId, World } from '../types';
-import { announce, buffActive, EPSILON, hitAround, ready, throwProjectile } from './shared';
+import { announce, buffActive, distance, EPSILON, hitAround, ready, throwProjectile } from './shared';
 
 /** Damage multiplier of a skill at the level the hero has it. */
 function multOf(w: World, skill: 'redemoinho' | 'pancada' | 'muralha'): number {
@@ -10,9 +10,11 @@ function multOf(w: World, skill: 'redemoinho' | 'pancada' | 'muralha'): number {
 }
 
 function updateRedemoinho(w: World): void {
+  if (!ready(w, 'redemoinho')) return;
   const { pos } = w.player;
   const { radius, push } = SKILLS.redemoinho;
-  if (!ready(w, 'redemoinho') || !nearestEnemy(w, pos, radius)) return;
+  // By the body, like the hit itself.
+  if (!w.enemies.some((e) => e.hp > 0 && distance(e.pos, pos) <= radius + ENEMIES[e.kind].radius)) return;
   announce(w, 'redemoinho', pos);
   hitAround(w, pos, radius, multOf(w, 'redemoinho'), push);
 }
