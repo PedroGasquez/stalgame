@@ -10,6 +10,8 @@ import { castProgress, createCastFx, THREAD } from './castfx';
 import { CLASS_CHANGE, createCeremony, NAME_AT } from './ceremony';
 import { createField } from './ground';
 import { createKing } from './king';
+import { createKingFx } from './kingfx';
+import { KING_PICTURES } from './kingmarks';
 import { Pace } from './pace';
 import { addLight, HAZE } from './light';
 import { LOOK, MarkBatch } from './marks';
@@ -111,7 +113,6 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   });
   const field = createField(scene, isPhone);
   const pace = new Pace();
-  const king = createKing(scene, renderer);
 
   const flat = (g: THREE.BufferGeometry) => g.rotateX(-Math.PI / 2);
   const flashing = flashMaterial();
@@ -131,6 +132,8 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const marks = new MarkBatch(scene, 360, 3);
   const behind = new MarkBatch(scene, 32, HERO_ORDER - 2, false);
   const over = new MarkBatch(scene, 140, HERO_ORDER + 3);
+  /** What the Rei does, over the other marks. */
+  const danger = new MarkBatch(scene, 260, 4, true, KING_PICTURES);
   const ribbons = new RibbonBatch(scene, 24);
   const particles = new Batch(scene, box(), plain, 700);
 
@@ -279,6 +282,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const fx = createSkillFx(scene, kit);
   const castFx = createCastFx(kit);
   const ceremony = createCeremony(kit);
+  const kingFx = createKingFx(kit, danger, createKing(scene, renderer));
   const cards = createCardDrops(scene, kit, upload);
 
   /** A quick streak of light from the lantern to where the hit landed. */
@@ -316,6 +320,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
 
   /** Remembers where everything was, so that a frame can fall between two steps. */
   function beforeStep(w: World): void {
+    kingFx.beforeStep(w);
     heroBefore.x = w.player.pos.x;
     heroBefore.z = w.player.pos.z;
     for (const e of w.enemies) {
@@ -327,6 +332,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
 
   /** Turns the events of the latest step into effects. */
   function afterStep(w: World): void {
+    kingFx.afterStep(w);
     for (const e of w.events) {
       switch (e.type) {
         case 'attack': {
@@ -408,8 +414,8 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   // -------------------------------------------------------------- drawing
 
   function drawCreature(e: Enemy, alpha: number, dt: number): void {
+    if (e.kind === 'rei' || kingFx.isFlying(e)) return; // both are drawn by kingfx.ts
     const view = viewOf(e);
-    if (e.kind === 'rei') return king.draw({ ...e.pos, high: 0, yaw: Math.atan2(heroNow.x - e.pos.x, heroNow.z - e.pos.z), move: 'anda', progress: 0, walk: 0, rage: false, flash: 0 });
     view.age += dt;
     view.flash = Math.max(0, view.flash - dt / FLASH_TIME);
     const { rest, dash, speed, radius } = ENEMIES[e.kind];
@@ -678,6 +684,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     fx.draw(w, heroNow, heroMoved, alpha, dt, w.status === 'playing' ? dt : 0);
     castFx.draw(w, heroNow, alpha, dt);
     ceremony.draw(heroNow, dt);
+    kingFx.draw(w, alpha, dt, flashLimit());
     puffSteam(w, dt);
     drawEffects(dt);
     for (const kind of KINDS) {
@@ -686,7 +693,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     }
     for (const kind of DROP_KINDS) drops[kind].flush();
     cards.flush();
-    for (const batch of [shadows, marks, behind, over, ribbons, particles]) batch.flush();
+    for (const batch of [shadows, marks, danger, behind, over, ribbons, particles]) batch.flush();
     placeCamera(dt);
     field.update(dt, heroNow);
     if (pace.frame(performance.now())) resize();
@@ -726,7 +733,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     cameraFollows = false;
     heroArt.loaded?.reset();
     held.reset();
-    for (const part of [fx, castFx, ceremony, totals]) part.clear();
+    for (const part of [fx, castFx, ceremony, kingFx, totals]) part.clear();
   }
 
   resize();
@@ -743,5 +750,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     celebrating: ceremony.celebrating,
     /** Ends it at once. */
     skipCelebration: ceremony.skip,
+    /** How many marks of danger of the Rei the last frame drew, for the tests. */
+    dangers: kingFx.dangers,
   };
 }

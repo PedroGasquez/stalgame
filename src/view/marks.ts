@@ -52,7 +52,18 @@ export const LOOK = {
   rays: 22,
 } as const;
 
-const VERTEX = /* glsl */ `
+/** What a batch can show: painters written in GLSL, and the number of the look that each of them paints. */
+export type Pictures = {
+  painters: string;
+  looks: Record<string, number>;
+  /** Looks below this number lie on the ground, and whoever stands on them does it up to the knees. */
+  wading?: number;
+};
+
+/** How much nearer, in units, the depth of those looks is. On the screen they stay where they are. */
+const WADE = 1;
+
+const vertex = ({ wading = 0 }: Pictures) => /* glsl */ `
   attribute vec3 tone;
   attribute vec4 mark; // look, at, strength, extra
   varying vec2 vAt;
@@ -62,11 +73,15 @@ const VERTEX = /* glsl */ `
     vAt = position.xz;
     vTone = tone;
     vMark = mark;
-    gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+    vec4 seen = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * seen;
+    vec4 nearer = projectionMatrix * (seen + vec4(0.0, 0.0, ${WADE.toFixed(2)}, 0.0));
+    if (mark.x < ${wading.toFixed(1)}) gl_Position.z = nearer.z / nearer.w * gl_Position.w;
   }
 `;
 
-const FRAGMENT = /* glsl */ `
+/** What the painters have at hand. */
+const TOOLS = /* glsl */ `
   varying vec2 vAt;
   flat varying vec3 vTone;
   flat varying vec4 vMark;
@@ -101,7 +116,9 @@ const FRAGMENT = /* glsl */ `
     float f = (s - id) * TURN / n;
     return r * vec2(sin(f), cos(f));
   }
+`;
 
+const COMMON = /* glsl */ `
   void slash() {
     float q = (a / extra + 1.0) * 0.5;
     float head = easeOut(min(1.0, t / 0.5 + 0.25)) * 1.02;
@@ -450,7 +467,9 @@ const FRAGMENT = /* glsl */ `
   void shade() {
     lay(tone, smoothstep(t * 0.6, t * 2.6, r));
   }
+`;
 
+const fragment = ({ painters, looks }: Pictures) => /* glsl */ `${TOOLS}${painters}
   void main() {
     // Mixed as the screen shows them, so that a half faded mark is half as strong.
     tone = linearToOutputTexel(vec4(vTone, 1.0)).rgb;
@@ -461,29 +480,7 @@ const FRAGMENT = /* glsl */ `
     extra = vMark.w;
     px = 0.6 * length(fwidth(vAt));
     int look = int(vMark.x + 0.5);
-    if (look == ${LOOK.slash}) slash();
-    else if (look == ${LOOK.blades}) blades();
-    else if (look == ${LOOK.wave}) wave();
-    else if (look == ${LOOK.cracks}) cracks();
-    else if (look == ${LOOK.flash}) flash();
-    else if (look == ${LOOK.moon}) moon();
-    else if (look == ${LOOK.seam}) seam();
-    else if (look == ${LOOK.wind}) wind();
-    else if (look == ${LOOK.streak}) streak();
-    else if (look == ${LOOK.glow}) glow();
-    else if (look == ${LOOK.ring}) ring();
-    else if (look == ${LOOK.lace}) lace();
-    else if (look == ${LOOK.hoopSwords}) hoopSwords();
-    else if (look == ${LOOK.hoopFlames}) hoopFlames();
-    else if (look == ${LOOK.hoopFeathers}) hoopFeathers();
-    else if (look == ${LOOK.target}) target();
-    else if (look == ${LOOK.beam}) beam();
-    else if (look == ${LOOK.star}) star();
-    else if (look == ${LOOK.fire}) fire();
-    else if (look == ${LOOK.firefly}) firefly();
-    else if (look == ${LOOK.scorch}) scorch();
-    else if (look == ${LOOK.rays}) rays();
-    else shade();
+    ${Object.entries(looks).map(([paint, look]) => `if (look == ${look}) ${paint}();`).join('\n    else ')}
     if (max(cover, light.r + light.g + light.b) < 0.004) discard;
     gl_FragColor = vec4(light * vMark.z, min(1.0, cover * min(1.0, vMark.z)));
   }
@@ -497,7 +494,10 @@ export class MarkBatch {
   private count = 0;
 
   /** depthTest off draws over everything that came before. */
-  constructor(scene: THREE.Scene, private readonly max: number, order: number, depthTest = true) {
+  constructor(
+    scene: THREE.Scene, private readonly max: number, order: number, depthTest = true,
+    pictures: Pictures = { painters: COMMON, looks: LOOK },
+  ) {
     const square = new THREE.BufferGeometry();
     square.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0, 1], 3));
     square.setIndex([0, 1, 2, 2, 1, 3]);
@@ -506,8 +506,8 @@ export class MarkBatch {
     square.setAttribute('tone', this.tone);
     square.setAttribute('mark', this.mark);
     const material = new THREE.ShaderMaterial({
-      vertexShader: VERTEX,
-      fragmentShader: FRAGMENT,
+      vertexShader: vertex(pictures),
+      fragmentShader: fragment(pictures),
       transparent: true,
       depthTest,
       depthWrite: false,
