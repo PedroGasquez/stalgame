@@ -251,7 +251,7 @@ describe('criaturas', () => {
       max = Math.max(max, w.enemies.length);
     });
     expect(max).toBe(300);
-  });
+  }, 30_000); // long to simulate, and about the count, not the speed
 
   it('Novelo não aparece antes de 60 s', () => {
     const w = createWorld(1);
