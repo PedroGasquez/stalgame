@@ -1,11 +1,14 @@
-import { HERO, LEVELING } from './data';
-import { SKILL_NAMES, STAT_NAMES } from './names';
-import type { Choice, Player, SkillId, Stat, World } from './types';
+import { CLASSES, HERO, LEVELING } from './data';
+import { CLASS_NAMES, SKILL_NAMES, STAT_NAMES } from './names';
+import type { Choice, ClassId, SkillId, Stat, World } from './types';
 
 type PendingKind = World['pendingKinds'][number];
 
-/** Automatic skills that a class level can teach. */
-const LEARNABLE: SkillId[] = ['fagulhas', 'vagalumes'];
+/** In the order the player sees them. */
+const NEW_CLASSES: ClassId[] = ['espadachim', 'mago', 'arqueiro'];
+
+/** Attributes that do nothing but scale damage, so only the classes built on them use them. */
+const DAMAGE_STATS: Stat[] = ['forca', 'mente'];
 
 export function baseXpToNext(level: number): number {
   return Math.round(LEVELING.baseXp * LEVELING.baseGrowth ** (level - 1));
@@ -15,20 +18,25 @@ export function classXpToNext(level: number): number {
   return Math.round(LEVELING.classXp * LEVELING.classGrowth ** (level - 1));
 }
 
-/** One option per attribute the class uses: Força does nothing for a Mago. */
-const statChoices = ({ classId }: Player): Choice[] =>
+const uses = (classId: ClassId, stat: Stat) =>
+  !DAMAGE_STATS.includes(stat) || CLASSES[classId].stat === stat;
+
+/** One option per attribute the class uses. */
+const statChoices = (classId: ClassId): Choice[] =>
   (Object.keys(STAT_NAMES) as Stat[])
-    .filter((stat) => stat !== 'forca' || classId !== 'mago')
+    .filter((stat) => uses(classId, stat))
     .map((stat) => ({ id: `stat:${stat}`, kind: 'stat', label: `${STAT_NAMES[stat]} +1` }));
+
+/** One option per automatic skill of the class still to learn. */
+const learnChoices = ({ player }: World): Choice[] =>
+  CLASSES[player.classId].autos
+    .filter((id) => player.skills[id] === undefined)
+    .map((id) => ({ id: `skill:${id}`, kind: 'skill', label: `Aprender ${SKILL_NAMES[id]}` }));
 
 /** Distinct random options among new skills, upgrades and attributes. */
 function classLevelChoices(w: World): Choice[] {
-  const { skills } = w.player;
-  const pool = statChoices(w.player);
-  for (const id of LEARNABLE) {
-    if (skills[id] !== undefined) continue;
-    pool.push({ id: `skill:${id}`, kind: 'skill', label: `Aprender ${SKILL_NAMES[id]}` });
-  }
+  const { classId, skills } = w.player;
+  const pool = [...statChoices(classId), ...learnChoices(w)];
   for (const [id, level] of Object.entries(skills) as [SkillId, number][]) {
     if (level >= LEVELING.maxSkillLevel) continue;
     pool.push({
@@ -45,9 +53,16 @@ function classLevelChoices(w: World): Choice[] {
 }
 
 function choicesFor(w: World, kind: PendingKind): Choice[] {
-  if (kind === 'attribute') return statChoices(w.player);
-  if (kind === 'classLevel') return classLevelChoices(w);
-  return [{ id: 'class:mago', kind: 'class', label: 'Virar Mago' }];
+  switch (kind) {
+    case 'attribute':
+      return statChoices(w.player.classId);
+    case 'class':
+      return NEW_CLASSES.map((id) => ({ id: `class:${id}`, kind: 'class', label: `Virar ${CLASS_NAMES[id]}` }));
+    case 'classSkill':
+      return learnChoices(w);
+    case 'classLevel':
+      return classLevelChoices(w);
+  }
 }
 
 function queue(w: World, kind: PendingKind): void {
@@ -55,10 +70,10 @@ function queue(w: World, kind: PendingKind): void {
   w.pending.push(choicesFor(w, kind));
 }
 
-function grantCircle(w: World): void {
-  const { player } = w;
-  if (player.classId !== 'mago' || player.classLevel < LEVELING.secondButtonAtClassLevel) return;
-  player.skills.circuloDeVelas ??= 1;
+function grantSecondButton({ player }: World): void {
+  const second = CLASSES[player.classId].buttons[1];
+  if (!second || player.classLevel < LEVELING.secondButtonAtClassLevel) return;
+  player.skills[second] ??= 1;
 }
 
 function gainBaseLevels(w: World): void {
@@ -68,7 +83,6 @@ function gainBaseLevels(w: World): void {
     player.baseLevel++;
     player.hp = Math.min(player.maxHp, player.hp + player.maxHp * LEVELING.baseHeal);
     w.events.push({ type: 'levelUp', track: 'base' });
-    if (player.baseLevel === 5) queue(w, 'class');
     queue(w, 'attribute');
   }
 }
@@ -79,9 +93,8 @@ function gainClassLevels(w: World): void {
     player.classXp -= classXpToNext(player.classLevel);
     player.classLevel++;
     w.events.push({ type: 'levelUp', track: 'class' });
-    grantCircle(w);
-    // The Aprendiz gets these choices all at once, when changing class.
-    if (player.classId !== 'aprendiz') queue(w, 'classLevel');
+    grantSecondButton(w);
+    queue(w, player.classLevel === LEVELING.changeAtClassLevel ? 'class' : 'classLevel');
   }
 }
 
@@ -95,21 +108,27 @@ export function gainXp(w: World, amount: number): void {
   if (w.pending.length) w.status = 'choosing';
 }
 
-function becomeMago(w: World): void {
+function changeClass(w: World, classId: ClassId): void {
   const { player } = w;
-  player.classId = 'mago';
-  player.stats.mente += player.stats.forca - HERO.startingStat;
-  player.stats.forca = HERO.startingStat;
-  player.skills.chuvaDeBrasas = 1;
-  grantCircle(w);
-  for (let level = 2; level <= player.classLevel; level++) queue(w, 'classLevel');
+  const { stat: main, buttons } = CLASSES[classId];
+  player.classId = classId;
+  for (const stat of DAMAGE_STATS) {
+    if (uses(classId, stat)) continue;
+    player.stats[main] += player.stats[stat] - HERO.startingStat;
+    player.stats[stat] = HERO.startingStat;
+  }
+  player.skills[buttons[0]] = 1;
+  grantSecondButton(w);
+  // Ahead of everything already waiting.
+  w.pendingKinds.unshift('classSkill');
+  w.pending.unshift(choicesFor(w, 'classSkill'));
 }
 
 function apply(w: World, { id }: Choice): void {
   const { player } = w;
   const [type, key] = id.split(':');
   if (type === 'class') {
-    becomeMago(w);
+    changeClass(w, key as ClassId);
   } else if (type === 'stat') {
     player.stats[key as Stat]++;
     if (key === 'vigor') {
@@ -126,9 +145,9 @@ function apply(w: World, { id }: Choice): void {
 export function choose(w: World, index: number): void {
   const choice = w.pending[0]?.[index];
   if (w.status !== 'choosing' || !choice) return;
-  apply(w, choice);
   w.pending.shift();
   w.pendingKinds.shift();
+  apply(w, choice);
   // Options made while waiting in the queue may be stale by now.
   if (w.pendingKinds.length) w.pending[0] = choicesFor(w, w.pendingKinds[0]);
   else w.status = 'playing';
