@@ -4,7 +4,7 @@ import type { ButtonSkillId, ClassId, GameEvent } from './sim/types';
 
 export type SoundName =
   | 'golpe' | 'critico' | 'item' | 'sucata' | 'pocao' | 'cartaCaiu' | 'carta'
-  | 'nivel' | 'nivelClasse' | 'classe' | 'conjura' | 'dano' | 'vitoria' | 'derrota'
+  | 'nivel' | 'nivelClasse' | 'classe' | 'conjura' | 'dano'
   | ButtonSkillId;
 
 /** Sounds playing at once, whatever the size of the crowd. */
@@ -23,7 +23,7 @@ type Tone = {
 type Noise = Omit<Tone, 'type'> & { filter?: BiquadFilterType; q?: number };
 
 /** Draws one sound from the time it starts. */
-type Kit = {
+export type Kit = {
   tone(t: Tone): void;
   noise(n: Noise): void;
   /** A tine of a music box: the note and a short, out of tune overtone. */
@@ -44,7 +44,7 @@ type Sound = {
   play(k: Kit, step: number): void;
 };
 
-const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
+export const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 /** The steps the XP climbs while it keeps coming. */
 const PENTATONIC = [0, 2, 4, 7, 9, 12, 14, 16];
 
@@ -190,20 +190,6 @@ export const SOUNDS: Record<SoundName, Sound> = {
       k.noise({ filter: 'lowpass', freq: 450, decay: 0.12, gain: 0.26 });
     },
   },
-  vitoria: {
-    length: 2.3, gap: 1, max: 1, important: true,
-    play: (k) => {
-      [72, 76, 79, 84, 79, 84].forEach((note, i) => k.bell(note, i * 0.19, 1.1, 0.13));
-      for (const note of [48, 60]) k.wood(note, 0.95, 0.14, 0.8);
-    },
-  },
-  derrota: {
-    length: 2.4, gap: 1, max: 1, important: true,
-    play: (k) => {
-      [72, 68, 65, 60].forEach((note, i) => k.bell(note, i * 0.34, 1.2, 0.1));
-      k.tone({ freq: hz(48), to: hz(44), at: 0.9, attack: 0.3, decay: 1.1, gain: 0.11 });
-    },
-  },
 };
 
 // ------------------------------------------------------------------ synthesis
@@ -237,7 +223,7 @@ function glide(param: AudioParam, from: number, to: number | undefined, start: n
 }
 
 /** tuned multiplies the pitch of the tones. */
-function kit(ctx: BaseAudioContext, out: AudioNode, t0: number, tuned = 1): Kit {
+export function kit(ctx: BaseAudioContext, out: AudioNode, t0: number, tuned = 1): Kit {
   const tone = ({ freq, to, type = 'sine', at = 0, attack = 0.004, decay, gain }: Tone) => {
     const start = t0 + at;
     const osc = ctx.createOscillator();
@@ -292,7 +278,7 @@ function mixer(ctx: BaseAudioContext): GainNode {
 }
 
 /** 0 to 100 on the slider, finer at the quiet end. */
-const loudness = (volume: number) => (volume / 100) ** 2 * 1.5;
+export const loudness = (volume: number) => (volume / 100) ** 2 * 1.5;
 
 // ------------------------------------------------------------------ limits
 
@@ -388,15 +374,11 @@ export function createSound(make: () => AudioContext = () => new AudioContext())
   let lastItem = -Infinity;
   const voices = createVoices();
 
-  /** Silent and asleep while the tab is hidden or the sound is off. */
+  /** Silent while the sound is off; the whole context sleeps while the tab is hidden. */
   function wake(): void {
+    if (!enabled || hidden) voices.clear();
     if (!ctx) return;
-    if (enabled && !hidden) {
-      void ctx.resume().catch(() => {});
-    } else {
-      voices.clear();
-      void ctx.suspend().catch(() => {});
-    }
+    void (hidden ? ctx.suspend() : ctx.resume()).catch(() => {});
   }
 
   function play(name: SoundName): boolean {
@@ -434,6 +416,8 @@ export function createSound(make: () => AudioContext = () => new AudioContext())
       if (ctx.state !== 'running') wake();
     },
     play,
+    /** The one context of the page, for the music too. Absent before the first gesture. */
+    context: (): AudioContext | undefined => ctx,
     /** The events of one step, or of one choice. */
     events(events: GameEvent[]): void {
       for (const e of events) {

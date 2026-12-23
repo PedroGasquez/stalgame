@@ -2,7 +2,7 @@
 
 Roguelite de sobrevivência contra hordas que roda no navegador. No Vale do Sótão, objetos esquecidos ganham vida: você é um Aprendiz com uma lanterna e precisa resistir por 10 minutos, juntando XP, subindo de nível e vendo o dano ir de dezenas a milhares. Mundo, nomes e arte são originais.
 
-Esta é a primeira etapa: o combate, com o herói e o Bulim em sprite e as outras criaturas em formas provisórias. Você começa como Aprendiz e escolhe entre três classes (Espadachim, Mago e Arqueiro). Já existem 13 skills e três criaturas (Bulim, Novelo e Relojim). Há um campo de dia com criaturas calmas, cartas de monstro, efeitos sonoros e progresso guardado no aparelho. Chefe, vila e música ainda não existem. O plano completo está em `docs/superpowers/specs/`.
+Esta é a primeira etapa: o combate, com o herói e o Bulim em sprite e as outras criaturas em formas provisórias. Você começa como Aprendiz e escolhe entre três classes (Espadachim, Mago e Arqueiro). Já existem 13 skills e três criaturas (Bulim, Novelo e Relojim). Há um campo de dia com criaturas calmas, cartas de monstro, efeitos sonoros, música, ranking de tempo e progresso guardado no aparelho. Chefe e vila ainda não existem. O plano completo está em `docs/superpowers/specs/`.
 
 ## Como abrir o jogo no PC
 
@@ -70,7 +70,8 @@ Se a página não abrir no celular:
 | Escolher carta | 1 a 4, ou clique | toque |
 | Escolher a classe | 1 a 3, ou clique | toque |
 | Pausar | Esc, ou o botão no canto | botão no canto |
-| Começar, abrir o álbum | Enter ou clique (Tab troca de botão) | toque |
+| Começar, abrir o álbum ou o ranking | Enter ou clique (Tab troca de botão) | toque |
+| Ligar e desligar o som na tela inicial | clique no botão de som | toque |
 | Encaixar e tirar cartas | Tab e Enter, ou clique; Esc volta | toque |
 | Fechar a carta achada | Esc, ou clique | toque |
 | Pular a cena da troca de classe | qualquer tecla | toque |
@@ -79,7 +80,8 @@ Se a página não abrir no celular:
 - Criaturas soltam XP (cristais), sucata e, às vezes, uma poção. Passe perto para recolher.
 - O mesmo XP enche duas barras. Cada nível de **base** dá 1 ponto de atributo. Cada nível de **classe** dá uma escolha entre 3 reforços: atributos, aprender uma skill ou melhorar uma que você já tem, até o nível 5.
 - No nível de classe 10, pouco depois de 2 minutos, você escolhe a classe. Ela vale até o fim da partida.
-- A pausa tem opções para menos números, sem tremor, menos brilho, ligar os sons e o volume deles. Trocar de aba pausa o jogo e cala os sons.
+- A pausa tem opções para menos números, sem tremor, menos brilho, e liga e ajusta separadamente os efeitos e a música. Trocar de aba pausa o jogo e cala tudo.
+- No alto, à esquerda, a janela do herói mostra a classe, a vida, a XP de base e de classe com porcentagem e as cartas encaixadas. Logo abaixo aparecem avisos curtos do que você pegou.
 - Alguns Bulins só passeiam e não machucam. Se uma dessas criaturas calmas apanha, ela e as da mesma espécie por perto ficam bravas.
 - As skills de botão que atacam têm um preparo curto: um círculo marca onde vão cair. Enquanto isso o herói anda mais devagar e não dá o ataque básico.
 
@@ -100,11 +102,16 @@ O **álbum** se abre na tela inicial e no fim de cada partida. Ele mostra as sei
 
 ### O que fica guardado
 
-O álbum, as cartas encaixadas e o total de sucata ficam guardados no próprio navegador (`localStorage`, na chave `stalgame.save`), e as opções da pausa em `stalgame.options`. Cada carta é guardada na hora em que é achada, e a sucata conforme é recolhida: morrer ou fechar a página não apaga nada. Não há conta nem servidor, então outro aparelho ou outro navegador começa do zero, e limpar os dados do site apaga o progresso. O endereço também conta: o que foi guardado em `localhost` não aparece no endereço "Network". Se o navegador não deixar guardar (por exemplo, em uma página isolada dentro de outra), o jogo funciona igual, mas o álbum dura só até a página ser fechada, e ele avisa.
+O álbum, as cartas encaixadas, o total de sucata e o ranking ficam guardados no próprio navegador (`localStorage`, na chave `stalgame.save`), e as opções da pausa em `stalgame.options`. Cada carta é guardada na hora em que é achada, e a sucata conforme é recolhida: morrer ou fechar a página não apaga nada. Não há conta nem servidor, então outro aparelho ou outro navegador começa do zero, e limpar os dados do site apaga o progresso. O endereço também conta: o que foi guardado em `localhost` não aparece no endereço "Network". Se o navegador não deixar guardar (por exemplo, em uma página isolada dentro de outra), o jogo funciona igual, mas o álbum dura só até a página ser fechada, e ele avisa.
+
+### Ranking de tempo
+
+Cada partida terminada entra no ranking guardado no aparelho: os 10 melhores no geral e os 10 de cada classe. Vale o maior tempo de sobrevivência; no empate (toda vitória é 10:00), mais mortes e depois o maior golpe. No fim da partida a sua linha aparece em destaque, com aviso de recorde quando for o caso; o ranking também se abre pela tela inicial. Partidas em que o botão **+150 criaturas** do modo de teste foi usado não contam. Não existe ranking entre jogadores pela internet.
 
 ### Sons
 
-Todos os sons são sintetizados pelo próprio jogo, sem arquivos: golpe, crítico, itens, poção, carta caindo e carta achada, subida de nível, troca de classe, preparo, cada skill de botão, dano recebido e o fim da partida. Eles só começam depois do primeiro toque ou tecla, porque os navegadores exigem isso. Há um limite de sons simultâneos, para uma multidão não virar barulho. A música fica para depois.
+Todos os sons são sintetizados pelo próprio jogo, sem arquivos: golpe, crítico, itens, poção, carta caindo e carta achada, subida de nível, troca de classe, preparo, cada skill de botão e dano recebido. Eles só começam depois do primeiro toque ou tecla, porque os navegadores exigem isso. Há um limite de sons simultâneos, para uma multidão não virar barulho. 
+A música também é feita por código, com melodias próprias: um tema calmo na tela inicial, no álbum e no ranking, um tema de campo que ganha camadas conforme a horda cresce, e uma vinheta de vitória ou de derrota. Há ainda vento, pássaros e o riacho quando o herói está perto. A música tem volume próprio; vento, pássaros e riacho seguem o volume dos efeitos.
 
 ### Classes
 
@@ -167,12 +174,12 @@ Os botões **Herói** e **Bulim**, logo abaixo, trocam o desenho entre a forma f
 | Comando | O que faz |
 |---|---|
 | `npm test` | testa as regras, a entrada e a interface |
-| `npm run smoke` | gera o build e joga nele em um navegador de verdade, em 1280x720 e em 390x844 com toque, com as três classes: tela inicial, álbum, uma carta, o progresso depois de recarregar, o preparo e a troca de classe. Também desenha cada som fora de tempo real e mede o pico e a duração. Leva até dois minutos |
+| `npm run smoke` | gera o build e joga nele em um navegador de verdade, em 1280x720 e em 390x844 com toque, com as três classes: tela inicial, álbum, uma carta, o progresso depois de recarregar, o preparo e a troca de classe. Também passa pelo ranking e desenha cada som e cada música fora de tempo real, medindo pico, volume médio e a emenda dos laços. Leva até dois minutos |
 | `npm run balance` | um jogador automático joga as sementes 1 a 40 com cada uma das três classes e as compara. Outras sementes: `npm run balance -- 41 80`. Uma classe só, com uma linha por partida: `npm run balance -- 1 20 mago` |
 
 O `smoke` precisa do Playwright instalado fora do projeto: `npm install --global playwright && playwright install chromium`. Se ele não for encontrado, rode com `NODE_PATH="$(npm root -g)"`. As capturas vão para `.smoke/`, ou para a pasta em `SMOKE_OUT`. Os fps que ele mostra só valem em uma máquina com placa de vídeo.
 
-Com `?teste` no endereço, a página também expõe `window.__jogo` (`world`, `spawn(n)`, `fps()`, `sprites` e `measureSounds()`).
+Com `?teste` no endereço, a página também expõe `window.__jogo` (`world`, `spawn(n)`, `fps()`, `sprites`, `measureSounds()` e `measureMusic()`).
 
 ## Balanceamento
 

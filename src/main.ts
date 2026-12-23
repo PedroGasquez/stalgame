@@ -7,6 +7,8 @@ import type { EnemyKind, Intent, World } from './sim/types';
 import { createWorld, step } from './sim/world';
 import { createSave } from './save';
 import { createSound, measureSounds } from './sound';
+import { createMusic, measureMusic } from './music';
+import { inside, STREAM } from './view/fieldmap';
 import { createHud } from './view/hud';
 import { DamageNumbers } from './view/numbers';
 import { createScene } from './view/scene';
@@ -20,6 +22,7 @@ declare global {
       spawn(n: number): void;
       fps(): number;
       measureSounds: typeof measureSounds;
+      measureMusic: typeof measureMusic;
       sprites: ReturnType<typeof createScene>['sprites'];
     };
   }
@@ -33,6 +36,8 @@ const FEWER_NUMBERS = 16;
 const TEST_CROWD = 150;
 /** A screen whose shorter side has fewer CSS pixels than this is a phone. */
 const PHONE_SIDE = 500;
+/** The stream is heard from this many units away. */
+const STREAM_HEARD = 9;
 /** The hero of the title screen stands still. */
 const STILL: Intent = { move: { x: 0, z: 0 }, cast: [false, false] };
 
@@ -42,6 +47,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
   const input = createInput(window, app);
   const save = createSave();
   const sound = createSound();
+  const music = createMusic(sound.context);
   // Before the listener that skips the class change, so that it hears every gesture.
   for (const gesture of ['keydown', 'pointerdown', 'touchend', 'click']) {
     window.addEventListener(gesture, () => sound.unlock(), true);
@@ -52,6 +58,8 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
   let saved = 0;
   /** True on the title screen: the world behind it lives, and nothing happens to it. */
   let demo = false;
+  /** A match measured with the test button does not go to the ranking. */
+  let measuring = false;
   const maxNumbers = isPhone ? MAX_NUMBERS_PHONE : MAX_NUMBERS;
   let numberLimit = maxNumbers;
   let numbers = new DamageNumbers(numberLimit);
@@ -63,6 +71,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
     world = createWorld(Math.floor(Math.random() * 2 ** 32), [...save.equipped]);
     saved = 0;
     demo = false;
+    measuring = false;
     numbers = new DamageNumbers(numberLimit);
     clock.paused = document.hidden;
     clock.discard();
@@ -84,8 +93,9 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
     pause: () => {
       if (!isOver()) clock.paused = !clock.paused;
     },
-    options: ({ fewerNumbers, noShake, lessGlow, sound: on, volume }) => {
+    options: ({ fewerNumbers, noShake, lessGlow, sound: on, volume, music: tune, musicVolume }) => {
       sound.setOptions(on, volume);
+      music.setOptions(tune, musicVolume, on, volume);
       scene.setOptions({ shake: !noShake, glow: !lessGlow });
       const limit = fewerNumbers ? FEWER_NUMBERS : maxNumbers;
       if (limit !== numberLimit) numbers = new DamageNumbers((numberLimit = limit));
@@ -142,7 +152,11 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
         saved = world.player.sucata;
       }
       sound.events(world.events);
-      if (isOver()) sound.play((world.status as World['status']) === 'won' ? 'vitoria' : 'derrota');
+      hud.events(world.events);
+      if (isOver() && !measuring) {
+        const { time, stats, player } = world;
+        hud.result(save.addRun({ classId: player.classId, time, ...stats, date: Date.now() }));
+      }
       scene.afterStep(world);
     }
     if (world.status !== 'playing') clock.discard();
@@ -181,12 +195,14 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       fps: () => (frames.length < 2 ? 0 : ((frames.length - 1) * 1000) / (frames.at(-1)! - frames[0])),
       sprites: scene.sprites,
       measureSounds,
+      measureMusic,
     };
     window.__jogo = jogo;
     testPanel = createTestPanel(hudRoot, {
       sprites: scene.sprites,
       read: () => ({ fps: jogo.fps(), creatures: world.enemies.length }),
       addCrowd() {
+        measuring = true;
         // Neither death nor cards may stop the measurement.
         Object.assign(world.player, { hp: 1e5, maxHp: 1e5, baseXp: -1e9, classXp: -1e9 });
         jogo.spawn(Math.min(TEST_CROWD, SPAWN.maxAlive - world.enemies.length));
@@ -208,6 +224,13 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
     }
     scene.render(world, numbers.update(clock.elapsed), clock.alpha, clock.elapsed);
     hud.update(world, clock.paused, celebrating);
+    const { x, z } = world.player.pos;
+    music.update({
+      theme: hud.inMenu() ? 'title' : world.status === 'won' ? 'victory' : world.status === 'lost' ? 'defeat' : 'field',
+      creatures: world.enemies.length,
+      paused: clock.paused && !hud.inMenu(),
+      water: Math.max(0, 1 + Math.min(0, inside(STREAM, x, z)) / STREAM_HEARD),
+    });
     testPanel?.update(now);
   }
   requestAnimationFrame(frame);

@@ -447,3 +447,87 @@ describe('tela inicial, álbum e carta achada', () => {
     expect(on.options).toHaveBeenLastCalledWith(expect.objectContaining({ sound: false, volume: 30 }));
   });
 });
+
+describe('ranking, janela de status e avisos', () => {
+  const handlers = () => ({ choose: vi.fn(), restart: vi.fn(), pause: vi.fn(), options: vi.fn(), play: vi.fn() });
+  let page: HTMLElement;
+  let screen: ReturnType<typeof createHud>;
+  let save: ReturnType<typeof createSave>;
+  const q = (selector: string) => page.querySelector<HTMLElement>(selector)!;
+  const click = (selector: string) => {
+    vi.advanceTimersByTime(310);
+    q(selector).click();
+  };
+  const run = (time: number) => ({ classId: 'mago' as const, time, kills: 1287, maxHit: 90, date: Date.UTC(2026, 11, 23, 12) });
+
+  beforeEach(() => {
+    localStorage.clear();
+    page = document.createElement('div');
+    document.body.replaceChildren(page);
+    save = createSave();
+    screen = createHud(page, handlers(), save);
+  });
+
+  it('o ranking abre pelo título, separa por classe e volta', () => {
+    save.addRun(run(125));
+    screen.title();
+    screen.update(w, false);
+    click('[data-action="ranking"]');
+    expect(q('.ranking tbody').textContent).toContain('2:05');
+    expect(q('.ranking tbody').textContent).toContain('1.287');
+    click('[data-tab="arqueiro"]');
+    expect(q('.panel .empty').textContent).toContain('Nenhuma partida');
+    expect(q('[data-tab="arqueiro"]').getAttribute('aria-pressed')).toBe('true');
+    click('[data-action="back"]');
+    expect(q('.overlay').dataset.screen).toBe('title');
+  });
+
+  it('no fim destaca a linha nova e avisa o recorde', () => {
+    screen.update(w, false);
+    save.addRun(run(100));
+    screen.result(save.addRun(run(200)));
+    w.status = 'lost';
+    screen.update(w, false);
+    expect(q('.record').textContent).toBe('Novo recorde!');
+    expect(q('tr.new .pos').textContent).toBe('1');
+  });
+
+  it('uma partida fora dos 10 aparece embaixo, sem posição', () => {
+    screen.update(w, false);
+    for (let i = 0; i < 10; i++) save.addRun(run(100 + i));
+    screen.result(save.addRun(run(5)));
+    w.status = 'lost';
+    screen.update(w, false);
+    expect(page.querySelectorAll('.ranking tbody tr')).toHaveLength(11);
+    expect(q('tr.new.out .pos').textContent).toBe('–');
+    expect(page.querySelector('.record')).toBeNull();
+  });
+
+  it('a janela mostra classe, porcentagens e cartas encaixadas', () => {
+    w.player.baseXp = baseXpToNext(1) / 2;
+    w.player.cards = ['bulim'];
+    screen.update(w, false);
+    expect(q('.class-name').textContent).toBe('Aprendiz');
+    expect(q('.base em').textContent).toBe('50%');
+    expect(page.querySelectorAll('.equip-slot.filled')).toHaveLength(1);
+    expect(page.querySelectorAll('.equip-slot.empty')).toHaveLength(1);
+  });
+
+  it('avisos do mesmo tipo somam, e somem sozinhos', () => {
+    screen.update(w, false);
+    screen.events([{ type: 'pickup', kind: 'sucata', value: 2 }, { type: 'pickup', kind: 'xp', value: 9 }]);
+    screen.events([{ type: 'pickup', kind: 'sucata', value: 3 }]);
+    expect([...page.querySelectorAll('.notices li')].map((li) => li.textContent!.trim())).toEqual(['+5 Sucata']);
+    vi.advanceTimersByTime(3000);
+    screen.update(w, false);
+    expect(page.querySelectorAll('.notices li')).toHaveLength(0);
+  });
+
+  it('o botão do título cala sons e música de uma vez', () => {
+    screen.title();
+    screen.update(w, false);
+    click('.mute');
+    expect(q('.mute').textContent).toBe('Som desligado');
+    expect(JSON.parse(localStorage.getItem('stalgame.options')!)).toMatchObject({ sound: false, music: false });
+  });
+});

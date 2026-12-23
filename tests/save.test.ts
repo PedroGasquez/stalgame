@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createSave, SAVE_KEY } from '../src/save';
+import { compareRuns, createSave, SAVE_KEY, type Run } from '../src/save';
 
 beforeEach(() => localStorage.clear());
 
@@ -56,7 +56,7 @@ describe('o que fica guardado', () => {
 
   it('grava a versão', () => {
     createSave().addSucata(1);
-    expect(JSON.parse(localStorage.getItem(SAVE_KEY)!).version).toBe(1);
+    expect(JSON.parse(localStorage.getItem(SAVE_KEY)!).version).toBe(2);
   });
 
   it('sem armazenamento vale até fechar a página, e avisa', () => {
@@ -76,5 +76,53 @@ describe('o que fica guardado', () => {
       },
     } as unknown as Storage;
     expect(createSave(() => readOnly).persistent).toBe(false);
+  });
+});
+
+const run = (over: Partial<Run> = {}): Run => ({ classId: 'mago', time: 100, kills: 10, maxHit: 50, date: 1, ...over });
+
+describe('ranking de tempo', () => {
+  it('ordena por tempo, depois mortes, depois maior golpe', () => {
+    const runs = [
+      run({ time: 600, kills: 500, maxHit: 9 }),
+      run({ time: 90, kills: 999 }),
+      run({ time: 600, kills: 800 }),
+      run({ time: 600, kills: 500, maxHit: 70 }),
+    ];
+    expect([...runs].sort(compareRuns)).toEqual([runs[2], runs[3], runs[0], runs[1]]);
+  });
+
+  it('guarda os 10 melhores de cada classe e os 10 melhores no geral', () => {
+    const save = createSave();
+    for (let i = 1; i <= 12; i++) save.addRun(run({ time: 100 + i }));
+    for (let i = 1; i <= 3; i++) save.addRun(run({ classId: 'arqueiro', time: i }));
+    const again = createSave();
+    expect(again.ranking('mago').map(({ time }) => time)).toEqual([112, 111, 110, 109, 108, 107, 106, 105, 104, 103]);
+    expect(again.ranking('arqueiro')).toHaveLength(3);
+    expect(again.ranking()).toEqual(again.ranking('mago'));
+  });
+
+  it('diz a posição da partida nova, ou que ficou de fora', () => {
+    const save = createSave();
+    expect(save.addRun(run({ time: 200 }))).toMatchObject({ overall: 1, ofClass: 1 });
+    expect(save.addRun(run({ classId: 'arqueiro', time: 50 }))).toMatchObject({ overall: 2, ofClass: 1 });
+    for (let i = 0; i < 10; i++) save.addRun(run({ time: 150 }));
+    expect(save.addRun(run({ time: 10 }))).toMatchObject({ overall: 0, ofClass: 0 });
+  });
+
+  it('uma vitória vale 10 minutos, mesmo que o passo tenha passado um pouco', () => {
+    const save = createSave();
+    expect(save.addRun(run({ time: 600.01 })).run.time).toBe(600);
+  });
+
+  it('um save antigo continua com as cartas e ganha o ranking vazio', () => {
+    localStorage.setItem(SAVE_KEY, '{"version":1,"album":{"bulim":2},"equipped":["bulim"],"sucata":7}');
+    const save = createSave();
+    expect([save.count('bulim'), save.equipped, save.sucata, save.ranking()]).toEqual([2, ['bulim'], 7, []]);
+  });
+
+  it('linhas estragadas são deixadas de lado', () => {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ runs: [run(), { classId: 'ninja' }, null, run({ time: -1 })] }));
+    expect(createSave().ranking()).toEqual([run()]);
   });
 });

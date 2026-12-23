@@ -138,7 +138,8 @@ async function openPage(browser, url, device, blocked) {
   if (blocked) await page.route(blocked, (route) => route.abort());
   await page.addInitScript(installPageControls);
   await page.addInitScript(watchHeroSheets, HERO_SHEET.source);
-  await page.goto(url);
+  // Several pages building their worlds at once take a while to load.
+  await page.goto(url, { timeout: 4 * PATIENCE });
   return { context, page, errors };
 }
 
@@ -251,7 +252,19 @@ async function play(browser, url, device) {
       item('sucata', 5);
     });
     await page.waitForSelector('.found-card.show');
-    await shotOfFrozen('3b-carta');
+    // Held still, or it would leave on its own before the picture and the press are done.
+    await page.evaluate(() => window.__congelar(true));
+    await shot('3b-carta');
+    const shown = await page.evaluate(() => ({
+      notices: [...document.querySelectorAll('.notices li')].map((line) => line.textContent),
+      equipped: document.querySelectorAll('.status .equip-slot.filled').length,
+      portrait: !!document.querySelector('.status .avatar svg'),
+    }));
+    check(
+      'a janela de status mostra o retrato e a carta encaixada, e o que foi pego vira aviso curto',
+      shown.portrait && shown.equipped === 1 && shown.notices.some((line) => line.includes('Sucata')),
+      JSON.stringify(shown),
+    );
     const kept = await saved();
     check(
       'a carta achada aparece, encaixa e é guardada na hora, com a sucata',
@@ -259,6 +272,7 @@ async function play(browser, url, device) {
       JSON.stringify(kept),
     );
     await press('.found-close');
+    await page.evaluate(() => window.__congelar(false));
     await page.waitForSelector('.found-card.show', { state: 'detached' });
     check('a carta achada some quando dispensada', true);
 
@@ -451,6 +465,27 @@ async function play(browser, url, device) {
       JSON.stringify(await saved()) === JSON.stringify(keptBefore) && (await read("player.cards.includes('bulim')")) && note.includes(String(keptBefore.sucata)),
       note.trim(),
     );
+
+    // A match that ends goes to the ranking, which the title opens too.
+    await page.evaluate(() => void (window.__jogo.world.player.hp = 0));
+    await screen('lost');
+    const marked = await page.locator('.ranking tr.new').count();
+    await shot('12-fim-ranking');
+    check('no fim a linha da partida aparece em destaque no ranking', marked === 1 && (await saved()).runs.length >= 1);
+    const runs = (await saved()).runs.length;
+    await page.reload();
+    await screen('title');
+    await go('[data-action="ranking"]', 'ranking');
+    const lines = await page.locator('.ranking tbody tr').count();
+    await shot('13-ranking');
+    if (touch) {
+      const { width, height } = device.context.viewport;
+      await page.setViewportSize({ width: height, height: width });
+      await shot('13-ranking-deitado');
+      await page.setViewportSize({ width, height });
+    }
+    check('o ranking abre pelo título, com o que ficou guardado', lines === Math.min(10, runs), `${lines} linhas`);
+    await go('[data-action="back"]', 'title');
   } catch (error) {
     check('roteiro completo', false, String(error.message).split('\n')[0]);
     await shot('erro').catch(() => {});
@@ -513,6 +548,27 @@ async function checkSounds(browser, url) {
   ];
 }
 
+/** Renders each theme with every layer, and reads how loud it is and how the loop closes. */
+async function checkMusic(browser, url) {
+  const { context, page, errors } = await openPage(browser, `${url}?teste&titulo`, DEVICES[0]);
+  await page.waitForFunction(() => window.__jogo);
+  const music = await page.evaluate(() => window.__jogo.measureMusic(100));
+  const effects = await page.evaluate(() => window.__jogo.measureSounds(100));
+  await context.close();
+  const level = effects.find(({ name }) => name === 'nivel').peak;
+  const loops = music.filter(({ seam }) => seam);
+  const numbers = music.map(({ name, peak, rms }) => `${name} pico ${peak.toFixed(2)} média ${rms.toFixed(3)}`).join(', ');
+  return [
+    { what: `a música fica abaixo dos efeitos (subir de nível: pico ${level.toFixed(2)})`, ok: music.every(({ peak }) => peak > 0.03 && peak < level), detail: numbers },
+    {
+      what: 'os laços fecham sem buraco nem estalo',
+      ok: loops.length === 2 && loops.every(({ seam, jump }) => seam.every((rms) => rms > 0.005) && jump[0] <= jump[1] * 1.2),
+      detail: loops.map(({ name, seam, jump }) => `${name} ${seam.map((v) => v.toFixed(3)).join('/')} salto ${jump.map((v) => v.toFixed(3)).join('/')}`).join(', '),
+    },
+    { what: 'nenhum erro ao desenhar a música', ok: !errors.length, detail: errors.join(' | ') },
+  ];
+}
+
 /** Average fps over a few seconds of combat with the given number of creatures. */
 async function measureFps(browser, url, device) {
   const { context, page } = await openPage(browser, `${url}?teste`, device);
@@ -553,15 +609,16 @@ async function main() {
         console.log(`  ${ok ? 'ok    ' : 'FALHOU'} ${what}${detail ? ` (${detail})` : ''}`);
       }
     };
-    const [normal, blocked, sounds, ...played] = await Promise.all([
-      checkNormalPage(browser, url),
-      checkBlockedPictures(browser, url),
-      checkSounds(browser, url),
-      ...DEVICES.map((device) => play(browser, url, device)),
-    ]);
+    // The two devices play at the same time, and the short checks take their turn after.
+    const played = await Promise.all(DEVICES.map((device) => play(browser, url, device)));
+    const normal = await checkNormalPage(browser, url);
+    const blocked = await checkBlockedPictures(browser, url);
+    const sounds = await checkSounds(browser, url);
+    const music = await checkMusic(browser, url);
     report('página normal', normal);
     report('imagens bloqueadas', blocked);
     report('sons, desenhados fora de tempo real', sounds);
+    report('música, desenhada fora de tempo real', music);
     DEVICES.forEach(({ name, context }, i) =>
       report(`${name} ${context.viewport.width}x${context.viewport.height}`, played[i]),
     );

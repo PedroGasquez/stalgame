@@ -1,10 +1,23 @@
-import { CARD_SLOTS, CARDS } from './sim/data';
-import type { CardId } from './sim/types';
+import { CARD_SLOTS, CARDS, CLASSES, MATCH_DURATION } from './sim/data';
+import type { CardId, ClassId } from './sim/types';
 
-// What stays on the device between matches: the album, the equipped cards and the sucata.
+// What stays on the device between matches: the album, the equipped cards, the sucata and the
+// ranking of times.
 
 export const SAVE_KEY = 'stalgame.save';
-const VERSION = 1;
+/** 2 added the ranking. The fields of 1 are read the same way. */
+const VERSION = 2;
+/** Lines of each ranking. */
+export const RANK_SIZE = 10;
+
+/** One finished match. date is in milliseconds since 1970. */
+export type Run = { classId: ClassId; time: number; kills: number; maxHit: number; date: number };
+
+/** Longest survival first; then most kills, then the biggest blow. */
+export const compareRuns = (a: Run, b: Run) => b.time - a.time || b.kills - a.kills || b.maxHit - a.maxHit;
+
+/** Where a run got: its place, 1 to RANK_SIZE, or 0 outside. */
+export type Placing = { run: Run; overall: number; ofClass: number };
 
 export type Save = {
   /** False when the browser refuses to keep anything: it all lasts until the page closes. */
@@ -21,9 +34,13 @@ export type Save = {
   /** Frees one slot of this card. */
   unequip(card: CardId): void;
   addSucata(amount: number): void;
+  /** The best runs, of every class or of one. */
+  ranking(classId?: ClassId): Run[];
+  /** Keeps a finished match, if it is among the best of its class. */
+  addRun(run: Run): Placing;
 };
 
-type Data = { album: Partial<Record<CardId, number>>; equipped: CardId[]; sucata: number };
+type Data = { album: Partial<Record<CardId, number>>; equipped: CardId[]; sucata: number; runs: Run[] };
 
 const isCard = (value: unknown): value is CardId => typeof value === 'string' && Object.hasOwn(CARDS, value);
 const whole = (value: unknown) =>
@@ -32,9 +49,19 @@ const whole = (value: unknown) =>
 const canEquip = ({ album, equipped }: Data, card: CardId) =>
   equipped.length < CARD_SLOTS && equipped.filter((other) => other === card).length < (album[card] ?? 0);
 
+const amount = (value: unknown) => typeof value === 'number' && value >= 0 && Number.isFinite(value);
+const isRun = (run: Run) =>
+  Object.hasOwn(CLASSES, run?.classId) && [run.time, run.kills, run.maxHit, run.date].every(amount);
+
+/** The best of each class, which holds the best of all too. */
+function best(runs: Run[]): Run[] {
+  const kept: Partial<Record<ClassId, number>> = {};
+  return [...runs].sort(compareRuns).filter(({ classId }) => (kept[classId] = (kept[classId] ?? 0) + 1) <= RANK_SIZE);
+}
+
 /** Keeps of a stored text only what makes sense. */
 function parse(text: string | null): Data {
-  const data: Data = { album: {}, equipped: [], sucata: 0 };
+  const data: Data = { album: {}, equipped: [], sucata: 0, runs: [] };
   try {
     const saved = JSON.parse(text ?? '{}');
     for (const [card, count] of Object.entries(saved?.album ?? {})) {
@@ -46,6 +73,7 @@ function parse(text: string | null): Data {
       }
     }
     data.sucata = whole(saved?.sucata);
+    if (Array.isArray(saved?.runs)) data.runs = best((saved.runs as Run[]).filter(isRun));
   } catch {
     // A damaged save starts over.
   }
@@ -79,7 +107,17 @@ export function createSave(storage: () => Storage = () => window.localStorage): 
     write();
   };
 
+  const ranking = (classId?: ClassId) =>
+    data.runs.filter((run) => !classId || run.classId === classId).slice(0, RANK_SIZE);
+
   return {
+    ranking,
+    addRun(run) {
+      const kept = { ...run, time: Math.min(MATCH_DURATION, run.time) };
+      data.runs = best([...data.runs, kept]);
+      write();
+      return { run: kept, overall: ranking().indexOf(kept) + 1, ofClass: ranking(kept.classId).indexOf(kept) + 1 };
+    },
     get persistent() {
       return persistent;
     },
