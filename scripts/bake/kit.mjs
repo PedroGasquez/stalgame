@@ -90,16 +90,6 @@ export function cord(points, thickness, { along = points.length * 6, across = 8,
   return g;
 }
 
-/** A soft flat shape, like felt: an outline of [x, y] points and a rounded edge. It faces +z. */
-export function felt(outline, thickness, { smooth = true } = {}) {
-  const points = outline.map(([x, y]) => new THREE.Vector3(x, y, 0));
-  const line = smooth ? new THREE.CatmullRomCurve3(points, true).getPoints(points.length * 6).slice(0, -1) : points;
-  const round = thickness * 0.4;
-  return new THREE.ExtrudeGeometry(new THREE.Shape(line.map(({ x, y }) => new THREE.Vector2(x, y))), {
-    depth: thickness - 2 * round, bevelThickness: round, bevelSize: round, bevelOffset: -round, bevelSegments: 3,
-  }).translate(0, 0, round - thickness / 2);
-}
-
 /** Brings a geometry to a surface: move gets each point and changes it. Its normals are made again. */
 export function bend(geometry, move) {
   for (const name of Object.keys(geometry.attributes)) if (name !== 'position') geometry.deleteAttribute(name);

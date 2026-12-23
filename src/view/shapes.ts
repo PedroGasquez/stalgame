@@ -25,9 +25,9 @@ export const COLORS = {
 /** Cap and scarf of each class, on the sprite and on the shape. */
 export const CLASS_COLORS: Record<ClassId, { cap: number; scarf: number }> = {
   aprendiz: { cap: COLORS.petrol, scarf: COLORS.wine },
-  espadachim: { cap: 0x5e1428, scarf: COLORS.cream },
-  mago: { cap: COLORS.wine, scarf: COLORS.ember },
-  arqueiro: { cap: 0x56683a, scarf: 0xe8a02c },
+  espadachim: { cap: 0xa9bac6, scarf: COLORS.cream },
+  mago: { cap: 0xf0b354, scarf: 0x5c3078 },
+  arqueiro: { cap: 0xb04a28, scarf: 0xe39a2e },
 };
 
 export const EMBER = new THREE.Color(COLORS.ember);
@@ -38,11 +38,14 @@ export const ROSE = new THREE.Color(COLORS.rose);
 export const STEAM = new THREE.Color(COLORS.steam);
 export const WHITE = new THREE.Color(0xffffff);
 
+/** The shell of the Relojim. */
+const MIDNIGHT = 0x3b3f8f;
+
 /** Cloth and shell bits that fly out of each creature. */
 export const DEBRIS: Record<EnemyKind, THREE.Color[]> = {
   bulim: [new THREE.Color(COLORS.petrol), CREAM, STEAM],
   novelo: [new THREE.Color(COLORS.wine), ROSE, CREAM],
-  relojim: [new THREE.Color(COLORS.moss), new THREE.Color(COLORS.brass), CREAM],
+  relojim: [new THREE.Color(MIDNIGHT), new THREE.Color(COLORS.brass), CREAM],
 };
 
 export const DROP_COLOR: Record<Drop['kind'], THREE.Color> = {
@@ -112,7 +115,7 @@ export const CREATURE_SHAPES: Record<EnemyKind, () => THREE.BufferGeometry[]> = 
   ],
   // A wind-up beetle: clock face on its back and a big key at the tail.
   relojim: () => [
-    part(ball(12), COLORS.moss, [0, 0.45, -0.05], [0.66, 0.42, 0.76]),
+    part(ball(12), MIDNIGHT, [0, 0.45, -0.05], [0.66, 0.42, 0.76]),
     part(tube(0.5, 0.54, 0.1, 18), COLORS.brass, [0, 0.83, -0.05], [1, 1, 1], [0.12, 0, 0]),
     part(tube(0.42, 0.42, 0.06, 18), COLORS.cream, [0, 0.89, -0.04], [1, 1, 1], [0.12, 0, 0]),
     part(box(), COLORS.bark, [0, 0.94, 0.1], [0.06, 0.04, 0.32], [0.12, 0, 0]),
@@ -155,12 +158,24 @@ export const heroParts = (hood: number, scarf: number) => [
   part(tube(0.09, 0.11, 0.16, 7), COLORS.bark, [0.16, 0.08, 0.05]),
 ];
 
+/** The glass of the lantern, brighter in the middle, where the flame is. */
+function glass(): THREE.BufferGeometry {
+  const g = part(new THREE.CylinderGeometry(0.13, 0.13, 0.28, 8, 4), 0);
+  const [at, paint] = [g.getAttribute('position'), g.getAttribute('color')];
+  const [edge, middle, shown] = [new THREE.Color(0xffb23c), new THREE.Color(0xfff3b4), new THREE.Color()];
+  for (let i = 0; i < at.count; i++) {
+    const { r, g: green, b } = shown.lerpColors(middle, edge, Math.min(1, Math.abs(at.getY(i) + 0.03) / 0.14));
+    paint.setXYZ(i, r, green, b);
+  }
+  return g;
+}
+
 /** The lantern of the Aprendiz and of the Mago. Its middle is on 0. */
 export const lanternParts = () => [
-  part(tube(0.15, 0.17, 0.06, 8), COLORS.bark, [0, -0.17, 0]),
-  part(tube(0.13, 0.13, 0.28, 8), COLORS.flame),
-  part(tube(0.05, 0.14, 0.1, 8), COLORS.brass, [0, 0.18, 0]),
-  part(hoop(0.07, 0.02, 10), COLORS.bark, [0, 0.28, 0]),
+  part(tube(0.15, 0.17, 0.06, 8), 0xa8702f, [0, -0.17, 0]),
+  glass(),
+  part(tube(0.05, 0.155, 0.11, 8), COLORS.brass, [0, 0.18, 0]),
+  part(hoop(0.07, 0.022, 10), COLORS.brass, [0, 0.28, 0]),
 ];
 
 const INK = 0x2f1712;

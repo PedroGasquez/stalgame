@@ -101,13 +101,20 @@ export class Shade {
     this.points = points;
   }
 
-  /** Gives the meshes the light they get when the model is turned to the yaw of that index. */
+  /**
+   * Gives the meshes the light they get when the model is turned to the yaw of that index. A mesh
+   * may say the least that each vertex gets: faces are never lost under a hat.
+   */
   turn(index) {
     this.meshes.forEach(({ geometry }, m) => {
       const share = geometry.getAttribute('share');
+      const least = geometry.getAttribute('least');
       const sun = this.suns[index][m];
       const { sky } = this.points[m];
-      for (let i = 0; i < sky.length; i++) share.setXY(i, sky[i], SUN_LEFT + (1 - SUN_LEFT) * sun[i]);
+      for (let i = 0; i < sky.length; i++) {
+        const floor = least ? least.getX(i) : 0;
+        share.setXY(i, Math.max(floor, sky[i]), Math.max(floor, SUN_LEFT + (1 - SUN_LEFT) * sun[i]));
+      }
       share.needsUpdate = true;
     });
   }

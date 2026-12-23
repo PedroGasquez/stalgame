@@ -102,6 +102,32 @@ describe('HeldWeapon', () => {
     expect([...at()]).toEqual([...loose]);
   });
 
+  it('parado, a corda anda com a mão que a puxa, e descansa quando ninguém mais aparece', () => {
+    const back = () => {
+      const at = (shown()[0].children[0] as THREE.Mesh).geometry.getAttribute('position').array as Float32Array;
+      return Math.min(...at.filter((_, i) => i % 3 === 2));
+    };
+    draw('arqueiro');
+    const loose = back();
+    held.attack(0);
+    draw('arqueiro', 0.1);
+    expect(back()).toBeCloseTo(loose);
+    draw('arqueiro', 0.3);
+    expect(back()).toBeLessThan(loose - 0.2);
+    draw('arqueiro', 1.5);
+    expect(back()).toBeCloseTo(loose);
+  });
+
+  it('o arco só vai à frente da mão correndo, porque parado o braço já está esticado', () => {
+    const ahead = [false, true].map((moving) => {
+      held.attack(0);
+      draw('arqueiro', FRAME, 0, moving, 0.5);
+      return shown()[0].position.z - hand.z;
+    });
+    expect(ahead[0]).toBeCloseTo(0);
+    expect(ahead[1]).toBeGreaterThan(0.2);
+  });
+
   it('a brasa sai da lanterna do cajado, que se inclina para o alvo', () => {
     draw('mago', 0.5);
     const before = held.source.x;

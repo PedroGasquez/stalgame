@@ -112,7 +112,7 @@ export function stand(body, phase) {
   body.turn('Head', Z, 2.5 * wave(phase, 0.25));
   body.arm(1, [0.62, -0.8, 0.02], [0.3 + 0.03 * late, -0.9, 0.28]);
   body.arm(-1, [0.6, -0.75, 0.15], [0.24 + 0.03 * late, -0.35 + 0.05 * late, 0.85]);
-  hands(body, 0.45);
+  hands(body, 0.8);
 }
 
 /**

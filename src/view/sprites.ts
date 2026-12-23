@@ -413,6 +413,9 @@ const FALLEN_SHIFT = 0.55;
 const BLOW = [0, 1, 2, 3, 4, 5];
 /** Seconds that the end of a blow stays. The Arqueiro keeps aiming until the next arrow. */
 const STAY: Record<ClassId, number> = { aprendiz: 0, espadachim: 0.1, mago: 0, arqueiro: 0.9 };
+/** Seconds that a standing Arqueiro aims after an arrow, and when his hand takes the string and ends pulling it. */
+export const AIMING = BLOW.length / HERO_FPS.atacar + STAY.arqueiro;
+export const STRING_TAKEN = [3 / HERO_FPS.atacar, 5 / HERO_FPS.atacar];
 
 /** Chooses the picture of the hero from what he is doing. */
 export class HeroMotion {

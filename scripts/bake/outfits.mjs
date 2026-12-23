@@ -2,26 +2,32 @@
 // with his arms open. Each outfit dresses a body and returns what the poses must move.
 import * as THREE from 'three';
 import { Cloth } from './cloth.mjs';
-import { dye, eyes, hairColour, locks, pressCap } from './head.mjs';
+import { clearFace, dye, eyes, hairColour, locks, pressCap, regionAt } from './head.mjs';
 import { ball, button, cord, fuse, piece, place, ring, TAU, turned } from './kit.mjs';
 import { toPetrol } from './layout.mjs';
 
 const vec = (x, y, z) => new THREE.Vector3(x, y, z);
 const { lerp } = THREE.MathUtils;
 
-const STEEL = 0xcfd9df;
-const STEEL_DARK = 0x7f929e;
+const STEEL = 0xb7c6d1;
+const STEEL_DARK = 0x6f838f;
 const BRASS = 0xe0a63e;
 const WINE = 0xa02a42;
 const WINE_DARK = 0x6d1a30;
 const CREAM = 0xf3e3c0;
 const ROSE = 0xd86f80;
 
-/** Headgear is made around the crown, and leans back so that the face is seen from above. */
-const CROWN = [0.005, 1.42, 0];
 /** The body of the file stands a little to its left. */
 const MIDDLE = 0.018;
-const worn = (lean) => ({ at: CROWN, turn: [-lean, 0, 0] });
+/**
+ * Headgear is made around y, and worn high and leaning back: the camera is above, and a brim over
+ * the forehead would hide the face. Gives where pieces go, and how to take a point there.
+ */
+function crown(lean, up, back) {
+  const at = [0.005, 1.42 + up, -back];
+  const turn = new THREE.Euler(-lean, 0, 0);
+  return { pieces: { at, turn: [-lean, 0, 0] }, point: (p) => p.applyEuler(turn).add(vec(...at)) };
+}
 
 /** Capsules of the body that cloth stays out of: [joint, joint, radius, shift of each end]. */
 const TORSO = [
@@ -35,11 +41,17 @@ const arms = (thick) => ['L', 'R'].flatMap((s) => [
   [`${s}_Upperarm`, `${s}_Forearm`, 0.1 * thick], [`${s}_Forearm`, `${s}_Hand`, 0.1 * thick],
 ]);
 
-/** The Aprendiz as he is in the file, with the blues of his cap in the petrol of the game. */
+/** The Aprendiz as he is in the file, with his cap in the petrol of the game and no grey on leather. */
 export function aprendiz(body) {
   const picture = body.picture();
   toPetrol(picture.pixels.data, [0x1f, 0x6f, 0x7c]);
   body.put(picture);
+  body.repaint((at, colour) => {
+    if (!['boots', 'gloves', 'legs'].includes(regionAt(at, colour))) return;
+    const light = Math.max(colour.r, colour.g, colour.b);
+    const grey = 1 - THREE.MathUtils.smoothstep((light - Math.min(colour.r, colour.g, colour.b)) / (light + 0.01), 0.2, 0.5);
+    colour.lerp(new THREE.Color(0.92 * light, 0.58 * light, 0.42 * light), 0.85 * grey);
+  });
   return { cloths: [], blink: eyes(body) };
 }
 
@@ -49,9 +61,11 @@ const onSeam = (u, v, [cu, cv, w, h], edge = 0.02) => inPatch(u, v, [cu, cv, w, 
 export function espadachim(body) {
   dye(body, {
     cap: hairColour, scarf: CREAM, coat: 0x8c2640, patch: BRASS, legs: 0x4a3a40, gloves: 0x5b3a30,
-    boots: ({ y, z }) => (z > 0.1 && y < 0.2 ? 0x9db0bb : 0x5b3a30),
+    boots: ({ y, z }) => (z > 0.1 && y < 0.2 ? 0x8496a2 : 0x5b3a30),
   });
   pressCap(body);
+  clearFace(body);
+  const worn = crown(0.44, 0.07, 0.035);
 
   // A sewing thimble for a helm, with its dimples and a rolled brass edge.
   const wall = [[0.408, 0], [0.404, 0.1], [0.388, 0.2], [0.362, 0.3], [0.318, 0.38], [0.22, 0.435], [0, 0.455]];
@@ -75,10 +89,8 @@ export function espadachim(body) {
     dimples,
     piece(turned([[0.09, 0.43], [0.085, 0.475], [0.05, 0.5], [0.045, 0.54], [0, 0.55]], { around: 20 }), BRASS, { shine: 0.6 }),
   ];
-  body.wear('Head', fuse([place(helm, worn(0.32)), locks()]));
+  body.wear('Head', fuse([place(helm, worn.pieces), locks()]));
 
-  const lean = new THREE.Euler(-0.32, 0, 0);
-  const crown = vec(...CROWN);
   const plumes = [[0, 1, 0.105], [0.5, 0.8, 0.085], [-0.5, 0.8, 0.085]].map(([aside, long, fat], n) => new Cloth(body, {
     across: 8, down: 8, round: true, joint: 'Head', thick: 0.004, fine: 4, weight: 0.5, air: 0.6,
     place(u, v) {
@@ -88,7 +100,7 @@ export function espadachim(body) {
       const slope = lerp(1.3, -0.8, v);
       const around = u * TAU;
       middle.add(vec(Math.sin(around) * size, Math.cos(around) * size * Math.cos(slope), Math.cos(around) * size * Math.sin(slope)));
-      return middle.applyEuler(lean).add(crown);
+      return worn.point(middle);
     },
     hold: (u, v) => (v < 0.1 ? 1 : lerp(0.6, 0.07, v)),
     paint: (u, v) => [WINE, 0xc8405a, WINE_DARK, 0xb7324c][Math.floor(u * 16 + n + Math.sin(v * 7)) & 3],
@@ -102,8 +114,8 @@ export function espadachim(body) {
       piece(ball(16), STEEL_DARK, { at: [MIDDLE + side * 0.29, 1.03, 0.01], scale: [0.15, 0.085, 0.15], turn: [0, 0, -side * 0.5], shine: 0.4 }),
     ]));
     body.wear(`${s}_Forearm`, fuse(body.along(`${s}_Forearm`, `${s}_Hand`, [
-      piece(turned([[0.09, 0.03], [0.125, 0.045], [0.112, 0.1], [0.092, 0.17], [0.06, 0.18]], { around: 24 }), STEEL, { shine: 0.5 }),
-      piece(ring(0.12, 0.017, 26, 8).rotateX(Math.PI / 2), BRASS, { at: [0, 0.04, 0], shine: 0.6 }),
+      piece(turned([[0.1, 0.02], [0.14, 0.035], [0.13, 0.1], [0.115, 0.17], [0.08, 0.19]], { around: 24 }), STEEL, { shine: 0.5 }),
+      piece(ring(0.135, 0.017, 26, 8).rotateX(Math.PI / 2), BRASS, { at: [0, 0.03, 0], shine: 0.6 }),
     ])));
   }
   const belt = Array.from({ length: 24 }, (_, i) => {
@@ -147,17 +159,15 @@ const GLOW = 0xffc866;
 
 export function mago(body) {
   dye(body, {
-    cap: hairColour, scarf: AMBER, coat: PLUM, patch: AMBER, legs: 0x35203f, gloves: 0xe9cf9b, boots: 0x6b4128,
+    cap: hairColour, scarf: AMBER, coat: PLUM, patch: AMBER, legs: 0x35203f, gloves: 0xe9cf9b, boots: 0x7d4a2a,
   });
   pressCap(body);
+  clearFace(body, 0.95); // the hat gives light
 
-  // The shade of a lamp for a hat: pleats, a fringe of bobbles and a tip that falls back. It
-  // sits so far back that the whole face is seen from above, and glows inside.
-  const LEAN = 0.5;
-  const lean = new THREE.Euler(-LEAN, 0, 0);
-  const crown = vec(CROWN[0], CROWN[1] + 0.05, CROWN[2] - 0.05);
+  // The shade of a lamp for a hat: pleats, a fringe of bobbles and a tip that falls back.
+  const worn = crown(0.55, 0.1, 0.12);
   const PLEATS = 16;
-  const brim = 0.62;
+  const brim = 0.56;
   const hat = new Cloth(body, {
     across: 32, down: 9, round: true, joint: 'Head', thick: 0.02, fine: 4, weight: 0.7, air: 0.5,
     place(u, v) {
@@ -166,7 +176,7 @@ export function mago(body) {
       const size = (v < 0.12 ? brim : lerp(0.44, 0.02, ((v - 0.12) / 0.88) ** 0.8)) * fold;
       const high = v < 0.12 ? 0 : 0.07 + 0.86 * ((v - 0.12) / 0.88);
       const fall = Math.max(0, v - 0.45) ** 2;
-      return vec(-Math.sin(around) * size - 0.2 * fall, high - 0.5 * fall, Math.cos(around) * size - 1.5 * fall).applyEuler(lean).add(crown);
+      return worn.point(vec(-Math.sin(around) * size - 0.2 * fall, high - 0.5 * fall, Math.cos(around) * size - 1.5 * fall));
     },
     hold: (u, v) => (v < 0.5 ? 1 : lerp(0.75, 0.12, (v - 0.5) * 2)),
     paint(u, v, inside) {
@@ -184,7 +194,7 @@ export function mago(body) {
       piece(ball(12), i % 2 ? CREAM : PLUM, { at: [Math.sin(around) * brim * 1.03, -0.05, Math.cos(around) * brim * 1.03], scale: 0.045, shine: 0.3 }),
     ];
   });
-  body.wear('Head', fuse([place(bobbles, { at: crown.toArray(), turn: [-LEAN, 0, 0] }), locks({ back: false })]));
+  body.wear('Head', fuse([place(bobbles, worn.pieces), locks({ back: false })]));
 
   const stitched = (u, v) => Math.abs(v - 0.8) < 0.018 && Math.floor(u * 60) % 2;
   const robe = new Cloth(body, {
@@ -192,7 +202,7 @@ export function mago(body) {
     place(u, v) {
       const around = u * TAU;
       const size = lerp(0.24, 0.52, v ** 0.8) * (1 + 0.05 * v * Math.cos(around * 7));
-      return vec(MIDDLE + Math.sin(around) * size, lerp(1.0, 0.15, v), 0.02 + Math.cos(around) * size);
+      return vec(MIDDLE + Math.sin(around) * size, lerp(1.0, 0.2, v), 0.02 + Math.cos(around) * size);
     },
     hold: (u, v) => (v < 0.05 ? 1 : v < 0.3 ? 0.3 : 0.018),
     against: [...TORSO, ...legs(1.25)],
@@ -243,53 +253,55 @@ export function arqueiro(body) {
     cap: hairColour, scarf: RUST, coat: TEAL, patch: OCHRE, legs: 0x3d2a2a, gloves: LEATHER, boots: LEATHER,
   });
   pressCap(body);
-
-  // A hat folded from felt: a ridge from front to back, the brim turned up behind and long ahead.
-  const LEAN = 0.42;
-  const lean = new THREE.Euler(-LEAN, 0, 0);
-  const crown = vec(CROWN[0], CROWN[1] + 0.03, CROWN[2] - 0.01);
+  // A hat folded from felt: the brim turned up over the forehead, held by a button, and long behind.
+  clearFace(body);
+  const worn = crown(0.42, 0.08, 0.04);
   const hat = new Cloth(body, {
-    across: 32, down: 9, round: true, joint: 'Head', thick: 0.03, fine: 3,
+    across: 32, down: 10, round: true, joint: 'Head', thick: 0.03, fine: 3,
     place(u, v) {
       const around = u * TAU;
       const [x, z] = [Math.sin(around), Math.cos(around)];
       const ahead = Math.max(0, z);
       const behind = Math.max(0, -z);
       if (v < 0.3) {
-        const t = v / 0.3;
-        const out = lerp(1, 0, t);
-        const size = 0.385 + out * (0.1 + 0.1 * ahead ** 4);
-        const high = out * (0.05 + 0.22 * behind ** 1.5 + 0.12 * Math.abs(x) ** 2);
-        return vec(-x * size, high, z * size).applyEuler(lean).add(crown);
+        const out = 1 - v / 0.3;
+        const size = 0.38 + out * (0.09 + 0.2 * behind ** 3);
+        const high = out * (0.03 + 0.2 * ahead ** 1.5 + 0.13 * Math.abs(x) ** 2 - 0.03 * behind);
+        return worn.point(vec(-x * size, high, z * size));
       }
       const t = (v - 0.3) / 0.7;
-      const size = 0.385 * Math.max(0.02, 1 - t ** 1.7) ** 0.85;
-      return vec(-x * size * (1 - 0.3 * t), 0.56 * t, z * size - 0.36 * t ** 2.4).applyEuler(lean).add(crown);
+      const size = 0.38 * Math.max(0.02, 1 - t ** 1.7) ** 0.85;
+      return worn.point(vec(-x * size * (1 - 0.3 * t), 0.52 * t, z * size - 0.36 * t ** 2.4));
     },
     hold: (u, v) => (v < 0.7 ? 1 : lerp(0.8, 0.3, (v - 0.7) / 0.3)),
     paint(u, v, inside) {
-      if (inside) return 0x7d3220;
-      if (v < 0.04) return CREAM;
+      if (v < 0.035) return CREAM;
+      if (inside) return v < 0.3 ? TEAL : 0x7d3220;
       if (v > 0.32 && v < 0.43) return TEAL;
       return Math.floor(v * 40) % 2 ? RUST : 0xb9522d;
     },
   });
+  // A long feather with some body, so that it is seen from every side.
+  const quill = (v) => worn.point(vec(0.33 + 0.2 * v, 0.1 + 0.66 * v - 0.2 * v * v, 0.12 - 0.72 * Math.max(0, v) ** 1.4));
   const feather = new Cloth(body, {
-    across: 5, down: 10, joint: 'Head', thick: 0.022, fine: 4, weight: 0.4, air: 0.8,
+    across: 10, down: 10, round: true, joint: 'Head', thick: 0.004, fine: 4, weight: 0.4, air: 0.8,
     place(u, v) {
-      const side = u * 2 - 1;
-      const wide = 0.1 * Math.sin(Math.PI * Math.min(1, 0.08 + v * 0.95)) ** 0.7;
-      const way = vec(0.34 + 0.16 * v, 0.1 + 0.62 * v - 0.18 * v * v, 0.02 - 0.85 * v ** 1.3);
-      return way.add(vec(-side * wide * 0.35, side * wide * 0.75, side * wide * 0.45)).applyEuler(lean).add(crown);
+      const way = quill(v + 0.02).sub(quill(v - 0.02)).normalize();
+      const flat = new THREE.Vector3().crossVectors(way, vec(Math.cos(0.5 + 0.8 * v), Math.sin(0.5 + 0.8 * v), 0)).normalize();
+      const full = Math.sin(Math.PI * Math.min(1, 0.06 + v * 0.93)) ** 0.7;
+      const around = u * TAU;
+      return quill(v)
+        .addScaledVector(flat, Math.sin(around) * 0.105 * full)
+        .addScaledVector(new THREE.Vector3().crossVectors(way, flat), Math.cos(around) * 0.035 * full);
     },
     hold: (u, v) => (v < 0.12 ? 1 : lerp(0.7, 0.1, v)),
     paint(u, v) {
-      if (Math.abs(u - 0.5) < 0.07) return 0xb98a4a;
-      if (v > 0.74) return RUST;
-      return Math.floor(v * 22 + Math.abs(u - 0.5) * 6) % 2 ? 0xfaf0d8 : 0xe9d8b4;
+      if (Math.abs(Math.sin(u * TAU)) < 0.16) return 0xb98a4a;
+      if (v > 0.76) return RUST;
+      return Math.floor(v * 20 + Math.abs(Math.sin(u * TAU)) * 1.5) % 2 ? 0xfaf0d8 : 0xe6d3aa;
     },
   });
-  body.wear('Head', fuse([locks(), button(0.06, RUST, CREAM, { at: [0.375, 1.53, 0.06], turn: [-0.3, Math.PI / 2 - 0.15, 0] })]));
+  body.wear('Head', fuse([locks(), place(button(0.065, BRASS, WINE_DARK, { at: [0.375, 0.14, 0.29], turn: [-0.45, 0.91, 0] }), worn.pieces)]));
 
   const points = 9;
   const poncho = new Cloth(body, {
@@ -302,7 +314,7 @@ export function arqueiro(body) {
       return vec(MIDDLE + Math.sin(around) * size * 1.08, 1.09 - 0.46 * v ** 1.25 * long, 0.02 + Math.cos(around) * size * 0.86);
     },
     hold: (u, v) => (v < 0.05 ? 1 : v < 0.3 ? 0.4 : 0.03),
-    against: [...TORSO, ...arms(1.15)],
+    against: [...TORSO, ...arms(1.45)],
     paint(u, v, inside) {
       if (inside) return RUST;
       if (v > 0.9) return CREAM;

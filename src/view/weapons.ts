@@ -2,21 +2,63 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ClassId } from '../sim/types';
 import { box, COLORS, hoop, lanternParts, part, tube } from './shapes';
-import { HERO_ORDER, TILT } from './sprites';
+import { AIMING, HERO_ORDER, STRING_TAKEN, TILT } from './sprites';
 
-// What the hero carries, drawn by code. Every weapon is held by its origin, with its length along
-// y. The bow shoots along z, and the crook of the staff opens to z.
+// What the hero carries, drawn by code to match his clothes. Every weapon is held by its origin,
+// with its length along y. The bow shoots along z, and the crook of the staff opens to z.
 
 type Triple = [number, number, number];
 
 const STEEL = 0xdfe6ea;
 const STEEL_DARK = 0x8fa3ad;
 const WOOD = 0x6b3d26;
+const INK = 0x2a1512;
+/** Width of the line around a weapon, about the same as the one of the sprites. */
+const LINE = 0.014;
+
+/** Adds to each part the far side of a larger one, in ink: a line around it, like the sprites have. */
+function inked(parts: THREE.BufferGeometry[]): THREE.BufferGeometry[] {
+  return parts.flatMap((shape) => {
+    const line = shape.clone();
+    const [at, normal, paint] = (['position', 'normal', 'color'] as const).map((name) => line.getAttribute(name));
+    const place = (i: number) => [at.getX(i), at.getY(i), at.getZ(i)].map((value) => Math.round(value * 1e4)).join();
+    const vector = (attribute: typeof at, i: number) => new THREE.Vector3().fromBufferAttribute(attribute, i);
+    // Faces that meet in a corner must agree on where it goes, or the line would have gaps.
+    const corners = new Map<string, THREE.Vector3>();
+    for (let i = 0; i < at.count; i++) {
+      const known = corners.get(place(i));
+      if (known) known.add(vector(normal, i));
+      else corners.set(place(i), vector(normal, i));
+    }
+    const moved = Array.from({ length: at.count }, (_, i) => {
+      const out = corners.get(place(i))!.clone().normalize();
+      return vector(at, i).addScaledVector(out, LINE / Math.max(0.5, out.dot(vector(normal, i))));
+    });
+    const ink = new THREE.Color(INK);
+    for (let i = 0; i < at.count; i++) {
+      const { x, y, z } = moved[[i, i + 1, i - 1][i % 3]]; // turned inside out
+      at.setXYZ(i, x, y, z);
+      paint.setXYZ(i, ink.r, ink.g, ink.b);
+    }
+    return [shape, line];
+  });
+}
+
+/** A button with its thread on each side of the guard. */
+const buttonParts = (y: number, radius: number) => [
+  part(tube(radius, radius, 0.1, 12), COLORS.brass, [0, y, 0], [1, 1, 1], [0, 0, Math.PI / 2]),
+  ...[-1, 1].flatMap((side) =>
+    [0.25, 0.75].map((turn) =>
+      part(box(), COLORS.wine, [side * 0.052, y, 0], [0.012, radius * 1.1, 0.022], [turn * Math.PI, 0, 0]),
+    ),
+  ),
+];
 
 const swordParts = () => [
   part(tube(0.035, 0.035, 0.2, 6), COLORS.wine),
   part(new THREE.SphereGeometry(0.055, 7, 5), COLORS.brass, [0, -0.13, 0]),
-  part(box(), COLORS.brass, [0, 0.12, 0], [0.09, 0.07, 0.36]),
+  part(box(), COLORS.brass, [0, 0.12, 0], [0.07, 0.07, 0.38]),
+  ...buttonParts(0.12, 0.1),
   part(box(), STEEL, [0, 0.52, 0.035], [0.045, 0.76, 0.07]),
   part(box(), STEEL_DARK, [0, 0.52, -0.035], [0.045, 0.76, 0.07]),
   part(tube(0, 0.099, 0.2, 4), STEEL, [0, 1, 0], [0.32, 1, 1], [0, Math.PI / 4, 0]),
@@ -49,7 +91,7 @@ const DRAW = 0.34;
 const bowParts = () => [
   curve([[0, 0, 0.02], [0, 0.22, 0.05], [0, 0.46, -0.08], [0, 0.6, -0.21], [0, 0.68, -0.18]], 0.04, WOOD),
   curve([[0, 0, 0.02], [0, -0.22, 0.05], [0, -0.46, -0.08], [0, -0.6, -0.21], [0, -0.68, -0.18]], 0.04, WOOD),
-  part(tube(0.055, 0.055, 0.2, 7), COLORS.moss, [0, 0, 0.03]),
+  part(tube(0.055, 0.055, 0.2, 7), 0x1f7480, [0, 0, 0.03]),
   part(tube(0.05, 0.05, 0.05, 6), COLORS.brass, [0, 0.3, 0.02], [1, 1, 1], [-0.4, 0, 0]),
   part(tube(0.05, 0.05, 0.05, 6), COLORS.brass, [0, -0.3, 0.02], [1, 1, 1], [0.4, 0, 0]),
 ];
@@ -74,7 +116,8 @@ class Bow {
   private pulled = -1;
 
   constructor() {
-    const parts = [bowParts(), stringParts(), arrowParts().map((g) => g.translate(0, 0, 0.5))].map((p) => mergeGeometries(p));
+    const arrow = arrowParts().map((g) => g.translate(0, 0, 0.5));
+    const parts = [inked(bowParts()), stringParts(), inked(arrow)].map((p) => mergeGeometries(p));
     this.geometry = mergeGeometries(parts);
     const [bow, string] = parts.map((g) => g.getAttribute('position').count);
     this.from = { string: bow, arrow: bow + string };
@@ -124,7 +167,7 @@ const AIM = 0.28;
 /** The string starts back this long before the next arrow, while there is a fight. */
 const PULL = 0.26;
 const FIGHT = 1.3;
-/** How far ahead of the hand of the sheets the bow is held to shoot. */
+/** How far ahead of the hand the bow is held to shoot on the run: standing, the sheet stretches the arm. */
 const REACH = 0.25;
 /** Half of the turn of the sword, a little more than the arc it cuts. */
 const SWING_HALF = 1.45;
@@ -183,10 +226,10 @@ export class HeldWeapon {
   constructor(scene: THREE.Scene, clear: () => void) {
     const lit = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true });
     const glowing = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true });
-    this.lantern = new TwoSided(scene, mergeGeometries(lanternParts()), glowing, clear);
+    this.lantern = new TwoSided(scene, mergeGeometries(inked(lanternParts())), glowing, clear);
     this.weapons = {
-      espadachim: new TwoSided(scene, mergeGeometries(swordParts()), lit, clear),
-      mago: new TwoSided(scene, mergeGeometries(staffParts()), lit, clear),
+      espadachim: new TwoSided(scene, mergeGeometries(inked(swordParts())), lit, clear),
+      mago: new TwoSided(scene, mergeGeometries(inked(staffParts())), lit, clear),
       arqueiro: new TwoSided(scene, this.bow.geometry, lit, clear),
     };
     this.hide();
@@ -223,7 +266,7 @@ export class HeldWeapon {
       const place = moving ? CARRY[classId].running : CARRY[classId].still;
       this.length.set(...place).normalize().applyAxisAngle(UP, yaw);
       pose.position.copy(hand);
-      const now = this[classId](yaw, nextAttack, dt);
+      const now = this[classId](yaw, nextAttack, dt, moving);
       this.third.crossVectors(this.length, this.front).normalize();
       this.front.crossVectors(this.third, this.length);
       this.frontBefore.copy(this.front);
@@ -269,13 +312,15 @@ export class HeldWeapon {
     return true;
   }
 
-  private arqueiro(yaw: number, nextAttack: number, dt: number): boolean {
-    const pulling = this.since < FIGHT && nextAttack > 0 && nextAttack < PULL;
-    this.pulled = pulling ? 1 - nextAttack / PULL : this.since === 0 ? 0 : Math.max(0, this.pulled - dt * 6);
+  private arqueiro(yaw: number, nextAttack: number, dt: number, moving: boolean): boolean {
+    // Standing, the string goes with the hand that is seen pulling it.
+    const pulling = moving ? this.since < FIGHT && nextAttack > 0 && nextAttack < PULL : this.since < AIMING;
+    const pull = moving ? 1 - nextAttack / PULL : THREE.MathUtils.smoothstep(this.since, STRING_TAKEN[0], STRING_TAKEN[1]);
+    this.pulled = pulling ? pull : this.since === 0 ? 0 : Math.max(0, this.pulled - dt * 6);
     this.bow.pull(this.pulled);
     if (pulling || this.since < AIM) {
       this.front.set(Math.sin(this.aim), 0, Math.cos(this.aim));
-      this.weapons.arqueiro.pose.position.addScaledVector(this.front, REACH); // the arm stretches
+      if (moving) this.weapons.arqueiro.pose.position.addScaledVector(this.front, REACH);
       // Leaning, as archers do, so that the whole curve is seen from the camera.
       this.length.crossVectors(this.front, TO_CAMERA).normalize();
       if (this.length.y < 0) this.length.negate();

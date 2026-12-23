@@ -21,6 +21,10 @@ export function regionAt({ x, y }, { r, g, b }) {
   return 'coat';
 }
 
+/** The face stays clear in the shade of a hat. */
+export const clearFace = (body, least = 0.78) =>
+  body.brighten((at, colour) => (at.z > 0 && regionAt(at, colour) === 'skin' ? least : 0));
+
 /** How bright each region is in the file, so that a new colour keeps its folds and shadows. */
 const BRIGHT = { cap: 0.72, scarf: 0.55, boots: 0.38, legs: 0.36, gloves: 0.4, patch: 0.62, coat: 0.86 };
 

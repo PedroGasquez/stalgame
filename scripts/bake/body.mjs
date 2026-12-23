@@ -206,19 +206,31 @@ export class Body {
     return { canvas, context, pixels: context.getImageData(0, 0, canvas.width, canvas.height) };
   }
 
+  /** The vertices as places() gives them, with the colour of each one in the picture. */
+  points() {
+    const { uv } = this.skin.geometry.attributes;
+    const { pixels: { data, width, height } } = this.picture();
+    const pixel = (share, size) => THREE.MathUtils.clamp(Math.floor(share * size), 0, size - 1);
+    return this.places().map((place, i) => ({
+      ...place,
+      colour: new THREE.Color().fromArray(data, (pixel(uv.getY(i), height) * width + pixel(uv.getX(i), width)) * 4).multiplyScalar(1 / 255),
+    }));
+  }
+
+  /** The least light that each part of the body gets: least(at, colour) goes from 0 to 1. */
+  brighten(least) {
+    const values = this.points().map(({ at, colour }) => least(at, colour));
+    this.skin.geometry.setAttribute('least', new THREE.BufferAttribute(Float32Array.from(values), 1));
+  }
+
   /** Models the body again: change(at, colour) moves the point, in game units, and may do nothing. */
   reshape(change) {
     const { geometry } = this.skin;
-    const { position, uv, normal } = geometry.attributes;
-    const { pixels: { data, width, height } } = this.picture();
-    const colour = new THREE.Color();
+    const { position, normal } = geometry.attributes;
     const welded = new THREE.BufferGeometry();
-    const places = this.places();
+    const places = this.points();
     const flat = new Float32Array(position.count * 3);
-    places.forEach(({ matrix, at }, i) => {
-      const u = THREE.MathUtils.clamp(Math.floor(uv.getX(i) * width), 0, width - 1);
-      const v = THREE.MathUtils.clamp(Math.floor(uv.getY(i) * height), 0, height - 1);
-      colour.fromArray(data, (v * width + u) * 4).multiplyScalar(1 / 255);
+    places.forEach(({ matrix, at, colour }, i) => {
       const before = at.clone();
       change(at, colour);
       if (!at.equals(before)) {
