@@ -1081,6 +1081,8 @@ async function fiapo(browser, url, device) {
     await page.evaluate(() => {
       window.__jogo.callPuppet('mago');
       Object.assign(window.__jogo.world.player, { hp: 9000, maxHp: 9000, baseXp: -1e9, classXp: -1e9 });
+      // Her blows take a share of the life, whatever its size: a hero who stands still needs more of it.
+      window.__alive = setInterval(() => void (window.__jogo.world.player.hp = 9000), 20);
     });
     await page.waitForFunction(() => window.__jogo.world.puppetStage === 'aviso');
     await page.waitForFunction(() => document.querySelector('.announce').textContent.includes('está chegando'));
@@ -1134,7 +1136,10 @@ async function fiapo(browser, url, device) {
     await shot('6-derrotada');
     check('vencida, a linha some e o prêmio cai', await page.evaluate(() => window.__jogo.world.drops.some((d) => d.kind === 'sucata')));
 
-    await page.evaluate(() => void (window.__jogo.world.player.hp = 0));
+    await page.evaluate(() => {
+      clearInterval(window.__alive);
+      window.__jogo.world.player.hp = 0;
+    });
     await page.waitForSelector('.overlay[data-screen="lost"]:not([hidden])');
     await sleep(CARD_GUARD);
     await press('.overlay .panel h2'); // skips the count, if it is still running
