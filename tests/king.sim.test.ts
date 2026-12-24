@@ -15,6 +15,8 @@ function quiet(seed = 1): World {
   const w = createWorld(seed);
   w.enemies = [];
   w.spawnBudget = -1e9;
+  w.next = { valete: Infinity, lebre: Infinity, sopeira: Infinity, champion: Infinity, magnet: Infinity };
+  w.puppetStage = 'derrotada';
   w.player.attackTimer = 1e9;
   return w;
 }

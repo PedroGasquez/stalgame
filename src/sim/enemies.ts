@@ -6,20 +6,32 @@ import {
   CONTACT_COOLDOWN,
   ENEMIES,
   ENEMY_HP_GROWTH_PER_MINUTE,
+  HERO,
   HERO_RADIUS,
   isBoss,
   KING,
+  LEBRE,
+  LEVEL_PUSH,
+  PUDDLE,
+  PUPPET,
+  radiusOf,
+  SOPEIRA,
   SPAWN,
   VALETE,
 } from './data';
 import { Grid } from './grid';
 import type { Enemy, EnemyKind, HordeKind, Vec, World } from './types';
 
+/** The ones that come by the spawn rate. */
 const KINDS: HordeKind[] = ['bulim', 'novelo', 'relojim'];
-const MAX_RADIUS = Math.max(...KINDS.map((k) => ENEMIES[k].radius));
+/** Those with a move of their own come each at its own pace. */
+const SPECIAL = { valete: VALETE, lebre: LEBRE, sopeira: SOPEIRA };
+const ALL_KINDS: HordeKind[] = [...KINDS, 'valete', 'lebre', 'sopeira'];
+const MAX_RADIUS = Math.max(...ALL_KINDS.map((k) => ENEMIES[k].radius)) * CHAMPION.size;
 /** Slack so that a creature resting against the hero still counts as touching. */
 const CONTACT_SLACK = 0.05;
 const SPAWN_TRIES = 8;
+const EPSILON = 1e-9;
 
 /** Scratch structure, rebuilt on every use, so it holds no match state. */
 const grid = new Grid();
@@ -49,6 +61,7 @@ export function spawnEnemy(w: World, kind: EnemyKind, pos: Vec): Enemy {
 export function spawnChampion(w: World, kind: HordeKind, pos: Vec): Enemy {
   const e = spawnEnemy(w, kind, pos);
   e.champion = true;
+  if (kind === 'valete') e.row = e.id;
   e.hp = e.maxHp = e.maxHp * CHAMPION.hp;
   w.events.push({ type: 'championSpawn', enemyId: e.id, kind, pos: { ...pos } });
   return e;
@@ -93,8 +106,11 @@ function spawnPoint(w: World): Vec {
   return { x: hero.x * scale, z: hero.z * scale };
 }
 
+/** Share of the usual pace at which the horde comes: less while a boss lives. */
+const pace = (w: World) => (w.king ? KING.spawnShare : w.puppet ? PUPPET.spawnShare : 1);
+
 function spawn(w: World, dt: number): void {
-  w.spawnBudget += spawnRate(w.time) * (w.king ? KING.spawnShare : 1) * dt;
+  w.spawnBudget += spawnRate(w.time) * pace(w) * dt;
   const unlocked = KINDS.filter((k) => w.time >= ENEMIES[k].unlockAt);
   for (; w.spawnBudget >= 1; w.spawnBudget--) {
     if (w.enemies.length >= SPAWN.maxAlive) continue; // the excess is discarded
@@ -104,18 +120,217 @@ function spawn(w: World, dt: number): void {
   }
 }
 
+/** Rows of valetes, lebres, sopeiras and champions, each when its time comes. */
+function spawnOwnPace(w: World): void {
+  // A boss fight has the floor to itself: they wait.
+  if (w.king || w.puppet || w.kingFall || w.puppetFall) return;
+  for (const kind of ['valete', 'lebre', 'sopeira'] as const) {
+    if (w.time < w.next[kind]) continue;
+    const { every, faster, least, most } = SPECIAL[kind];
+    const minutes = (w.time - ENEMIES[kind].unlockAt) / 60;
+    w.next[kind] = w.time + Math.max(least, every - faster * minutes) / pace(w);
+    const alive = w.enemies.reduce((n, e) => n + (e.kind === kind ? 1 : 0), 0);
+    const size = kind === 'valete' ? VALETE.row : 1;
+    if (alive + size > most || w.enemies.length + size > SPAWN.maxAlive) continue;
+    if (kind === 'valete') spawnRow(w, spawnPoint(w));
+    else spawnEnemy(w, kind, spawnPoint(w));
+  }
+  if (w.time < w.next.champion || w.enemies.length >= SPAWN.maxAlive) return;
+  const { from, to } = CHAMPION.gap;
+  w.next.champion = w.time + from + (to - from) * w.rng();
+  const unlocked = ALL_KINDS.filter((k) => w.time >= ENEMIES[k].unlockAt);
+  spawnChampion(w, unlocked[Math.floor(w.rng() * unlocked.length)], spawnPoint(w));
+}
+
+const gapTo = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.z - b.z);
+
 /** Walks towards the hero, stopping at touching distance. */
 function chase(e: Enemy, hero: Vec, dt: number): void {
-  const { speed, rest, dash, radius } = ENEMIES[e.kind];
+  const { speed, rest, dash } = ENEMIES[e.kind];
   e.timer += dt;
   if (rest > 0 && e.timer % (rest + dash) < rest) return;
   const dx = hero.x - e.pos.x;
   const dz = hero.z - e.pos.z;
   const distance = Math.hypot(dx, dz);
-  const advance = Math.min(speed * dt, distance - radius - HERO_RADIUS);
+  const pull = e.bound > 0 ? PUPPET.bind.speed : 1;
+  const advance = Math.min(speed * pull * dt, distance - radiusOf(e) - HERO_RADIUS);
   if (advance <= 0) return;
   e.pos.x += (dx / distance) * advance;
   e.pos.z += (dz / distance) * advance;
+}
+
+function setPhase(e: Enemy, phase: Enemy['phase'], time: number): void {
+  e.phase = phase;
+  e.time = e.left = time;
+}
+
+/** What a blow of this creature takes. */
+const blow = (e: Enemy, damage: number) => damage * (e.champion ? CHAMPION.damage : 1);
+
+/** The row walks as one towards the hero, each back to its place in it. */
+function march(w: World, row: Enemy[], dt: number): void {
+  const centre = { x: 0, z: 0 };
+  for (const e of row) {
+    centre.x += e.pos.x / row.length;
+    centre.z += e.pos.z / row.length;
+  }
+  const hero = w.player.pos;
+  const distance = gapTo(centre, hero) || 1;
+  const dir = { x: (hero.x - centre.x) / distance, z: (hero.z - centre.z) / distance };
+  if (distance <= VALETE.at) {
+    for (const e of row) {
+      setPhase(e, 'mira', VALETE.aim);
+      e.aim = { ...dir };
+      e.from = { ...e.pos };
+      e.struck = false;
+      w.events.push({
+        type: 'lanceAim', enemyId: e.id, row: e.row, pos: { ...e.pos }, dir: { ...dir },
+        length: VALETE.length, width: VALETE.width * (e.champion ? CHAMPION.size : 1), time: VALETE.aim,
+      });
+    }
+    return;
+  }
+  // Side by side, in the order they were born.
+  row.forEach((e, i) => {
+    const off = (i - (row.length - 1) / 2) * VALETE.spacing;
+    const settle = Math.min(1, 2 * dt);
+    const step = ENEMIES.valete.speed * (e.bound > 0 ? PUPPET.bind.speed : 1) * dt;
+    e.timer += dt;
+    e.pos.x += dir.x * step + (centre.x - dir.z * off - e.pos.x) * settle;
+    e.pos.z += dir.z * step + (centre.z + dir.x * off - e.pos.z) * settle;
+  });
+}
+
+/** The dash along the lane: everything swept in this step counts, and a row hurts only once. */
+function lunge(w: World, e: Enemy, row: Enemy[], dt: number): void {
+  const before = { ...e.pos };
+  const move = VALETE.dashSpeed * Math.min(dt, e.left);
+  e.pos.x += e.aim.x * move;
+  e.pos.z += e.aim.z * move;
+  if (e.struck) return;
+  const hero = w.player.pos;
+  const along = Math.min(move, Math.max(0, (hero.x - before.x) * e.aim.x + (hero.z - before.z) * e.aim.z));
+  const off = Math.hypot(hero.x - before.x - e.aim.x * along, hero.z - before.z - e.aim.z * along);
+  if (off > (VALETE.width / 2) * (e.champion ? CHAMPION.size : 1)) return;
+  for (const other of row) other.struck = true;
+  e.contactTimer = CONTACT_COOLDOWN;
+  hurtHero(w, blow(e, VALETE.damage));
+}
+
+function updateRows(w: World, horde: Enemy[], dt: number): void {
+  const rows = new Map<number, Enemy[]>();
+  for (const e of horde) {
+    if (e.kind !== 'valete' || e.hp <= 0) continue;
+    const row = rows.get(e.row);
+    if (row) row.push(e);
+    else rows.set(e.row, [e]);
+  }
+  for (const row of rows.values()) {
+    if (row[0].phase === 'anda') {
+      march(w, row, dt);
+      continue;
+    }
+    for (const e of row) {
+      if (e.phase === 'avanca') lunge(w, e, row, dt);
+      e.left -= dt;
+      if (e.left > EPSILON) continue;
+      if (e.phase === 'mira') {
+        const time = VALETE.length / VALETE.dashSpeed;
+        setPhase(e, 'avanca', time);
+        w.events.push({
+          type: 'lanceDash', enemyId: e.id, row: e.row, pos: { ...e.pos }, dir: { ...e.aim }, length: VALETE.length, time,
+        });
+      } else if (e.phase === 'avanca') setPhase(e, 'para', VALETE.rest);
+      else setPhase(e, 'anda', 0);
+    }
+  }
+}
+
+/** Walks up, shows the circle, crouches, flies and rests. move: where the hero is walking. */
+function leap(w: World, e: Enemy, move: Vec, dt: number): void {
+  const hero = w.player.pos;
+  const radius = LEBRE.radius * (e.champion ? CHAMPION.size : 1);
+  if (e.phase === 'anda') {
+    chase(e, hero, dt);
+    if (e.timer < LEBRE.pause || gapTo(e.pos, hero) > LEBRE.range) return;
+    const ahead = (HERO.speed * LEBRE.lead * w.rng()) / Math.max(1, Math.hypot(move.x, move.z));
+    const x = hero.x + move.x * ahead;
+    const z = hero.z + move.z * ahead;
+    const outside = Math.max(1, Math.hypot(x, z) / ARENA_RADIUS);
+    e.aim = { x: x / outside, z: z / outside };
+    e.from = { ...e.pos };
+    setPhase(e, 'salta', LEBRE.warn);
+    w.events.push({ type: 'leapAim', enemyId: e.id, pos: { ...e.aim }, from: { ...e.from }, radius, time: LEBRE.warn });
+    return;
+  }
+  e.left -= dt;
+  if (e.phase === 'descansa') {
+    if (e.left > EPSILON) return;
+    e.timer = 0;
+    setPhase(e, 'anda', 0);
+    return;
+  }
+  if (e.left < LEBRE.flight) {
+    const share = 1 - Math.max(0, e.left) / LEBRE.flight;
+    e.pos.x = e.from.x + (e.aim.x - e.from.x) * share;
+    e.pos.z = e.from.z + (e.aim.z - e.from.z) * share;
+  }
+  if (e.left > EPSILON) return;
+  setPhase(e, 'descansa', LEBRE.rest);
+  w.events.push({ type: 'leapLand', enemyId: e.id, pos: { ...e.pos }, radius });
+  if (gapTo(e.pos, hero) <= radius) hurtHero(w, blow(e, LEBRE.damage));
+}
+
+/** Slow, and every so often it leaves a puddle where it is. */
+function simmer(w: World, e: Enemy, dt: number): void {
+  const before = Math.floor(e.timer / SOPEIRA.puddle);
+  chase(e, w.player.pos, dt);
+  if (Math.floor(e.timer / SOPEIRA.puddle) === before || w.puddles.length >= PUDDLE.most) return;
+  addPuddle(w, e.pos, PUDDLE.radius * (e.champion ? CHAMPION.size : 1));
+}
+
+export function addPuddle(w: World, at: Vec, radius: number): void {
+  const puddle = { id: w.nextId++, pos: { ...at }, radius, left: PUDDLE.time, time: PUDDLE.time };
+  w.puddles.push(puddle);
+  w.events.push({ type: 'puddle', id: puddle.id, pos: { ...at }, radius, time: PUDDLE.time });
+}
+
+/** A puddle hurts once it boils, and two of them hurt no more than one. */
+function updatePuddles(w: World, dt: number): void {
+  w.puddleTimer = Math.max(0, w.puddleTimer - dt);
+  if (!w.puddles.length) return;
+  for (const p of w.puddles) p.left -= dt;
+  w.puddles = w.puddles.filter((p) => p.left > EPSILON);
+  if (w.puddleTimer > EPSILON) return;
+  const hero = w.player.pos;
+  if (!w.puddles.some((p) => p.left <= p.time - PUDDLE.arm && gapTo(p.pos, hero) <= p.radius)) return;
+  w.puddleTimer = PUDDLE.every;
+  hurtHero(w, PUDDLE.damage);
+}
+
+/** In the air or on its lane, a creature is moved by nobody else. */
+const committed = (e: Enemy) => e.phase === 'mira' || e.phase === 'avanca' || e.phase === 'salta';
+
+/** The push of a level up: whoever is near slides away from the hero. */
+function levelPush(w: World, horde: Enemy[], dt: number): void {
+  const { push } = w;
+  if (!push) return;
+  const { radius, distance, time } = LEVEL_PUSH;
+  const hero = w.player.pos;
+  if (!push.started) {
+    push.started = true;
+    w.events.push({ type: 'levelPush', pos: { ...hero }, radius, time });
+  }
+  const step = (distance / time) * Math.min(dt, push.left);
+  push.left -= dt;
+  if (push.left <= EPSILON) w.push = null;
+  for (const e of horde) {
+    if (committed(e)) continue;
+    const gap = gapTo(e.pos, hero);
+    if (gap > radius || gap === 0) continue;
+    e.pos.x += ((e.pos.x - hero.x) / gap) * step;
+    e.pos.z += ((e.pos.z - hero.z) / gap) * step;
+  }
 }
 
 /** A slow walk, on a heading of its own that keeps turning. Near the edge it turns back. */
@@ -136,13 +351,13 @@ function stroll(e: Enemy, dt: number): void {
 function separate(enemies: Enemy[]): void {
   grid.rebuild(enemies);
   for (const a of enemies) {
-    const radius = ENEMIES[a.kind].radius;
+    const radius = radiusOf(a);
     for (const b of grid.query(a.pos, radius + MAX_RADIUS)) {
       if (b.id <= a.id) continue; // each pair once
       let dx = b.pos.x - a.pos.x;
       let dz = b.pos.z - a.pos.z;
       let distance = Math.hypot(dx, dz);
-      const overlap = radius + ENEMIES[b.kind].radius - distance;
+      const overlap = radius + radiusOf(b) - distance;
       if (overlap <= 0) continue;
       if (distance === 0) {
         // Exactly stacked: any direction will do, as long as it is deterministic.
@@ -159,15 +374,17 @@ function separate(enemies: Enemy[]): void {
   }
 }
 
-/** The Rei is not moved by anyone: whoever is in its way is the one that moves. */
+/** A boss is not moved by anyone: whoever is in its way is the one that moves. */
 function makeWay(w: World): void {
-  const king = w.king && w.enemies.find((e) => e.id === w.king!.enemyId);
-  if (!king) return;
+  const fight = w.king ?? w.puppet;
+  const boss = fight && w.enemies.find((e) => e.id === fight.enemyId);
+  // In the air over the hero, she pushes no one.
+  if (!boss || w.puppet?.move === 'sobe') return;
   for (const e of w.enemies) {
-    if (e === king) continue;
-    const reach = ENEMIES[e.kind].radius + ENEMIES.rei.radius;
-    let dx = e.pos.x - king.pos.x;
-    let dz = e.pos.z - king.pos.z;
+    if (e === boss) continue;
+    const reach = radiusOf(e) + radiusOf(boss);
+    let dx = e.pos.x - boss.pos.x;
+    let dz = e.pos.z - boss.pos.z;
     if (Math.abs(dx) >= reach || Math.abs(dz) >= reach) continue;
     let distance = Math.hypot(dx, dz);
     if (distance >= reach) continue;
@@ -176,8 +393,8 @@ function makeWay(w: World): void {
       dz = Math.sin(e.id);
       distance = 1;
     }
-    e.pos.x = king.pos.x + (dx / distance) * reach;
-    e.pos.z = king.pos.z + (dz / distance) * reach;
+    e.pos.x = boss.pos.x + (dx / distance) * reach;
+    e.pos.z = boss.pos.z + (dz / distance) * reach;
   }
 }
 
@@ -192,26 +409,33 @@ function keepInArena(e: Enemy): void {
 function touch(w: World, e: Enemy, dt: number): void {
   e.contactTimer = Math.max(0, e.contactTimer - dt);
   const { player } = w;
-  if (e.calm || e.contactTimer > 0 || player.hp <= 0) return;
-  const { damage, radius } = ENEMIES[e.kind];
+  // Dashing and leaping have their own blow.
+  if (e.calm || e.contactTimer > 0 || player.hp <= 0 || e.phase === 'avanca' || e.phase === 'salta') return;
   const distance = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
-  if (distance > radius + HERO_RADIUS + CONTACT_SLACK) return;
+  if (distance > radiusOf(e) + HERO_RADIUS + CONTACT_SLACK) return;
   e.contactTimer = CONTACT_COOLDOWN;
-  hurtHero(w, damage, true);
+  hurtHero(w, blow(e, ENEMIES[e.kind].damage), true);
 }
 
-/** Spawns, moves and separates the creatures, then applies contact damage. The Rei is left to king.ts. */
-export function updateEnemies(w: World, dt: number): void {
+/** Spawns, moves and separates the creatures, then applies contact damage. The bosses are left to their files. */
+export function updateEnemies(w: World, dt: number, move: Vec = { x: 0, z: 0 }): void {
   spawn(w, dt);
-  const horde = w.king ? w.enemies.filter((e) => e.kind !== 'rei') : w.enemies;
+  spawnOwnPace(w);
+  const horde = w.king || w.puppet ? w.enemies.filter((e) => !isBoss(e.kind)) : w.enemies;
   for (const e of horde) {
+    if (e.bound > 0) e.bound = Math.max(0, e.bound - dt);
     if (e.calm) stroll(e, dt);
-    else chase(e, w.player.pos, dt);
+    else if (e.kind === 'lebre') leap(w, e, move, dt);
+    else if (e.kind === 'sopeira') simmer(w, e, dt);
+    else if (e.kind !== 'valete') chase(e, w.player.pos, dt);
   }
-  separate(horde);
+  updateRows(w, horde, dt);
+  levelPush(w, horde, dt);
+  separate(horde.some(committed) ? horde.filter((e) => !committed(e)) : horde);
   makeWay(w);
   for (const e of horde) {
     keepInArena(e);
     touch(w, e, dt);
   }
+  updatePuddles(w, dt);
 }

@@ -1,7 +1,9 @@
-import { BASIC_ATTACK, CALM, CLASSES, DAMAGE, ENEMIES, FORGE, KING, SKILLS } from './data';
+import { BASIC_ATTACK, CALM, CLASSES, DAMAGE, ENEMIES, FORGE, isBoss, KING, PUPPET, radiusOf, SKILLS } from './data';
 import { spawnDrops } from './drops';
 import { bonus, countKill, itemEffect } from './items';
 import { defeatKing } from './king';
+import { streakKill } from './progression';
+import { defeatPuppet, releaseThreads } from './puppet';
 import type { Enemy, Stat, Vec, World } from './types';
 
 export function damageRoll(w: World, mult: number, stat: Stat): { amount: number; crit: boolean } {
@@ -37,8 +39,9 @@ function anger(w: World, hit: Enemy): void {
 export function hitEnemy(w: World, e: Enemy, mult: number, stat: Stat, total?: number): number {
   if (e.hp <= 0) return 0;
   const roll = damageRoll(w, mult, stat);
-  const dizzy = e.kind === 'rei' && w.king?.move === 'tonto';
-  const amount = dizzy ? Math.round(roll.amount * KING.dizzy.damageTaken) : roll.amount;
+  const dizzy =
+    (e.kind === 'rei' && w.king?.move === 'tonto') || (e.kind === 'marionete' && w.puppet?.move === 'tonta');
+  const amount = dizzy ? Math.round(roll.amount * (e.kind === 'rei' ? KING : PUPPET).dizzy.damageTaken) : roll.amount;
   wound(w, e, amount, roll.crit, total);
   if (roll.crit) splash(w, e, amount);
   return amount;
@@ -53,7 +56,7 @@ function splash(w: World, hit: Enemy, amount: number): void {
   for (const e of w.enemies) {
     if (count >= lupa.most) break;
     if (e === hit || e.hp <= 0) continue;
-    const size = lupa.radius + ENEMIES[e.kind].radius;
+    const size = lupa.radius + radiusOf(e);
     const x = e.pos.x - hit.pos.x;
     const z = e.pos.z - hit.pos.z;
     if (x * x + z * z > size * size) continue;
@@ -76,24 +79,27 @@ function wound(w: World, e: Enemy, amount: number, crit: boolean, total?: number
     ...(total !== undefined && { total: total + amount }),
   });
   if (e.calm) anger(w, e);
+  if (crit && e.kind === 'marionete') releaseThreads(w);
   if (e.hp <= 0) {
     w.stats.kills++;
     countKill(w);
+    streakKill(w);
     const { player } = w;
     if (player.hp > 0) player.hp = Math.min(player.maxHp, player.hp + bonus(player, 'lifeOnKill'));
     w.events.push({ type: 'kill', kind: e.kind, pos: { ...e.pos } });
     if (e.kind === 'rei') defeatKing(w, e);
+    else if (e.kind === 'marionete') defeatPuppet(w, e);
     else spawnDrops(w, e);
   }
 }
 
 /**
  * How far a creature is from a point, for the range of what aims at it: to its centre, but to the edge of the
- * body for the Rei, who is too big to be reached otherwise.
+ * body for a boss, who is too big to be reached otherwise.
  */
 export function reach(e: Enemy, from: Vec): number {
   const distance = Math.hypot(e.pos.x - from.x, e.pos.z - from.z);
-  return e.kind === 'rei' ? distance - ENEMIES.rei.radius : distance;
+  return isBoss(e.kind) ? distance - ENEMIES[e.kind].radius : distance;
 }
 
 /** Closest living creature within range. */
@@ -144,10 +150,10 @@ function reached(w: World, target: Enemy, range: number, arc: number): Enemy[] {
     const x = e.pos.x - pos.x;
     const z = e.pos.z - pos.z;
     const distance = Math.hypot(x, z);
-    if (distance > range + ENEMIES[e.kind].radius) return false;
+    if (distance > range + radiusOf(e)) return false;
     const turn = Math.atan2(z, x) - aim;
-    // The Rei is wide: the side of its body counts.
-    const half = e.kind === 'rei' ? Math.asin(Math.min(1, ENEMIES.rei.radius / distance)) : 0;
+    // A boss is wide: the side of its body counts.
+    const half = isBoss(e.kind) ? Math.asin(Math.min(1, radiusOf(e) / distance)) : 0;
     return Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) <= arc / 2 + half;
   });
   return [target, ...others];

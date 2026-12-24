@@ -29,15 +29,14 @@ function towards(from: Vec, to: Vec): Vec {
   return length ? { x: x / length, z: z / length } : { x: 1, z: 0 };
 }
 
-/** A point at this distance from the hero where its whole body fits in the arena. */
-function fallPoint(w: World): Vec {
+/** A point at distance d from the hero where the whole body of a boss fits, limit from the middle. */
+export function fallPoint(w: World, d: number, limit: number): Vec {
   const hero = w.player.pos;
-  const d = KING.fall.distance;
   for (let i = 0; i < TRIES; i++) {
     const angle = w.rng() * Math.PI * 2;
     const x = hero.x + Math.cos(angle) * d;
     const z = hero.z + Math.sin(angle) * d;
-    if (Math.hypot(x, z) <= LIMIT) return { x, z };
+    if (Math.hypot(x, z) <= limit) return { x, z };
   }
   // Only reachable near the edge: the point towards the centre is always inside.
   const scale = 1 - d / Math.hypot(hero.x, hero.z);
@@ -265,7 +264,7 @@ function touch(w: World, e: Enemy, dt: number): void {
 export function updateKing(w: World, { move }: Intent, dt: number): void {
   if (w.kingStage === 'esperando') {
     if (w.time < KING.warnAt - EPSILON) return;
-    const pos = fallPoint(w);
+    const pos = fallPoint(w, KING.fall.distance, LIMIT);
     const left = Math.max(0, KING.arriveAt - w.time);
     w.kingStage = 'aviso';
     w.kingFall = { pos, left };
@@ -310,14 +309,13 @@ export function updateKing(w: World, { move }: Intent, dt: number): void {
 }
 
 /** Pulled back inside the arena, like every item on the ground. */
-function onGround({ x, z }: Vec): Vec {
+export function onGround({ x, z }: Vec): Vec {
   const outside = Math.max(1, Math.hypot(x, z) / (ARENA_RADIUS - DROPS.scatter));
   return { x: x / outside, z: z / outside };
 }
 
 /** Splits an amount in piles of whole numbers, in a ring around pos. */
-function shower(w: World, kind: 'xp' | 'sucata', amount: number, pos: Vec, ring: number): void {
-  const { piles } = KING.reward;
+export function shower(w: World, kind: 'xp' | 'sucata', amount: number, pos: Vec, ring: number, piles: number): void {
   const start = w.rng() * Math.PI * 2;
   for (let i = 0; i < piles; i++) {
     const value = Math.floor(amount / piles) + (i < amount % piles ? 1 : 0);
@@ -361,9 +359,9 @@ export function claimReward(w: World): void {
 }
 
 function dropReward(w: World, at: Vec): void {
-  const { sucata, cardAt, cardWait } = KING.reward;
-  shower(w, 'xp', ENEMIES.rei.xp, at, 2);
-  shower(w, 'sucata', sucata, at, 3.2);
+  const { sucata, piles, cardAt, cardWait } = KING.reward;
+  shower(w, 'xp', ENEMIES.rei.xp, at, 2, piles);
+  shower(w, 'sucata', sucata, at, 3.2, piles);
   dropItem(w, 'pocao', DROPS.pocaoHeal, { x: at.x + 0.8, z: at.z });
   const card = rewardCard(w);
   // Beside the heap he leaves, on the hero's side, so it is not drawn over his face.

@@ -1,7 +1,7 @@
 // Items: the parcels that creatures drop, the choice inside them and what the items do.
 import { cardBonus } from './cards';
 import { hitEnemy } from './combat';
-import { ARENA_RADIUS, DROPS, ENEMIES, isBoss, ITEMS, PARCELS, SKILLS } from './data';
+import { ARENA_RADIUS, DROPS, isBoss, ITEMS, LUCK, PARCELS, radiusOf, SKILLS } from './data';
 import { ITEM_NAMES } from './names';
 import { roll } from './rng';
 import { densestTarget, EPSILON, hitAround, mainStat } from './skills/shared';
@@ -43,11 +43,17 @@ function onGround({ x, z }: Vec): Vec {
   return { x: x / outside, z: z / outside };
 }
 
+/** How many of its items a parcel gives: more than one has a golden ribbon. */
+function luckyTakes(w: World): number {
+  const luck = roll(w.parcels);
+  return luck < LUCK.three ? 3 : luck < LUCK.three + LUCK.two ? 2 : 1;
+}
+
 /**
  * Puts a parcel on the ground. It is not an item of the full ground: it never pushes another out. Its id is
  * negative, so that it does not change the ids, and with them the walk, of the creatures that come after.
  */
-export function dropParcel(w: World, at: Vec, levels: number, id: number, takes = 1): void {
+export function dropParcel(w: World, at: Vec, levels: number, id: number, takes = luckyTakes(w)): void {
   const pos = onGround(at);
   w.drops.push({ id, kind: 'embrulho', value: levels, pos, pulled: false, wait: PARCELS.wait, ...(takes > 1 && { takes }) });
   w.parcels.lastAt = w.time;
@@ -88,7 +94,7 @@ export function choiceOf(player: Player, id: ItemId, extra: number): Choice {
  * Up to 3 different items. One of them replaces nothing while a place is free or an item can improve, and one
  * changes how the match is played while there is such an item to offer.
  */
-export function itemChoices(w: World, extra: number): Choice[] {
+export function itemChoices(w: World, extra: number, apart = false): Choice[] {
   const { player } = w;
   const held = (id: ItemId) => player.items[ITEMS[id].place];
   const pool = IDS().filter((id) => !(held(id)?.id === id && held(id)!.level >= PARCELS.maxLevel));
@@ -97,6 +103,8 @@ export function itemChoices(w: World, extra: number): Choice[] {
     if (!from.length || picked.length >= PARCELS.choices) return;
     const id = from[Math.floor(roll(w.parcels) * from.length)];
     pool.splice(pool.indexOf(id), 1);
+    // All of them may be taken: then none shares a place with another.
+    if (apart) pool.splice(0, pool.length, ...pool.filter((other) => ITEMS[other].place !== ITEMS[id].place));
     // At a random place, so that the sure ones are not always first.
     picked.splice(Math.floor(roll(w.parcels) * (picked.length + 1)), 0, id);
   };
@@ -146,7 +154,7 @@ function runTrail(w: World, dt: number, before: Vec): void {
   if (!w.trail.length) return;
   for (const e of w.enemies) {
     if (e.hp <= 0 || w.trailTimers[e.id] !== undefined) continue;
-    const size = ENEMIES[e.kind].radius;
+    const size = radiusOf(e);
     const onIt = w.trail.some(({ pos: p, radius }) => {
       const x = p.x - e.pos.x;
       const z = p.z - e.pos.z;

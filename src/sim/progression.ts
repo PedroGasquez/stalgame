@@ -1,4 +1,4 @@
-import { CLASSES, HERO, LEVELING, PARCELS } from './data';
+import { CLASSES, HERO, LEVEL_PUSH, LEVELING, PARCELS, STREAK } from './data';
 import { CLASS_NAMES, SKILL_NAMES, STAT_NAMES } from './names';
 import { choiceOf, equip, itemChoices } from './items';
 import type { Choice, ClassId, ItemId, SkillId, Stat, Vec, World } from './types';
@@ -54,15 +54,15 @@ function classLevelChoices(w: World): Choice[] {
 }
 
 /** The items of a parcel. Should they run short, attributes fill the places. */
-function parcelChoices(w: World, extra: number): Choice[] {
-  const choices = itemChoices(w, extra);
+function parcelChoices(w: World, extra: number, takes: number): Choice[] {
+  const choices = itemChoices(w, extra, takes > 1);
   const stats = statChoices(w.player.classId);
   while (choices.length < PARCELS.choices) choices.push(...stats.splice(Math.floor(w.rng() * stats.length), 1));
   return choices;
 }
 
 /** extra: the extra levels of the items, only for 'item'. */
-function choicesFor(w: World, kind: PendingKind, extra = 0): Choice[] {
+function choicesFor(w: World, kind: PendingKind, extra = 0, takes = 1): Choice[] {
   switch (kind) {
     case 'attribute':
       return statChoices(w.player.classId);
@@ -73,13 +73,13 @@ function choicesFor(w: World, kind: PendingKind, extra = 0): Choice[] {
     case 'classLevel':
       return classLevelChoices(w);
     case 'item':
-      return parcelChoices(w, extra);
+      return parcelChoices(w, extra, takes);
   }
 }
 
-function queue(w: World, kind: PendingKind, extra = 0): void {
+function queue(w: World, kind: PendingKind, extra = 0, takes = 1): void {
   w.pendingKinds.push(kind);
-  w.pending.push(choicesFor(w, kind, extra));
+  w.pending.push(choicesFor(w, kind, extra, takes));
 }
 
 /** The hero opens a parcel found at pos, whose items come with these extra levels. */
@@ -88,7 +88,7 @@ export function openParcel(w: World, pos: Vec, extra: number, takes = 1): void {
   w.events.push({ type: 'parcelOpened', pos: { ...pos }, ...(takes > 1 && { takes }) });
   w.parcelBonus.push(extra);
   w.parcelTakes.push(takes);
-  queue(w, 'item', extra);
+  queue(w, 'item', extra, takes);
   w.status = 'choosing';
 }
 
@@ -105,6 +105,7 @@ function gainBaseLevels(w: World): void {
     player.baseLevel++;
     player.hp = Math.min(player.maxHp, player.hp + player.maxHp * LEVELING.baseHeal);
     w.events.push({ type: 'levelUp', track: 'base' });
+    w.push = { left: LEVEL_PUSH.time, started: false };
     queue(w, 'attribute');
   }
 }
@@ -115,6 +116,7 @@ function gainClassLevels(w: World): void {
     player.classXp -= classXpToNext(player.classLevel);
     player.classLevel++;
     w.events.push({ type: 'levelUp', track: 'class' });
+    w.push = { left: LEVEL_PUSH.time, started: false };
     grantSecondButton(w);
     queue(w, player.classLevel === LEVELING.changeAtClassLevel ? 'class' : 'classLevel');
   }
@@ -193,6 +195,25 @@ export function choose(w: World, index: number): void {
   }
   apply(w, choice);
   // Options made while waiting in the queue may be stale by now.
-  if (w.pendingKinds.length) w.pending[0] = choicesFor(w, w.pendingKinds[0], w.parcelBonus[0]);
+  if (w.pendingKinds.length) w.pending[0] = choicesFor(w, w.pendingKinds[0], w.parcelBonus[0], w.parcelTakes[0]);
   else w.status = 'playing';
+}
+
+/** Defeats in a row: each step of STREAK is told once, and makes every bead of XP worth more. */
+export function streakKill(w: World): void {
+  const { streak } = w;
+  streak.count++;
+  streak.left = STREAK.window;
+  if (streak.count < STREAK.steps[streak.tier]) return;
+  streak.tier++;
+  w.events.push({ type: 'streakUp', tier: streak.tier, count: streak.count, pos: { ...w.player.pos } });
+}
+
+export function updateStreak(w: World, dt: number): void {
+  const { streak } = w;
+  if (!streak.count) return;
+  streak.left -= dt;
+  if (streak.left > 0) return;
+  if (streak.tier) w.events.push({ type: 'streakEnd', tier: streak.tier, count: streak.count });
+  streak.count = streak.tier = streak.left = 0;
 }

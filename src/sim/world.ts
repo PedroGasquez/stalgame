@@ -1,11 +1,12 @@
 import { cardBonus } from './cards';
 import { updateBasicAttack } from './combat';
 import { ARENA_RADIUS, CARD_SLOTS, CASTING, CHAMPION, ENEMIES, FORGE, HERO, MAGNET, MAX_CARD_SLOTS, MATCH_DURATION, SKILLS } from './data';
-import { updateDrops } from './drops';
+import { updateDrops, updateMagnet } from './drops';
 import { spawnCalm, updateEnemies } from './enemies';
 import { bonus, updateItems } from './items';
 import { claimReward, updateKing } from './king';
 import { updatePuppet } from './puppet';
+import { updateStreak } from './progression';
 import { createRng } from './rng';
 import { updateSkills } from './skills';
 import { buffActive } from './skills/shared';
@@ -63,7 +64,7 @@ export function createWorld(seed: number, cards: CardId[] = [], gear?: Gear): Wo
     puddles: [],
     puddleTimer: 0,
     streak: { count: 0, tier: 0, left: 0, xpRest: 0 },
-    next: { valete: ENEMIES.valete.unlockAt, lebre: ENEMIES.lebre.unlockAt, sopeira: ENEMIES.sopeira.unlockAt, champion: CHAMPION.first, magnet: MAGNET.gap.to },
+    next: { valete: ENEMIES.valete.unlockAt, lebre: ENEMIES.lebre.unlockAt, sopeira: ENEMIES.sopeira.unlockAt, champion: CHAMPION.first, magnet: MAGNET.gap.from },
     champions: 0,
     push: null,
     puppetStage: 'esperando',
@@ -117,7 +118,7 @@ export function step(w: World, intent: Intent, dt: number): void {
   movePlayer(w, intent, dt);
   updatePuppet(w, dt);
   updateKing(w, intent, dt);
-  updateEnemies(w, dt);
+  updateEnemies(w, dt, intent.move);
   if (w.player.hp <= 0) {
     w.status = 'lost';
   } else {
@@ -125,6 +126,8 @@ export function step(w: World, intent: Intent, dt: number): void {
     updateSkills(w, intent, dt);
     updateItems(w, dt, before);
     updateDrops(w, dt);
+    updateStreak(w, dt);
+    updateMagnet(w);
     if (w.time >= MATCH_DURATION) {
       w.status = 'won';
       claimReward(w);
@@ -132,5 +135,8 @@ export function step(w: World, intent: Intent, dt: number): void {
   }
   w.enemies = w.enemies.filter((e) => e.hp > 0);
   // A finished match leaves nothing about to fall.
-  if (w.status === 'won' || w.status === 'lost') w.hangers = [];
+  if (w.status === 'won' || w.status === 'lost') {
+    w.hangers = [];
+    w.puddles = [];
+  }
 }
