@@ -29,6 +29,8 @@ const KINDS: HordeKind[] = ['bulim', 'novelo', 'relojim'];
 const SPECIAL = { valete: VALETE, lebre: LEBRE, sopeira: SOPEIRA };
 const ALL_KINDS: HordeKind[] = [...KINDS, 'valete', 'lebre', 'sopeira'];
 const MAX_RADIUS = Math.max(...ALL_KINDS.map((k) => ENEMIES[k].radius)) * CHAMPION.size;
+/** The biggest body of most of the crowd. */
+const COMMON_RADIUS = ENEMIES.relojim.radius;
 /** Slack so that a creature resting against the hero still counts as touching. */
 const CONTACT_SLACK = 0.05;
 const SPAWN_TRIES = 8;
@@ -355,8 +357,11 @@ function separate(enemies: Enemy[]): void {
   grid.rebuild(enemies);
   for (const a of enemies) {
     const radius = radiusOf(a);
-    for (const b of grid.query(a.pos, radius + MAX_RADIUS)) {
-      if (b.id <= a.id) continue; // each pair once
+    const big = radius > COMMON_RADIUS;
+    // The few big ones look farther, so that the crowd does not have to.
+    for (const b of grid.query(a.pos, radius + (big ? MAX_RADIUS : COMMON_RADIUS))) {
+      // Each pair once: by the big one of the two, else by the older.
+      if (big === radiusOf(b) > COMMON_RADIUS ? b.id <= a.id : !big) continue;
       let dx = b.pos.x - a.pos.x;
       let dz = b.pos.z - a.pos.z;
       let distance = Math.hypot(dx, dz);
