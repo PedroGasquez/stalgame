@@ -120,7 +120,7 @@ function marionete({ id, golden }: Paint): string {
   const strings = !golden ? '' : line([[-68, -44], [70, -26], [-26, -30], [28, -30], [-15, 62], [20, 58]].map(([x, y]) => `M${x} ${y}L${(x * 0.55).toFixed(1)} ${SKY}`).join(''), '#f6ecd6', 1.6, 'opacity=".9"');
   const hand = (x: number, y: number, turn: number) => at(x, y, inked(shape('M-8 0C-10 10-11 17-10 24L-12 40C-12 44-8 44-7 40L-5 27L-4 45C-4 49 0 49 0 45L1 28L5 43C6 47 10 45 9 41L6 25L12 35C14 38 17 35 15 32L8 16C9 9 9 4 8 0z', bone), 2.4) +
     line('M-9 23H7M-9 34L-6 34M-3 37H0M4 35L7 34', INK, 1.6, 'opacity=".55"') + inked(shape('M-13-1L-9-9L-4-5L0-11L5-5L10-9L13-1L7 5L0 1L-7 5z', old), 2.2), 1, turn);
-  const shoe = (x: number, y: number, side: number) => inked(shape(`M${x - 6} ${y - 6}L${x + 6} ${y - 6}C${x + 7} ${y + 2} ${x + side * 16} ${y + 4} ${x + side * 16} ${y + 10}H${x - side * 9}C${x - side * 10} ${y + 2} ${x - 6} ${y}${x - 6} ${y - 6}z`, '#2c2230'));
+  const shoe = (x: number, y: number, side: number) => inked(shape(`M${x - 6} ${y - 6}L${x + 6} ${y - 6}C${x + 7} ${y + 2} ${x + side * 16} ${y + 4} ${x + side * 16} ${y + 10}H${x - side * 9}C${x - side * 10} ${y + 2} ${x - 6} ${y} ${x - 6} ${y - 6}z`, '#2c2230'));
   return `<defs>${linear(`${id}silk`, ['#d23a52', '#9a1c38', '#4d0c22'])}${linear(`${id}bone`, ['#ffffff', '#e6e6ea', '#aeb0bf'])}${round(`${id}hair`, ['#7a6590', '#4b3a5e', '#251a33'])}${embers(id)}</defs>
     ${strings}
     ${cord('M-13 44L-17 66', '#8a4a26', 9)}${cord('M14 44L22 64', '#8a4a26', 9)}${cord('M-17 68L-20 88', '#eeeef2', 9)}${cord('M22 66L15 88', '#eeeef2', 9)}${inked(dot(-17, 67, 6.500, 6.500, '#8a4a26') + dot(22, 65, 6.500, 6.500, '#8a4a26'), 2.4)}${shoe(-20, 92, -1)}${shoe(15, 92, 1)}
