@@ -1143,7 +1143,6 @@ input[type='checkbox']:checked {
 .equip[data-remove] { background: var(--linen); color: var(--ink); text-shadow: none; }
 .equip:active { transform: translateY(3px); box-shadow: none; }
 .equip:disabled { background: #d9c39a; color: #5f4527; text-shadow: none; box-shadow: none; cursor: default; }
-[data-screen='album'] .main { position: sticky; bottom: 4px; z-index: 2; }
 
 /* A golden card shines when the light crosses it. */
 .golden .art::after {
@@ -1888,26 +1887,27 @@ input[type='checkbox']:checked {
   .points { margin-bottom: 7px; padding: 3px 8px; }
 }
 
-/* The album is longer than a phone: the way back waits in the bar of its window. */
+/* The album is longer than the screen: the way back waits in the bar of its window, never over a card. */
+[data-screen='album'] .panel { display: flex; flex-direction: column; }
+[data-screen='album'] h2 { position: sticky; top: 0; z-index: 2; flex: none; }
+[data-screen='album'] .main {
+  position: sticky;
+  order: -1;
+  top: 8px;
+  z-index: 3;
+  flex: none;
+  align-self: flex-end;
+  min-height: 44px;
+  margin: 8px -12px -52px 0;
+  padding: 3px 16px 5px;
+  border-radius: 14px;
+  font-size: 16px;
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / 60%);
+}
 @media (max-width: 700px), (max-height: 480px) {
   .panel .king-end { font-size: 15px; }
   .panel .king-end.beaten { padding-inline: 20px; }
-  [data-screen='album'] .panel { display: flex; flex-direction: column; }
-  [data-screen='album'] h2 { position: sticky; top: 0; z-index: 2; flex: none; }
-  [data-screen='album'] .main {
-    order: -1;
-    top: 4px;
-    bottom: auto;
-    z-index: 3;
-    flex: none;
-    align-self: flex-end;
-    min-height: 44px;
-    margin: 2px -8px -46px 0;
-    padding: 3px 16px 5px;
-    border-radius: 14px;
-    font-size: 16px;
-    box-shadow: inset 0 2px 0 rgb(255 255 255 / 60%);
-  }
+  [data-screen='album'] .main { top: 4px; margin: 2px -8px -46px 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
