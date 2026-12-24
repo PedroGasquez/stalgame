@@ -1458,7 +1458,7 @@ input[type='checkbox']:checked {
   transform: translate(-64px, 30px) rotate(-75deg);
   transform-origin: 100% 65%;
 }
-.bow i + i { right: auto; left: 50%; scale: -1 1; transform-origin: 100% 65%; }
+.bow i + i { scale: -1 1; }
 .bow b {
   top: 31px;
   left: calc(50% - 17px);
@@ -1776,7 +1776,8 @@ input[type='checkbox']:checked {
   .overlay[data-screen='cards'] .more { margin-top: 7px; }
   .lucky .cards { grid-row: 2; }
   .bow { grid-row: 2; scale: 0.82; }
-  .panel .beat { top: -10px; font-size: 11px; }
+  /* The ribbon of the record is right above: it hangs from the foot. */
+  .panel .beat { top: auto; bottom: -10px; padding-block: 0 1px; font-size: 11px; }
   /* The words stand at both sides of the hero, not over him. */
   .overlay[data-screen='cards']:not(.big) .panel { display: grid; grid-template-columns: 1fr 1fr; column-gap: 130px; align-items: center; row-gap: 9px; }
   .overlay[data-screen='cards']:not(.big) h2 { justify-self: end; margin: 0; }
