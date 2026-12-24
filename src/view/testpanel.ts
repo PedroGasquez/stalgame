@@ -173,7 +173,7 @@ export function createTestPanel(
     });
     more.textContent = 'Novidades';
     // Beside the label, not under the Rei: one more line would sit where the thumb walks on a phone.
-    more.style.cssText = 'position: absolute; top: 0; left: 100%; margin-left: 6px; white-space: nowrap';
+    more.style.cssText = 'position: absolute; top: 0; left: 180px; white-space: nowrap';
     more.setAttribute('aria-expanded', 'false');
     let row: HTMLDivElement | undefined;
     news.forEach(([name, press], i) => {
