@@ -60,6 +60,13 @@ export function fuse(pieces) {
   return mesh;
 }
 
+/** The same for pieces that are laid again in every pose: nothing is joined, so they keep how many points they have. */
+export function tack(pieces) {
+  const mesh = new THREE.Mesh(mergeGeometries(pieces.flat(9)), paint());
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
 export const box = () => new THREE.BoxGeometry(1, 1, 1);
 export const ball = (detail = 24) => new THREE.SphereGeometry(1, detail, Math.ceil(detail * 0.7));
 export const ring = (radius, thickness, around = 40, across = 8) => new THREE.TorusGeometry(radius, thickness, across, around);

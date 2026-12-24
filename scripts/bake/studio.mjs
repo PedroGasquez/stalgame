@@ -1,6 +1,6 @@
 // Where a model is photographed: the light and the camera of the game, soft shadows on itself and
-// a thin outline. A subject is { root, frames, pose(frame), hand?(), eyes?(), seat?(), about? } and
-// faces +z. With turns, its pose changes with the direction too, as pose(frame, direction): an actor
+// a thin outline. A subject is { root, frames, pose(frame), hand?(), eyes?(), seat?(), strings?(), about? }
+// and faces +z. With turns, its pose changes with the direction too, as pose(frame, direction): an actor
 // who walks across the stage still shows his face to the public.
 import * as THREE from 'three';
 import { addLight, SUN } from '/src/view/light.ts';
@@ -14,7 +14,7 @@ const DETAIL = 4;
 
 const ALL = Array.from({ length: DIRECTIONS }, (_, direction) => direction);
 /** What a subject may tell about each frame, and its name in the sheet. */
-const TOLD = { hand: 'hands', eyes: 'eyes', seat: 'seats' };
+const TOLD = { hand: 'hands', eyes: 'eyes', seat: 'seats', strings: 'strings' };
 
 const round = (value) => Math.round(value * 1000) / 1000;
 
@@ -67,8 +67,8 @@ export class Studio {
   /**
    * Every frame in every direction. Returns the sheet and its pixels, sRGB with straight alpha.
    * With hand, the sheet says where the hand is in each frame; top is how high a label must be
-   * to stay over the head of the first one. The same for eyes and seat, which are lists of vectors,
-   * and about is written as it is; so is acts, which says where each act begins. times is how many
+   * to stay over the head of the first one. The same for eyes, seat and strings, which are lists of
+   * vectors, and one for each direction when the pose changes with it. about is written as it is; so is acts, which says where each act begins. times is how many
    * times larger than its model the character is in the game. The frame holds the whole subject,
    * unless view gives the point in its middle and how many units it covers. soil is the colour of
    * the ground that gives light back, when it is not the grass of the field.
@@ -111,9 +111,11 @@ export class Studio {
     };
     for (let frame = 0; frame < frames; frame++) {
       strike(frame, turns ? directions.slice(0, 1) : directions);
-      for (const { what, frames: list } of told) list.push(subject[what]().map((value) => round(value * times)));
+      const tell = (what) => subject[what]().map((value) => round(value * times));
+      for (const { what, frames: list } of told) list.push(turns ? [] : tell(what));
       directions.forEach((direction, row) => {
         if (turns && row) strike(frame, [direction]);
+        if (turns) for (const { what, frames: list } of told) list[frame].push(tell(what));
         turn.rotation.y = directionYaw(direction);
         shade?.turn(turns ? 0 : row);
         this.renderer.setRenderTarget(target);

@@ -7,6 +7,7 @@ import { bulim } from './bulim.mjs';
 import { rehearse } from './cloth.mjs';
 import { dedal } from './dedal.mjs';
 import { fita } from './fita.mjs';
+import { fiapoAnda, fiapoCena, fiapoManca } from './marionete.mjs';
 import { novelo } from './novelo.mjs';
 import * as outfits from './outfits.mjs';
 import { attack, run, STRIDE, stand } from './poses.mjs';
@@ -91,6 +92,16 @@ const boss = async () => [
   { name: 'rei-coroa', size: 144, directions: [0], subject: reiCrown },
 ].map((sheet) => ({ ...sheet, times: TIMES, quality: 0.56 }));
 
+/**
+ * Dona Fiapo. Her walk has all its steps in every direction, before and after one of her strings snaps.
+ * Her blows are given to who watches the game.
+ */
+const puppet = async () => [
+  { name: 'fiapo-anda', size: 256, directions: STAGE, subject: () => fiapoAnda(`${MODELS}/marionete.glb`) },
+  { name: 'fiapo-manca', size: 272, directions: STAGE, subject: () => fiapoManca(`${MODELS}/marionete.glb`) },
+  { name: 'fiapo-cena', size: 288, directions: [0], columns: 6, subject: () => fiapoCena(`${MODELS}/marionete.glb`) },
+].map((sheet) => ({ ...sheet, quality: TORN }));
+
 /** Who lives in Vila Retalho. They stay where they are, so their sheets have acts and not directions. */
 const TAME = () => bulim(`${MODELS}/bulim-pintado.glb`, { tame: true });
 const FOLK = { dedal, alfinete, retros, botao, fita, bulim: TAME };
@@ -127,6 +138,7 @@ export const RECIPES = {
   relojim: creature('relojim', LARGE, relojim),
   valete: card,
   rei: boss,
+  fiapo: puppet,
   moradores: folk,
   retratos: portraits,
 };
