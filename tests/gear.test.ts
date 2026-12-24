@@ -53,18 +53,18 @@ describe('o que se compra na vila', () => {
 describe('sem nada comprado a partida não muda sem se perceber', () => {
   it.each<[number, ClassId, CardId[], object]>([
     [3, 'espadachim', [], {
-      time: 246.48333333342163, baseLevel: 12, classLevel: 15, classTenAt: 123.18333333332762,
-      classFifteenAt: 243.8500000000862, kills: 608, maxHit: 1504, won: false, cardsFound: 0, kingFight: null,
+      time: 456.8666666665798, baseLevel: 16, classLevel: 19, classTenAt: 123.18333333332762,
+      classFifteenAt: 241.1833333334174, kills: 2050, maxHit: 3408, won: false, cardsFound: 0, kingFight: null,
     }],
     [5, 'mago', ['relojim', 'novelo'], {
-      time: 390.86666666663984, baseLevel: 15, classLevel: 18, classTenAt: 146.40000000000865,
-      classFifteenAt: 249.5833333334241, kills: 1521, maxHit: 820, won: false, cardsFound: 2,
-      kingBeaten: false, kingFight: null,
+      time: 574.4666666664729, baseLevel: 18, classLevel: 20, classTenAt: 146.40000000000865,
+      classFifteenAt: 248.7500000000901, kills: 2851, maxHit: 1410, won: false, cardsFound: 0,
+      kingBeaten: false, kingFight: 94.46666666658075,
     }],
     [7, 'arqueiro', ['bulimDourado', 'bulim', 'rei'], {
-      time: 434.16666666660046, baseLevel: 16, classLevel: 19, classTenAt: 122.03333333332769,
-      classFifteenAt: 246.1833333334214, kills: 1893, maxHit: 3682, won: false, cardsFound: 2,
-      kingBeaten: false, kingFight: null,
+      time: 600.0166666664496, baseLevel: 18, classLevel: 21, classTenAt: 122.03333333332769,
+      classFifteenAt: 259.100000000093, kills: 3355, maxHit: 5170, won: true, cardsFound: 3,
+      kingBeaten: true, kingFight: 56.949999999948204,
     }],
   ])('semente %i, %s', (seed, classId, cards, before) => {
     // The parcels are left on the ground unseen: without any taken, the match is the same as before the items.
