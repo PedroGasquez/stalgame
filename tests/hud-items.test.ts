@@ -141,20 +141,26 @@ describe('os itens na pausa, na partida e no fim', () => {
 });
 
 describe('o aviso do primeiro embrulho', () => {
-  const toast = () => root.querySelector<HTMLElement>('.toast')!;
+  const notes = () => [...root.querySelectorAll('.notices .embrulho')];
   const fall = () => hud.events([{ type: 'parcelDrop', pos: { x: 0, z: 0 } }]);
 
-  it('explica o que é, uma vez só por partida', () => {
+  it('é um aviso pequeno no canto, nada no meio da luta, uma vez só por partida', () => {
     fall();
-    expect(toast().textContent).toBe('Um embrulho! Chegue perto para abrir.');
-    expect(toast().classList.contains('show')).toBe(true);
-    toast().classList.remove('show');
+    expect(notes().map((note) => note.textContent)).toEqual(['Um embrulho! Chegue perto para abrir.']);
+    expect(notes()[0].querySelector('svg')).toBeTruthy();
+    expect(root.querySelector('.toast')!.classList.contains('show')).toBe(false);
+    vi.advanceTimersByTime(3000);
+    hud.update(w, false);
+    expect(notes(), 'fica tempo bastante para ser lido').toHaveLength(1);
+    vi.advanceTimersByTime(2000);
+    hud.update(w, false);
+    expect(notes()).toHaveLength(0);
     fall();
-    expect(toast().classList.contains('show')).toBe(false);
+    expect(notes()).toHaveLength(0);
     w = createWorld(2);
     hud.update(w, false);
     fall();
-    expect(toast().classList.contains('show')).toBe(true);
+    expect(notes()).toHaveLength(1);
   });
 });
 

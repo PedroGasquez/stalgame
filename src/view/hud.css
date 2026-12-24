@@ -273,6 +273,8 @@ kbd {
 .notices b { font-size: 16px; font-variant-numeric: tabular-nums; }
 .notices .pocao b { color: #b3203c; }
 .notices .carta { background: linear-gradient(#fff3bf, #ffd968); }
+/* The first parcel explained: a sentence, so smaller and narrow enough to stay at the edge. */
+.notices .embrulho { max-width: min(300px, 100vw - 24px); font-size: 13px; }
 .notices .bump b { animation: bump 0.22s; }
 .notices .gone { opacity: 0; transform: translateX(-14px); }
 @keyframes notice { from { opacity: 0; transform: translateX(-26px); } }

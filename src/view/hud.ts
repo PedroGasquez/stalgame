@@ -67,6 +67,8 @@ const DEFAULT_MUSIC = 60;
 /** How long a short notice stays, how long it takes to leave, and how many stack up. */
 const NOTICE_TIME = 2200;
 const NOTICE_LEAVING = 250;
+/** The explanation of the parcel is a whole sentence: it stays longer than a line of what was picked up. */
+const PARCEL_HINT_TIME = 4200;
 const MAX_NOTICES = 4;
 /** How long a bar stays lit after its level goes up. */
 const LEVEL_LIGHT = 1000;
@@ -744,13 +746,8 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
   /** Waits for the cards to close, so the message is not hidden behind them. */
   function showNews(): void {
     if (!news.length || screen !== 'none' || celebrating) return;
-    say(`${news.length > 1 ? 'Novas skills' : 'Nova skill'}: ${news.join(' e ')}`);
+    toast.textContent = `${news.length > 1 ? 'Novas skills' : 'Nova skill'}: ${news.join(' e ')}`;
     news = [];
-  }
-
-  /** A line in the middle of the screen. */
-  function say(message: string): void {
-    toast.textContent = message;
     replay(toast, 'show');
   }
 
@@ -839,7 +836,13 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
   }
 
   /** A short line about what was picked up, the newest first. Lines of the same kind add up. */
-  function notice(kind: 'sucata' | 'pocao' | 'carta', key: string, amount: number, write: (total: number) => string): void {
+  function notice(
+    kind: 'sucata' | 'pocao' | 'carta' | 'embrulho',
+    key: string,
+    amount: number,
+    write: (total: number) => string,
+    time = NOTICE_TIME,
+  ): void {
     const now = performance.now();
     let line = notices.find((other) => other.key === key);
     const again = !!line;
@@ -851,7 +854,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
       if (notices.length > MAX_NOTICES) notices.shift()!.element.remove();
     }
     line.amount += amount;
-    line.until = now + NOTICE_TIME;
+    line.until = now + time;
     line.element.innerHTML = `${noticeIcon(kind)}${write(line.amount)}`;
     line.element.classList.remove('gone');
     if (again) replay(line.element, 'bump');
@@ -970,7 +973,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
           notice('carta', e.card, 1, () => `<b>${CARD_NAMES[e.card]}</b>`);
         } else if (e.type === 'parcelDrop' && !parcelTold) {
           parcelTold = true;
-          say(PARCEL_HINT);
+          notice('embrulho', 'embrulho', 1, () => PARCEL_HINT, PARCEL_HINT_TIME);
         } else if (e.type === 'kingWarning') {
           announce.textContent = `O ${KING_NAME} está chegando`;
         } else if (e.type === 'kingArrived') {
