@@ -66,6 +66,9 @@ const PAINTERS = /* glsl */ `
     return min(bend, segment(p, vec2(0.0, 0.4), vec2(0.0, 0.62))) - 0.055;
   }
 
+  /** How wide the hem of a danger is: less than 1 for something narrow, or it would be all hem. */
+  float hemmed = 1.0;
+
   /**
    * The cloth of a danger, in units. d: how far from its edge, negative inside. along: teeth along the edge.
    * over: how far from what is already full, negative inside; when that touches the edge, it hits.
@@ -78,7 +81,7 @@ const PAINTERS = /* glsl */ `
     lay(mix(ink, tone, 0.62 + 0.2 * stripe), 0.72 * full);
     lay(tone * 1.25, 0.8 * inside * near(over, -0.09, 0.2) * fill(over));
     float tooth = 1.0 - abs(fract(along) - 0.5) * 2.0;
-    float hem = 0.15 + 0.17 * tooth;
+    float hem = (0.15 + 0.17 * tooth) * hemmed;
     float rim = max(d - 0.11, -(d + hem + 0.05));
     lay(ink, 0.95 * fill(rim));
     lay(PALE, fill(max(d, -(d + hem))));

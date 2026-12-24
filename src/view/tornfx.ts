@@ -40,7 +40,7 @@ const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.len
 const newBit = () => ({
   age: 0, life: 0, look: 0, at: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 1, air: 1, turn: 0, spin: 0, flip: 0, lying: 0, color: WHITE,
 });
-type Scatter = { look: number; count: number; colors: THREE.Color[]; speed: number; up: number; size: [number, number]; air: number; high: number };
+export type Scatter = { look: number; count: number; colors: THREE.Color[]; speed: number; up: number; size: [number, number]; air: number; high: number };
 
 /** What each one comes apart into. The first creatures have only the bits of scene.ts. */
 const INSIDES: Partial<Record<HordeKind, Scatter[]>> = {
@@ -69,7 +69,8 @@ export function createTornFx(kit: Kit, danger: MarkBatch) {
   /** How far into its phase a creature is in this frame, from 0 to 1. */
   const progressOf = ({ left, time }: Enemy, alpha: number) => (time > 0 ? clamp01(1 - (left + (1 - alpha) * STEP) / time) : 1);
 
-  function scatter(at: Vec, { look, count, colors, speed, up, size, air, high }: Scatter, big: number, share: number): void {
+  /** Throws bits of that kind out of a place. big: in times its usual size. share: how many of them. */
+  function scatter(at: Vec, { look, count, colors, speed, up, size, air, high }: Scatter, big = 1, share = 1): void {
     const start = Math.random() * TAU;
     for (let i = 0; i < Math.ceil(count * share); i++) {
       const angle = start + (i / count) * TAU + randomBetween(-0.3, 0.3);
@@ -217,6 +218,7 @@ export function createTornFx(kit: Kit, danger: MarkBatch) {
 
   return {
     afterStep,
+    scatter,
     /**
      * What a champion wears, and the light at its feet. tall is how high its body is now, in times its usual
      * height, and high how far it is above the ground.

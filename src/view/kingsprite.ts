@@ -10,9 +10,10 @@ import crownSheet from '../assets/rei-coroa.json';
 import crownPicture from '../assets/rei-coroa.webp';
 import chargeSheet from '../assets/rei-investe.json';
 import chargePicture from '../assets/rei-investe.webp';
+import { apply, type Bend, CLOSER, COS, flat, type Load, pictureMesh, Pictures, RADIAN, type Renderer, shadeTexture, SIN, turned } from './bosspicture';
 import { type Act, type Face, KING_BEAT, type KingPicture, type KingPose } from './kingacts';
 import { TAU } from './shapes';
-import { DIRECTIONS, directionIndex, INSET, LIFT, loadSheet, type Picture, type SheetArt, TILT, unpack } from './sprites';
+import { DIRECTIONS, directionIndex, LIFT, loadSheet, type Picture, TILT } from './sprites';
 
 // The Rei made of pictures. There are few of them, because he is large: between one and the next
 // the picture itself leans, rolls and squashes as the wardrobe would. His eyes are drawn on it,
@@ -47,112 +48,12 @@ export function placeOf(picture: KingPicture, direction: number): { sheet: keyof
   return away[row] < 1 ? { ...place, row, yaw: (rows[row] * TAU) / DIRECTIONS } : placeOf('parado', direction);
 }
 
-const [SIN, COS] = [Math.sin(TILT), Math.cos(TILT)];
-const RADIAN = Math.PI / 180;
 /** How far below the middle of his feet the lowest part of the picture touches the ground, and how high his top is over that. */
 const FLOOR = -0.8;
 const HEIGHT = 3.4;
-/** Units nearer than he is: the marks on the ground are pulled too, to reach the knees of the creatures (WADE in marks.ts), but not his. */
-const CLOSER = LIFT + 0.75;
 /** How far the camera is, more or less (cameraDistance in scene.ts). */
 const DISTANCE = 25;
-/** Seconds without asking again for pictures that did not arrive. */
-const PATIENCE = 3;
-
-// ---------------------------------------------------------------- what is on the graphics card
-
-type Renderer = { initTexture(texture: THREE.Texture): void; getContext?(): { getContextAttributes(): WebGLContextAttributes | null } };
-type Load = (name: KingSheet) => Promise<SheetArt>;
-
-/** The pictures take some 30 MB of the graphics card, so they are there only while he is needed. */
-class Pictures {
-  readonly textures: Partial<Record<KingSheet, THREE.Texture>> = {};
-  private readonly here = new Set<KingSheet>();
-  /** Unpacked, on their way to the graphics card, one in each drawing. */
-  private queue: KingSheet[] = [];
-  private wanted = false;
-  private patience = 0;
-
-  constructor(private readonly renderer: Renderer, private readonly load: Load) {}
-
-  get ready(): boolean {
-    return this.here.size === NAMES.length;
-  }
-
-  /** Once in each drawing, for as long as he is needed. */
-  bring(dt: number): void {
-    this.patience -= dt;
-    if (!this.wanted && this.patience <= 0) {
-      this.wanted = true;
-      void this.fetch();
-    }
-    const next = this.queue.shift();
-    if (!next) return;
-    this.renderer.initTexture(this.textures[next]!);
-    this.here.add(next);
-  }
-
-  /** Gives the memory back. */
-  release(): void {
-    for (const name of this.here) this.textures[name]!.dispose();
-    this.here.clear();
-    this.queue = [];
-    this.wanted = false;
-  }
-
-  private async fetch(): Promise<void> {
-    try {
-      for (const name of NAMES) {
-        const texture = (this.textures[name] ??= (await this.load(name)).texture);
-        // Never seen much smaller than they are, and mipmaps would be a third more to send.
-        texture.generateMipmaps = false;
-        texture.minFilter = THREE.LinearFilter;
-        await unpack(texture)?.catch(() => {}); // the graphics card will unpack it
-        if (!this.wanted) return;
-        if (!this.queue.includes(name) && !this.here.has(name)) this.queue.push(name);
-      }
-    } catch (error) {
-      this.wanted = false;
-      this.patience = PATIENCE;
-      console.warn('Rei fora do ar, segue a forma:', error);
-    }
-  }
-}
-
-// ---------------------------------------------------------------- shaders
-
-const VERTEX = /* glsl */ `
-  uniform vec3 ground;       // the point under him, in the world
-  uniform vec3 frame;        // units across a picture, and where that point is in it
-  uniform vec4 cell;         // corner of the picture in the sheet, and its size there
-  uniform vec3 pullX, pullY; // where each point of the picture goes
-  uniform vec2 late;         // how far the top still has to go
-  uniform float closer;
-  varying vec2 vUv;
-  #ifdef FACE
-    uniform vec3 eyes[4];    // from the picture to the plate of each eye
-    varying vec4 vEyes;
-  #endif
-  #include <fog_pars_vertex>
-  void main() {
-    vUv = cell.xy + uv * cell.zw;
-    vec3 p = vec3((uv.x - frame.y) * frame.x, (frame.z - uv.y) * frame.x, 1.0);
-    #ifdef FACE
-      vEyes = vec4(dot(eyes[0], p), dot(eyes[1], p), dot(eyes[2], p), dot(eyes[3], p));
-    #endif
-    vec2 at = vec2(dot(pullX, p), dot(pullY, p));
-    float high = clamp((p.y - ${FLOOR.toFixed(2)}) / ${HEIGHT.toFixed(2)}, 0.0, 1.1);
-    at += late * high * high;
-    vec4 mvPosition = viewMatrix * vec4(ground, 1.0);
-    mvPosition.xy += at;
-    gl_Position = projectionMatrix * mvPosition;
-    // Flat to the camera, with the depth of something that stands on the ground, like the creatures.
-    float nearer = at.y > 0.0 ? at.y * ${(SIN / COS).toFixed(4)} : -at.y * ${(COS / SIN).toFixed(4)};
-    vec4 standing = projectionMatrix * (mvPosition + vec4(0.0, 0.0, nearer + closer, 0.0));
-    gl_Position.z = standing.z / standing.w * gl_Position.w;
-    #include <fog_vertex>
-  }
-`;
+// ---------------------------------------------------------------- his eyes
 
 const glsl = (hex: number) => {
   const { r, g, b } = new THREE.Color(hex);
@@ -218,104 +119,27 @@ const FACE = /* glsl */ `
   }
 `;
 
-const FRAGMENT = /* glsl */ `
-  uniform sampler2D map;
-  uniform vec3 tint;
-  uniform float flash;
-  uniform float shown;
-  varying vec2 vUv;
-  #include <common>
-  #include <fog_pars_fragment>
-  #ifdef FACE
-    ${FACE}
-  #endif
-  void main() {
-    #ifdef FACE
-      vec2 spans = vec2(span(vEyes.xy), span(vEyes.zw));
-    #endif
-    vec4 texel = texture2D(map, vUv);
-    // He leaves as dust, one grain after the other.
-    float grain = shown < 1.0 ? fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) : 0.0;
-    #ifdef ALPHA_TO_COVERAGE
-      texel.a = (texel.a - 0.5) / max(fwidth(texel.a), 0.0001) + 0.5;
-      texel.a = min(texel.a, 1.0) * clamp(shown * 1.6 - grain * 0.6, 0.0, 1.0);
-      if (texel.a <= 0.0) discard;
-    #else
-      if (texel.a < 0.5 || grain > shown) discard;
-    #endif
-    vec3 color = texel.rgb * tint;
-    #ifdef FACE
-      px = spans.x;
-      color = eye(color, vEyes.xy, 1.0);
-      px = spans.y;
-      color = eye(color, vEyes.zw, -1.0);
-    #endif
-    // A hit lights him up, and the dark lines of his face stay dark.
-    gl_FragColor = vec4(color + flash * (0.16 + 1.5 * color), min(texel.a, 1.0));
-    #include <colorspace_fragment>
-    #include <fog_fragment>
-  }
-`;
-
-/** A square with enough points in it to bend. Its uv goes from 0 to 1 over a picture, from the top. */
-function pictureGeometry(frame: number, rows: number): THREE.BufferGeometry {
-  const inset = INSET / frame;
-  const geometry = new THREE.PlaneGeometry(1, 1, 1, rows);
-  const uv = geometry.getAttribute('uv');
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, inset + uv.getX(i) * (1 - 2 * inset), inset + (1 - uv.getY(i)) * (1 - 2 * inset));
-  return geometry;
-}
-
-function pictureMesh(scene: THREE.Scene, sheet: Sheet, antialiased: boolean, face: boolean) {
-  const uniforms = {
-    ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-    map: { value: null as THREE.Texture | null },
-    tint: { value: new THREE.Color(1, 1, 1) },
-    flash: { value: 0 },
-    shown: { value: 1 },
-    ground: { value: new THREE.Vector3() },
-    frame: { value: new THREE.Vector3() },
-    cell: { value: new THREE.Vector4() },
-    pullX: { value: new THREE.Vector3() },
-    pullY: { value: new THREE.Vector3() },
-    late: { value: new THREE.Vector2() },
-    closer: { value: CLOSER },
-    eyes: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) },
+/** He bends as a wardrobe with a crown on top, and his eyes are painted on him. */
+const BODY = {
+  floor: FLOOR, height: HEIGHT, weigh: 'high * high', rows: 10,
+  uniforms: {
+    eyes: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, // from the picture to the plate of each eye
     lids: { value: new THREE.Vector4() },
     look: { value: new THREE.Vector3() },
-  };
-  const material = new THREE.ShaderMaterial({
-    vertexShader: VERTEX,
-    fragmentShader: FRAGMENT,
-    uniforms,
-    defines: face ? { FACE: '' } : {},
-    fog: true,
-    // As the creatures: cut out by alpha, with depth and without sorting.
-    alphaToCoverage: antialiased,
-    blending: THREE.CustomBlending,
-    blendSrc: THREE.OneFactor,
-    blendDst: THREE.ZeroFactor,
-    blendSrcAlpha: THREE.ZeroFactor,
-    blendDstAlpha: THREE.OneFactor,
-  });
-  const mesh = new THREE.Mesh(pictureGeometry(sheet.frame, face ? 10 : 1), material);
-  mesh.frustumCulled = false;
-  mesh.visible = false;
-  scene.add(mesh);
-  return { mesh, uniforms };
-}
-type Uniforms = ReturnType<typeof pictureMesh>['uniforms'];
+  },
+  vertex: {
+    head: 'uniform vec3 eyes[4]; varying vec4 vEyes;',
+    main: 'vEyes = vec4(dot(eyes[0], p), dot(eyes[1], p), dot(eyes[2], p), dot(eyes[3], p));',
+  },
+  fragment: {
+    head: FACE,
+    first: 'vec2 spans = vec2(span(vEyes.xy), span(vEyes.zw));',
+    main: 'px = spans.x; color = eye(color, vEyes.xy, 1.0); px = spans.y; color = eye(color, vEyes.zw, -1.0);',
+  },
+} satisfies Bend<Record<string, THREE.IUniform>>;
+const HEADGEAR: Bend<Record<string, THREE.IUniform>> = { floor: FLOOR, height: HEIGHT, weigh: '0.0' };
 
 // ---------------------------------------------------------------- the picture that bends
-
-/** A direction of the model, x to his left and z ahead, in the world. */
-const turned = (x: number, z: number, yaw: number) => [x * Math.cos(yaw) + z * Math.sin(yaw), z * Math.cos(yaw) - x * Math.sin(yaw)];
-
-/** Where a point around him is on the picture: to the right and up. y is how high it is. */
-const flat = (x: number, y: number, z: number, yaw: number): [number, number] => {
-  const [right, near] = turned(x, z, yaw);
-  return [right, y * COS - near * SIN];
-};
 
 /**
  * The map that gives a picture the angles it still lacks: each point of it moves as if it were
@@ -344,8 +168,6 @@ export function pullOf(act: Act, tilts: number[], yaw: number): [THREE.Vector3Tu
 
 /** How far to his left the pupils go, so that he looks to yaw from a picture taken at another one. */
 export const glance = (yaw: number, taken: number) => THREE.MathUtils.clamp(Math.sin(yaw - taken) * 0.5, -0.3, 0.3);
-
-const apply = (row: THREE.Vector3Tuple, x: number, y: number) => row[0] * x + row[1] * y + row[2];
 
 /** The rows that take a point of the picture to the plate of an eye, where its edges are 1. Null when it is seen from behind. */
 export function eyeOf(plate: number[], yaw: number): [THREE.Vector3Tuple, THREE.Vector3Tuple] | null {
@@ -487,28 +309,13 @@ function mothGeometry(): THREE.BufferGeometry {
 
 // ---------------------------------------------------------------- him
 
-/** A soft square with round corners, dark in the middle. */
-function shadeTexture(): THREE.DataTexture {
-  const SIDE = 32;
-  const data = new Uint8Array(SIDE * SIDE * 4).fill(255);
-  for (let i = 0; i < SIDE * SIDE; i++) {
-    const [x, y] = [(i % SIDE) + 0.5, Math.floor(i / SIDE) + 0.5].map((v) => Math.abs((v / SIDE) * 2 - 1));
-    const out = Math.hypot(Math.max(0, x - 0.4), Math.max(0, y - 0.4)) / 0.6;
-    data[i * 4 + 3] = 255 * (1 - THREE.MathUtils.smoothstep(out, 0.1, 1));
-  }
-  const texture = new THREE.DataTexture(data, SIDE, SIDE);
-  texture.magFilter = texture.minFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-  return texture;
-}
-
 export class KingSprite {
   /** The top of the crown, in the world. */
   readonly top = new THREE.Vector3();
   /** Where he faces in the picture that is there. */
   yaw = 0;
-  private readonly pictures: Pictures;
-  private readonly body: ReturnType<typeof pictureMesh>;
+  private readonly pictures: Pictures<KingSheet>;
+  private readonly body: ReturnType<typeof pictureMesh<(typeof BODY)['uniforms']>>;
   private readonly crown: ReturnType<typeof pictureMesh>;
   private readonly loose = new LooseCrown();
   private readonly shades: THREE.Mesh[];
@@ -519,11 +326,11 @@ export class KingSprite {
   /** The first drawing prepares the shaders, and that must not happen in the fight. */
   private warm = false;
 
-  constructor(scene: THREE.Scene, renderer: Renderer, load: Load = (name) => loadSheet(PICTURES[name])) {
-    this.pictures = new Pictures(renderer, load);
+  constructor(scene: THREE.Scene, renderer: Renderer, load: Load<KingSheet> = (name) => loadSheet(PICTURES[name])) {
+    this.pictures = new Pictures('Rei', NAMES, renderer, load);
     const antialiased = renderer.getContext?.().getContextAttributes()?.antialias ?? false;
-    this.body = pictureMesh(scene, KING_SHEETS.anda, antialiased, true);
-    this.crown = pictureMesh(scene, CROWN, antialiased, false);
+    this.body = pictureMesh(scene, KING_SHEETS.anda, antialiased, BODY);
+    this.crown = pictureMesh(scene, CROWN, antialiased, HEADGEAR);
     const shade = new THREE.MeshBasicMaterial({ color: 0x16382c, map: shadeTexture(), transparent: true, opacity: 0.5, depthWrite: false });
     this.shades = [0, 1].map(() => {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade);
@@ -627,7 +434,7 @@ export class KingSprite {
     return true;
   }
 
-  private paint(uniforms: Uniforms, { rage, flash }: KingPose, act: Act): void {
+  private paint(uniforms: ReturnType<typeof pictureMesh>['uniforms'], { rage, flash }: KingPose, act: Act): void {
     // Rage goes and comes under the varnish.
     const heat = rage && act.face.fire > 0 ? 0.55 + 0.45 * Math.sin(this.clock * 5) : 0;
     uniforms.tint.value.setRGB(1 + 0.22 * heat, 1 - 0.07 * heat, 1 - 0.12 * heat);

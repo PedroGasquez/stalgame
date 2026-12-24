@@ -1,5 +1,5 @@
 // Letters and digits cut out of felt, for the few words that deserve it: the name of the game, the
-// name of a class, the damage of a skill and the news of the Rei. Each one is a few thick strokes,
+// name of a class, the damage of a skill and the news of the bosses. Each one is a few thick strokes,
 // so it needs no font and looks the same everywhere.
 
 /** Width and strokes of each glyph, which is 100 tall. y goes down and strokes are THICK wide. */
@@ -10,6 +10,7 @@ const GLYPHS: Record<string, [width: number, strokes: string]> = {
   C: [80, 'M74 26 C60 0 28 0 15 26 C3 52 10 96 44 96 C60 96 70 88 76 76'],
   D: [82, 'M12 6 V94 C52 100 78 78 78 50 C78 22 52 0 12 6 Z'],
   E: [66, 'M62 8 H12 V92 H64 M12 50 H52'],
+  F: [64, 'M62 8 H12 V94 M12 50 H52'],
   G: [84, 'M76 26 C62 0 28 0 15 26 C3 52 10 96 44 96 C68 96 78 82 78 58 H52'],
   H: [80, 'M12 6 V94 M68 6 V94 M12 50 H68'],
   I: [24, 'M12 6 V94'],

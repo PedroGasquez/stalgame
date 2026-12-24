@@ -1,10 +1,11 @@
-import { type KingMood, kingFace } from './hudart';
+import type { BossKind } from '../sim/types';
+import { type KingMood, kingFace, puppetFace } from './hudart';
 import type { KingSigns } from './kingfx';
 import { drawGlyph, type Felt, layOut } from './lettering';
 import { clamp, type createOverlay, goldenFelt, type HeroBox, lettersFor, placeTotal, type Point, popIn, RIBBON, type Ribbon, type Size } from './overlay';
 
-// What is said about the Rei over the world, on the canvas of the numbers: ribbons when he comes and
-// when he is beaten, a shout while he is dizzy, and an arrow with his face when he is out of sight.
+// What is said about a boss over the world, on the canvas of the numbers: ribbons when it comes and
+// when it goes, a shout while it is dizzy, and an arrow with its face when it is out of sight.
 
 type Box = { left: number; top: number; right: number; bottom: number };
 /** The words of a ribbon and how tall they are next to the tallest ones of the message. */
@@ -16,20 +17,28 @@ const CREAM: Felt = { outline: '#2c0f3d', cloth: '#fff0cc', shine: 'rgba(255, 25
 const VELVET: Ribbon = { cloth: '#7a2ba6', seam: '#d9a6f2' };
 const WINE: Ribbon = { cloth: '#a32038', seam: '#f5b7a0' };
 
-/** Each message, and the ways of breaking it into ribbons. */
-export const NEWS: Record<'chegada' | 'derrota', readonly (readonly Line[])[]> = {
-  chegada: [[['O REI GUARDA-ROUPA', 1], ['ESTÁ CHEGANDO', 0.72]], [['O REI', 0.72], ['GUARDA-ROUPA', 1], ['ESTÁ CHEGANDO', 0.82]]],
-  derrota: [[['REI DERROTADO!', 1]], [['REI', 0.8], ['DERROTADO!', 1]]],
+type News = NonNullable<KingSigns['news']>;
+/** Each message, and the ways of breaking it into ribbons. The Rei never leaves. */
+export const NEWS: Record<BossKind, Partial<Record<News['of'], readonly (readonly Line[])[]>>> = {
+  rei: {
+    chegada: [[['O REI GUARDA-ROUPA', 1], ['ESTÁ CHEGANDO', 0.72]], [['O REI', 0.72], ['GUARDA-ROUPA', 1], ['ESTÁ CHEGANDO', 0.82]]],
+    derrota: [[['REI DERROTADO!', 1]], [['REI', 0.8], ['DERROTADO!', 1]]],
+  },
+  marionete: {
+    chegada: [[['DONA FIAPO', 1], ['ESTÁ DESCENDO', 0.72]]],
+    derrota: [[['DONA FIAPO DERROTADA!', 1]], [['DONA FIAPO', 0.8], ['DERROTADA!', 1]]],
+    partida: [[['DONA FIAPO', 1], ['SUBIU PELOS FIOS', 0.72]]],
+  },
 };
 /** Tallest letters of the news, and of the shout. */
-const NEWS_SIZE = { chegada: 56, derrota: 72 };
+const NEWS_SIZE: Record<News['of'], number> = { chegada: 56, derrota: 72, partida: 46 };
 const SHOUT = { most: 54, width: 0.42, height: 0.08, jump: 1.25 };
 /** Seconds between two ribbons of the same message. */
 const NEXT_LINE = 0.28;
 
 /**
  * What the bars of hud.css leave free for a message above the hero, how low the windows at the top
- * go, at their sides (bar) and in the middle (middle), what the life of the Rei takes at the foot of the screen,
+ * go, at their sides (bar) and in the middle (middle), what the life of a boss takes at the foot of the screen,
  * and the corner of the skill buttons, measured from the lower right one.
  */
 const SCREENS = {
@@ -46,7 +55,7 @@ export const screenKind = ({ width, height }: Size): keyof typeof SCREENS =>
   height <= 480 ? 'low' : width <= 700 && height > width ? 'tall' : 'wide';
 const kindOf = (screen: Size) => SCREENS[screenKind(screen)];
 
-/** Where the bars at the middle of the top end while the Rei is there. */
+/** Where the bars at the middle of the top end while a boss is there. */
 export const underTheBar = (screen: Size): number => kindOf(screen).middle;
 
 /** How much taller the letters have to be for a message to take one more line. */
@@ -136,8 +145,8 @@ const MOODS: KingMood[] = ['calm', 'mad', 'dizzy'];
 /** Of the picture of a face, about three times the size it has on a small label. */
 const FACE = { width: 108, height: 132 };
 
-/** His three faces side by side, painted when they arrive. */
-function faceSheet(): HTMLCanvasElement {
+/** Three faces of a boss side by side, painted when they arrive. */
+function faceSheet(boss: BossKind): HTMLCanvasElement {
   const sheet = document.createElement('canvas');
   sheet.width = FACE.width * MOODS.length;
   sheet.height = FACE.height;
@@ -145,7 +154,7 @@ function faceSheet(): HTMLCanvasElement {
   MOODS.forEach((mood, i) => {
     const picture = new Image();
     picture.onload = () => paper.drawImage(picture, i * FACE.width, 0, FACE.width, FACE.height);
-    const face = kingFace(mood).replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${FACE.width}" height="${FACE.height}" `);
+    const face = (boss === 'rei' ? kingFace : puppetFace)(mood).replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${FACE.width}" height="${FACE.height}" `);
     picture.src = `data:image/svg+xml,${encodeURIComponent(face)}`;
   });
   return sheet;
@@ -154,34 +163,34 @@ function faceSheet(): HTMLCanvasElement {
 export type View = {
   screen: Size;
   hero: HeroBox;
-  /** Where the top of his crown is on the screen, how far he goes to each side of it, and whether he is in sight. */
+  /** Where the top of it is on the screen, how far it goes to each side of there, and whether it is in sight. */
   crown: Point;
   half: number;
   inSight: boolean;
-  /** From the hero to him, as seen on the screen. */
+  /** From the hero to it, as seen on the screen. */
   towards: Point;
   /** Nothing jumps: "Sem tremor" is on. */
   still: boolean;
 };
 
 export function createKingSigns(ctx: CanvasRenderingContext2D, { ribbon }: Pick<ReturnType<typeof createOverlay>, 'ribbon'>) {
-  let faces: HTMLCanvasElement | undefined;
+  const faces: Partial<Record<BossKind, HTMLCanvasElement>> = {};
   let golden: Felt | undefined;
   /** The label: how much of it is out, from 0 to 1, where it is and since when. */
-  const label = { out: 0, x: 0, y: 0, angle: 0, age: 0, mood: 'calm' as KingMood };
+  const label = { out: 0, x: 0, y: 0, angle: 0, age: 0, mood: 'calm' as KingMood, boss: 'rei' as BossKind };
   /** The news go below the hero. It is settled when they start, or they would jump as he runs. */
   let below = false;
 
   /**
-   * The news on ribbons, one below the other, between the bars and the head of the hero. Those of his defeat
-   * go below the feet of the hero instead, when he falls to pieces above.
+   * The news on ribbons, one below the other, between the bars and the head of the hero. Those of a defeat
+   * go below the feet of the hero instead, when the boss falls to pieces above.
    */
-  function news({ of, age, left }: NonNullable<KingSigns['news']>, { screen, hero, crown }: View, dt: number): void {
+  function news(boss: BossKind, { of, age, left }: News, { screen, hero, crown }: View, dt: number): void {
     const { message, buttons } = kindOf(screen);
     if (age <= dt + 0.02) below = of === 'derrota' && crown.y < hero.head;
     const [top, bottom] = below ? [hero.feet + 12, screen.height - buttons.height] : [message.top, hero.head - 6];
     const room = { width: screen.width - message.side * 2, height: Math.max(60, bottom - top) };
-    const { lines, size } = fitLines(NEWS[of], room, NEWS_SIZE[of]);
+    const { lines, size } = fitLines(NEWS[boss][of]!, room, NEWS_SIZE[of]);
     const tall = (share: number) => (size * share * RIBBON.tall) / 100;
     let y = top + (room.height - lines.reduce((sum, [, share]) => sum + tall(share), 0)) / 2;
     lines.forEach(([words, share], i) => {
@@ -191,7 +200,7 @@ export function createKingSigns(ctx: CanvasRenderingContext2D, { ribbon }: Pick<
     });
   }
 
-  /** "AGORA!" while he is dizzy, with an arrow to him. */
+  /** "AGORA!" while it is dizzy, with an arrow to it. */
   function shout({ age, left }: NonNullable<KingSigns['chance']>, { screen, hero, crown, half, still }: View): void {
     golden ??= goldenFelt(ctx);
     const { glyphs, width } = layOut(SHOUTED);
@@ -223,8 +232,8 @@ export function createKingSigns(ctx: CanvasRenderingContext2D, { ribbon }: Pick<
     ctx.restore();
   }
 
-  /** The round label at the edge of the screen: his face, and a tip towards him. */
-  function pointer(mood: KingMood | null, { screen, hero, inSight, towards, still }: View, dt: number): void {
+  /** The round label at the edge of the screen: its face, and a tip towards it. */
+  function pointer(boss: BossKind, mood: KingMood | null, { screen, hero, inSight, towards, still }: View, dt: number): void {
     const wanted = !!mood && !inSight;
     if (wanted) {
       const to = placeLabel(hero, towards, screen);
@@ -233,11 +242,12 @@ export function createKingSigns(ctx: CanvasRenderingContext2D, { ribbon }: Pick<
       label.y += (to.y - label.y) * follow;
       label.angle = Math.atan2(towards.y, towards.x);
       label.mood = mood;
+      label.boss = boss;
     }
     label.age = wanted ? label.age + dt : 0;
     label.out = clamp(label.out + (wanted ? dt : -dt) / 0.16, 0, 1);
     if (!label.out) return;
-    faces ??= faceSheet();
+    const face = (faces[label.boss] ??= faceSheet(label.boss));
     const { x, y, angle } = label;
     const now = label.mood === 'dizzy';
     const beat = still ? 0 : Math.sin(label.age * (now ? 14 : 5));
@@ -275,17 +285,17 @@ export function createKingSigns(ctx: CanvasRenderingContext2D, { ribbon }: Pick<
     ctx.arc(0, 0, 24.2, angle + 0.6, angle - 0.6);
     ctx.stroke();
     ctx.setLineDash([]);
-    // His crown comes out of the label.
-    ctx.drawImage(faces, MOODS.indexOf(label.mood) * FACE.width, 0, FACE.width, FACE.height, -18, -28, 36, 44);
+    // The top of its head comes out of the label.
+    ctx.drawImage(face, MOODS.indexOf(label.mood) * FACE.width, 0, FACE.width, FACE.height, -18, -28, 36, 44);
     ctx.restore();
   }
 
   return {
     draw(signs: KingSigns, view: View, dt: number): void {
-      if (signs.news) faces ??= faceSheet(); // they take a moment to arrive
-      pointer(signs.mood, view, dt);
+      if (signs.news) faces[signs.boss] ??= faceSheet(signs.boss); // they take a moment to arrive
+      pointer(signs.boss, signs.mood, view, dt);
       if (signs.chance && view.inSight) shout(signs.chance, view);
-      if (signs.news) news(signs.news, view, dt);
+      if (signs.news) news(signs.boss, signs.news, view, dt);
     },
     clear(): void {
       label.out = label.age = 0;

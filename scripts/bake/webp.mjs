@@ -90,8 +90,11 @@ export function continueColour(pixels, width, height) {
   return out;
 }
 
-/** Steps of alpha: nobody sees more of them on an edge, and fewer make a smaller file. */
-const ALPHAS = 15;
+/**
+ * Steps of alpha. The game cuts every sprite sharp in the middle of its edge, so more of them are not seen, and
+ * with 4 values or fewer a lossless WebP packs 4 pixels in a byte.
+ */
+const ALPHAS = 3;
 
 /** Encodes sRGB pixels with straight alpha. quality goes from 0 to 1 and is only for the colour. */
 export async function encodeWebp(pixels, width, height, quality) {

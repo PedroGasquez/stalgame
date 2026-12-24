@@ -39,6 +39,7 @@ const PAINTERS = /* glsl */ `
     px = 0.7 * fwidth(p.x);
     float run = 2.0 * end * fract(min(t, 1.999));
     float left = p.y + end - (t > 1.0 ? run : 0.0);
+    hemmed = 0.55;
     danger(p, t > 1.0 ? max(d, -left) : d, p.y / 0.4, t > 1.0 ? -1.0 : p.y + end - 2.0 * end * t);
     // Arrows that run ahead, faster and faster.
     float gap = 1.7;

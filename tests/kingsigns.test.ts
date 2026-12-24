@@ -67,7 +67,7 @@ describe.each(Object.entries(SCREENS))('avisos do Rei no %s', (_name, screen) =>
 describe('faixas do Rei', () => {
   it('cabem no lugar que têm, e em tela estreita usam mais linhas', () => {
     const lines = (room: { width: number; height: number }) => {
-      const fit = fitLines(NEWS.chegada, room, 56);
+      const fit = fitLines(NEWS.rei.chegada!, room, 56);
       const tall = (share: number) => (fit.size * share * RIBBON.tall) / 100;
       expect(fit.lines.reduce((sum, [, share]) => sum + tall(share), 0)).toBeLessThanOrEqual(room.height + 0.01);
       for (const [words, share] of fit.lines) {
@@ -82,8 +82,9 @@ describe('faixas do Rei', () => {
 
   it('dizem o combinado, com letras que existem', () => {
     const said = (ways: readonly (readonly Line[])[]) => ways.map((lines) => lines.map(([words]) => words).join(' '));
-    expect(new Set(said(NEWS.chegada))).toEqual(new Set(['O REI GUARDA-ROUPA ESTÁ CHEGANDO']));
-    expect(new Set(said(NEWS.derrota))).toEqual(new Set(['REI DERROTADO!']));
-    for (const words of [...said(NEWS.chegada), ...said(NEWS.derrota), 'AGORA!↓']) expect(() => layOut(words)).not.toThrow();
+    expect(new Set(said(NEWS.rei.chegada!))).toEqual(new Set(['O REI GUARDA-ROUPA ESTÁ CHEGANDO']));
+    expect(new Set(said(NEWS.rei.derrota!))).toEqual(new Set(['REI DERROTADO!']));
+    const all = Object.values(NEWS).flatMap((news) => Object.values(news).flatMap(said));
+    for (const words of [...all, 'AGORA!↓']) expect(() => layOut(words)).not.toThrow();
   });
 });

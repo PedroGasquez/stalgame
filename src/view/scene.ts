@@ -19,6 +19,9 @@ import { LOOK, MarkBatch } from './marks';
 import { CastTotals, createNumberPainter, type NumberItem, type TotalItem } from './numbers';
 import { createOverlay, type Point, TOTAL_LIFE } from './overlay';
 import { createParcelSigns } from './parcelsigns';
+import { createPuppet, PUPPET_TOP } from './puppet';
+import { createPuppetFx, isTied } from './puppetfx';
+import { FIGHT_PICTURES } from './puppetmarks';
 import { RibbonBatch } from './ribbons';
 import {
   box,
@@ -45,7 +48,6 @@ import {
 } from './sprites';
 import { isTorn, tornAct } from './tornacts';
 import { createTornFx } from './tornfx';
-import { DANGER_PICTURES } from './tornmarks';
 import { clothesOf } from './wardrobe';
 import { HeldWeapon } from './weapons';
 
@@ -88,6 +90,7 @@ const TOP_BARS = 64;
 /** Of the Rei, above the ground, and how many pixels inside the screen it has to be for him to be in sight. */
 const KING_MIDDLE = 2;
 const KING_HALF = 2.1;
+const PUPPET_HALF = 1.3;
 const IN_SIGHT = { sides: 14, top: 44 };
 /** Of a parcel, above the ground. */
 const PARCEL_MIDDLE = 0.8;
@@ -154,7 +157,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const behind = new MarkBatch(scene, 32, HERO_ORDER - 2, false);
   const over = new MarkBatch(scene, 140, HERO_ORDER + 3);
   /** Where the creatures and the bosses are about to hit, over the other marks, and what flies out of them. */
-  const danger = new MarkBatch(scene, 520, 4, true, DANGER_PICTURES);
+  const danger = new MarkBatch(scene, 560, 4, true, FIGHT_PICTURES);
   const ribbons = new RibbonBatch(scene, 24);
   const particles = new Batch(scene, box(), plain, 700);
 
@@ -311,6 +314,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const cards = createCardDrops(scene, kit, upload);
   const itemFx = createItemFx(kit);
   const tornFx = createTornFx(kit, danger);
+  const puppetFx = createPuppetFx(kit, danger, createPuppet(scene, renderer), tornFx.scatter);
 
   /** A quick streak of light from the lantern to where the hit landed. */
   function bolt(to: Vec, color: THREE.Color, thickness: number): void {
@@ -348,6 +352,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   /** Remembers where everything was, so that a frame can fall between two steps. */
   function beforeStep(w: World): void {
     kingFx.beforeStep(w);
+    puppetFx.beforeStep(w);
     heroBefore.x = w.player.pos.x;
     heroBefore.z = w.player.pos.z;
     for (const e of w.enemies) {
@@ -360,6 +365,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   /** Turns the events of the latest step into effects. */
   function afterStep(w: World): void {
     kingFx.afterStep(w);
+    puppetFx.afterStep(w);
     tornFx.afterStep(w);
     for (const e of w.events) {
       switch (e.type) {
@@ -474,7 +480,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   }
 
   function drawCreature(e: Enemy, alpha: number, dt: number): void {
-    if (e.kind === 'rei' || e.kind === 'marionete' || kingFx.isFlying(e)) return; // both are drawn by kingfx.ts
+    if (e.kind === 'rei' || e.kind === 'marionete' || kingFx.isFlying(e)) return; // kingfx.ts and puppetfx.ts draw these
     const view = viewOf(e);
     view.age += dt;
     view.flash = Math.max(0, view.flash - dt / FLASH_TIME);
@@ -505,7 +511,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       const high = (act?.high ?? 0) * size;
       sprites[act?.sheet ?? 0].add(
         spot, view.direction, act?.frame ?? creatureFrame(e, t), f * view.glare * flashLimit(), wide * (act?.wide ?? 1), tall * (act?.tall ?? 1),
-        high, e.champion ? RIM.gold : e.bound > 0 ? RIM.thread : RIM.none,
+        high, e.champion ? RIM.gold : isTied(e) ? RIM.thread : RIM.none,
       );
       shadow(x, z, radius * 1.15 * grow * (1 - 0.12 * Math.min(4, high)));
       return;
@@ -724,20 +730,23 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   /** From the hero to a place on the ground, as seen on the screen. */
   const towards = (x: number, z: number): Point => ({ x: x - heroNow.x, y: (z - heroNow.z) * Math.sin(TILT) });
 
-  /** What is written about the Rei and about the parcels, and the arrows that point to them. */
+  /** What is written about a boss and about the parcels, and the arrows that point to them. */
   function writeKing(w: World, alpha: number, dt: number): void {
-    const signs = kingFx.signs(w, alpha);
+    // Dona Fiapo has gone when the Rei comes.
+    const signs = puppetFx.signs(w, alpha) ?? kingFx.signs(w, alpha);
     const { x, z } = signs.place;
+    const isKing = signs.boss === 'rei';
+    const [top, half] = isKing ? [KING_TOP, KING_HALF] : [signs.mood === 'dizzy' ? PUPPET_TOP.down : PUPPET_TOP.up, PUPPET_HALF];
     kingView.inSight = inSight(x, KING_MIDDLE, z);
     kingView.towards = towards(x, z);
     // Not of the crown itself, which jumps on his head.
-    kingView.half = toScreen(x + KING_HALF, KING_TOP, z, kingAt).x - toScreen(x, KING_TOP, z, kingView.crown).x;
+    kingView.half = toScreen(x + half, top, z, kingAt).x - toScreen(x, top, z, kingView.crown).x;
     kingView.still = !options.shake;
     kingSigns.draw(signs, kingView, dt);
     writeParcels(w, signs.mood && !kingView.inSight ? placeLabel(heroBox, kingView.towards, screen) : undefined, dt);
   }
 
-  /** The tag that points to the nearest parcel out of sight, away from the label of the Rei. */
+  /** The tag that points to the nearest parcel out of sight, away from the label of a boss. */
   function writeParcels(w: World, king: Point | undefined, dt: number): void {
     let nearest = Infinity;
     let far: Drop | undefined;
@@ -772,7 +781,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       written.castBar(headAt, SKILL_NAMES[skill], castProgress(w, alpha), THREAD[player.classId], preparing / 0.08);
       heroBox.head -= 44;
     }
-    written.totals(totals.update(dt), placeTotal, heroBox, screen, w.king ? underTheBar(screen) : TOP_BARS);
+    written.totals(totals.update(dt), placeTotal, heroBox, screen, w.king || w.puppet ? underTheBar(screen) : TOP_BARS);
     if (ceremony.celebrating()) {
       const age = ceremony.changeAge();
       const { classId } = player;
@@ -799,6 +808,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     itemFx.draw(w, heroNow, dt);
     ceremony.draw(heroNow, dt);
     kingFx.draw(w, alpha, dt, flashLimit());
+    puppetFx.draw(w, alpha, dt, flashLimit());
     tornFx.draw(w, alpha, dt);
     puffSteam(w, dt);
     drawEffects(dt);
@@ -810,7 +820,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     cards.flush(dt);
     for (const batch of [shadows, marks, danger, behind, over, ribbons, particles]) batch.flush();
     placeCamera(dt);
-    daylight.copy(WHITE).lerp(DUSK, kingFx.dusk());
+    daylight.copy(WHITE).lerp(DUSK, Math.max(kingFx.dusk(), puppetFx.dusk()));
     fog.color.set(HAZE).multiply(daylight);
     field.update(dt, heroNow, daylight);
     keepPace('vale');
@@ -855,7 +865,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     cameraFollows = false;
     heroArt.loaded?.reset();
     held.reset();
-    for (const part of [fx, castFx, ceremony, kingFx, kingSigns, totals, cards, itemFx, parcelSigns, tornFx]) part.clear();
+    for (const part of [fx, castFx, ceremony, kingFx, puppetFx, kingSigns, totals, cards, itemFx, parcelSigns, tornFx]) part.clear();
   }
 
   resize();
@@ -875,7 +885,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     celebrating: ceremony.celebrating,
     /** Ends it at once. */
     skipCelebration: ceremony.skip,
-    /** How many marks of danger of the Rei the last frame drew, for the tests. */
-    dangers: kingFx.dangers,
+    /** How many marks of danger of the bosses the last frame drew, for the tests. */
+    dangers: () => kingFx.dangers() + puppetFx.dangers(),
   };
 }

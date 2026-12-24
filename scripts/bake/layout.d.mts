@@ -26,6 +26,17 @@ export type BossSheet = Sheet & {
   seats: number[][];
 };
 
+/** The same for Dona Fiapo. Her walks have a row for each direction; her blows are in reading order, by their names. */
+export type PuppetTold = Sheet & {
+  rows?: number[];
+  names?: string[];
+  /**
+   * For each picture and each of its directions: where her threads are tied (wrists, knees, the top of her head and
+   * shoulders) and where her ember is, three numbers each, in units, for who faces +z.
+   */
+  strings: number[][][];
+};
+
 /** The same for somebody of the village: pictures in reading order, so that a row has frames of them and directions counts the rows. */
 export type FolkSheet = Sheet & {
   /** How high a label must be to stay over the head. */
