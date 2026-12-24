@@ -182,6 +182,7 @@ export type EnemyKind = HordeKind | BossKind;
 
 /**
  * What a creature of the horde with a move of its own is doing; the others stay in 'anda'.
+ * Creatures bound to Dona Fiapo charge the same way as a valete.
  * valete: anda (marches in its row), mira (needle aimed, lane on the ground), avanca (dashes), para (rests).
  * lebre: anda, salta (the circle is on the ground: it crouches at `from`, then flies to `aim`), descansa.
  */
@@ -208,6 +209,8 @@ export type Puppet = {
   /** Where the yank started, and where its shadow is, during sobe. */
   from: Vec;
   target: Vec;
+  /** During a sobe that chases: the target follows the hero until this many seconds are left. 0 when it is still. */
+  lock?: number;
   /** The lines on the ground during fios and corta. */
   threads: Thread[];
   rage: boolean;
@@ -339,7 +342,7 @@ export type GameEvent =
   /** aim: the lines appear, for time seconds. cut: they stretch and cut now. */
   | { type: 'puppetThreads'; phase: 'aim' | 'cut'; lines: Thread[]; time: number }
   /** She is yanked from pos and falls on the shadow at target in time seconds. */
-  | { type: 'puppetLift'; pos: Vec; target: Vec; radius: number; time: number }
+  | { type: 'puppetLift'; pos: Vec; target: Vec; radius: number; time: number; lock?: number }
   | { type: 'puppetFall'; pos: Vec; radius: number }
   /** Threads from pos to these creatures, for at most time seconds. */
   | { type: 'puppetBind'; pos: Vec; ids: number[]; targets: Vec[]; time: number }

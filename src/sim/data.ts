@@ -113,11 +113,14 @@ export const PUPPET = {
   fall: { distance: 8, radius: 3, damage: 18 },
   spawnShare: 0.5,
   far: { distance: 11, speed: 2 },
-  pause: { calm: 2.2, rage: 1.4 },
-  threads: { aim: 1, cut: 0.35, count: 4, countRage: 6, length: 22, width: 1.2, spread: 3.5, damage: 32 },
-  yank: { time: 1.1, radius: 3, damage: 40 },
+  pause: { calm: 1.1, rage: 0.6 },
+  /** Crossing pairs, laid so that few ways out are left: `patterns` are tried, and a person starts to run after `notice`. */
+  threads: { aim: 1, cut: 0.35, pairs: 2, pairsRage: 3, length: 22, width: 1.2, spread: 3, damage: 32, patterns: 16, notice: 0.35 },
+  /** chase: the second fall of the rage follows the hero, and its shadow stops `lock` seconds before it lands. */
+  yank: { time: 1.1, radius: 3, damage: 40, chase: { time: 1.5, lock: 0.8, radius: 2.6 } },
   dizzy: { time: 2, damageTaken: 1.5 },
-  bind: { count: 6, range: 14, time: 5, speed: 1.6, casting: 1 },
+  /** The bound aim and charge like a row of valetes (same lane), then run faster until they are let go. */
+  bind: { count: 6, range: 14, time: 5, speed: 1.6, casting: 1.6, aim: 0.8, damage: 22 },
   rage: { at: 0.5, time: 1.4 },
   reward: { sucata: 30, piles: 8, cardChance: 0.2, after: 1.3, cardAt: 3, cardWait: 0.6 },
 };

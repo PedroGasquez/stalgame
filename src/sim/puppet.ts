@@ -1,9 +1,9 @@
 // Dona Fiapo: the first boss, a creature of World.enemies moved by these rules instead of the horde's.
 import { cardOf } from './cards';
 import { hurtHero } from './combat';
-import { ARENA_RADIUS, CONTACT_COOLDOWN, DROPS, ENEMIES, HERO_RADIUS, PARCELS, PUPPET } from './data';
+import { ARENA_RADIUS, CONTACT_COOLDOWN, DROPS, ENEMIES, HERO, HERO_RADIUS, PARCELS, PUPPET, SPAWN } from './data';
 import { dropItem } from './drops';
-import { spawnEnemy } from './enemies';
+import { aimLane, spawnEnemy } from './enemies';
 import { dropParcel } from './items';
 import { fallPoint, onGround, shower } from './king';
 import type { Enemy, PuppetMove, Thread, Vec, World } from './types';
@@ -38,6 +38,7 @@ function arrive(w: World, pos: Vec): void {
     dir: towards(pos, w.player.pos),
     from: { ...pos },
     target: { ...pos },
+    lock: 0,
     threads: [],
     rage: false,
     last: null,
@@ -50,20 +51,61 @@ function arrive(w: World, pos: Vec): void {
   start(w, e, 'anda');
 }
 
-/** Lines across the floor: the first through where the hero stands, the others around there. */
-function layThreads(w: World): Thread[] {
-  const { count, countRage, length, width, spread } = PUPPET.threads;
-  const total = w.puppet!.rage ? countRage : count;
-  const hero = w.player.pos;
-  const base = w.rng() * Math.PI;
-  return Array.from({ length: total }, (_, i) => {
-    const angle = base + (i / total) * Math.PI + (w.rng() - 0.5) * 0.4;
-    const off = i ? spread * (0.4 + 0.6 * w.rng()) * (w.rng() < 0.5 ? -1 : 1) : 0;
-    const x = hero.x - Math.sin(angle) * off;
-    const z = hero.z + Math.cos(angle) * off;
-    const half = { x: (Math.cos(angle) * length) / 2, z: (Math.sin(angle) * length) / 2 };
-    return { from: { x: x - half.x, z: z - half.z }, to: { x: x + half.x, z: z + half.z }, width };
+const WAYS = 16;
+
+/** Two threads that cross at `at`. */
+function pair(w: World, at: Vec): Thread[] {
+  const { length, width } = PUPPET.threads;
+  const angle = w.rng() * Math.PI;
+  const open = 0.9 + w.rng() * 0.6;
+  return [angle, angle + open].map((a) => {
+    const half = { x: (Math.cos(a) * length) / 2, z: (Math.sin(a) * length) / 2 };
+    return { from: { x: at.x - half.x, z: at.z - half.z }, to: { x: at.x + half.x, z: at.z + half.z }, width };
   });
+}
+
+/** How many of the directions a person might run still reach a spot clear of every thread before the cut. */
+export function waysOut(threads: Thread[], hero: Vec): number {
+  const { aim, notice } = PUPPET.threads;
+  const reach = HERO.speed * (aim - notice);
+  let open = 0;
+  for (let i = 0; i < WAYS; i++) {
+    const angle = (i / WAYS) * Math.PI * 2;
+    for (let far = 0.5; far <= reach; far += 0.25) {
+      const p = { x: hero.x + Math.cos(angle) * far, z: hero.z + Math.sin(angle) * far };
+      if (Math.hypot(p.x, p.z) > ARENA_RADIUS || threads.some((thread) => onThread(thread, p, 0.15))) continue;
+      open++;
+      break;
+    }
+  }
+  return open;
+}
+
+/**
+ * Crossing pairs: the first where the hero stands, the others around. Of the patterns tried, the one that leaves
+ * the fewest ways out, and never none.
+ */
+function layThreads(w: World): Thread[] {
+  const { pairs, pairsRage, spread, patterns } = PUPPET.threads;
+  const total = w.puppet!.rage ? pairsRage : pairs;
+  const hero = w.player.pos;
+  let best: Thread[] | null = null;
+  let fewest = Infinity;
+  for (let i = 0; i < patterns; i++) {
+    const threads = pair(w, hero);
+    for (let k = 1; k < total; k++) {
+      const angle = w.rng() * Math.PI * 2;
+      const off = spread * (0.5 + 0.5 * w.rng());
+      threads.push(...pair(w, { x: hero.x + Math.cos(angle) * off, z: hero.z + Math.sin(angle) * off }));
+    }
+    const open = waysOut(threads, hero);
+    if (open > 0 && open < fewest) {
+      best = threads;
+      fewest = open;
+    }
+  }
+  // One pair alone always leaves room.
+  return best ?? pair(w, hero);
 }
 
 /** Whether a point is on a thread. */
@@ -74,22 +116,35 @@ export function onThread({ from, to, width }: Thread, p: Vec, margin = 0): boole
   return Math.hypot(p.x - from.x - x * share, p.z - from.z - z * share) <= width / 2 + margin;
 }
 
-/** Ties threads to the creatures closest to her. */
+/**
+ * Ties threads to the creatures closest to her, stitching novelos up from the floor when there are too few, and
+ * sends those without a move of their own charging at the hero.
+ */
 function bind(w: World, e: Enemy): void {
   const puppet = w.puppet!;
-  const { count, range, time } = PUPPET.bind;
+  const { count, range, time, aim } = PUPPET.bind;
   const near = w.enemies
-    .filter((other) => other !== e && other.hp > 0 && distance(other.pos, e.pos) <= range)
+    .filter((other) => other !== e && other.hp > 0 && !other.bound && distance(other.pos, e.pos) <= range)
     .sort((a, b) => distance(a.pos, e.pos) - distance(b.pos, e.pos) || a.id - b.id)
     .slice(0, count);
+  for (let i = near.length; i < count && w.enemies.length < SPAWN.maxAlive; i++) {
+    const angle = (i / count) * Math.PI * 2;
+    const at = { x: e.pos.x + Math.cos(angle) * (RADIUS + 1), z: e.pos.z + Math.sin(angle) * (RADIUS + 1) };
+    const born = spawnEnemy(w, 'novelo', at);
+    born.contactTimer = CONTACT_COOLDOWN;
+    near.push(born);
+  }
   for (const other of near) {
     other.bound = time;
     other.calm = false;
+    // A valete has its row and a lebre its leap: they only run faster.
+    if (other.kind !== 'valete' && other.kind !== 'lebre') aimLane(w, other, towards(other.pos, w.player.pos), aim);
   }
-  puppet.bound = near.map((other) => other.id);
+  // In rage a second batch joins the first.
+  puppet.bound = [...puppet.bound, ...near.map((other) => other.id)];
   puppet.boundLeft = near.length ? time : 0;
   w.events.push({
-    type: 'puppetBind', pos: { ...e.pos }, ids: [...puppet.bound], targets: near.map((other) => ({ ...other.pos })), time,
+    type: 'puppetBind', pos: { ...e.pos }, ids: near.map((other) => other.id), targets: near.map((other) => ({ ...other.pos })), time,
   });
 }
 
@@ -122,7 +177,7 @@ function duration(move: PuppetMove, rage: boolean): number {
   }
 }
 
-function start(w: World, e: Enemy, move: PuppetMove): void {
+function start(w: World, e: Enemy, move: PuppetMove, chase = false): void {
   const puppet = w.puppet!;
   puppet.move = move;
   puppet.time = puppet.left = duration(move, puppet.rage);
@@ -134,12 +189,17 @@ function start(w: World, e: Enemy, move: PuppetMove): void {
     w.events.push({ type: 'puppetThreads', phase: 'cut', lines: puppet.threads, time: puppet.time });
     if (puppet.threads.some((thread) => onThread(thread, w.player.pos))) hurtHero(w, PUPPET.threads.damage);
   } else if (move === 'sobe') {
-    const { x, z } = w.player.pos;
-    const outside = Math.max(1, Math.hypot(x, z) / LIMIT);
+    const { radius, chase: again } = PUPPET.yank;
+    puppet.lock = 0;
+    if (chase) {
+      puppet.time = puppet.left = again.time;
+      puppet.lock = again.lock;
+    }
     puppet.from = { ...e.pos };
-    puppet.target = { x: x / outside, z: z / outside };
+    puppet.target = shadow(w);
     w.events.push({
-      type: 'puppetLift', pos: { ...e.pos }, target: { ...puppet.target }, radius: PUPPET.yank.radius, time: puppet.time,
+      type: 'puppetLift', pos: { ...e.pos }, target: { ...puppet.target },
+      radius: chase ? again.radius : radius, time: puppet.time, ...(chase && { lock: again.lock }),
     });
   } else if (move === 'prende') {
     bind(w, e);
@@ -150,13 +210,19 @@ function start(w: World, e: Enemy, move: PuppetMove): void {
   }
 }
 
+/** Where the shadow of a fall goes: under the hero, with her body inside the arena. */
+function shadow({ player: { pos } }: World): Vec {
+  const outside = Math.max(1, Math.hypot(pos.x, pos.z) / LIMIT);
+  return { x: pos.x / outside, z: pos.z / outside };
+}
+
 /** One of the three attacks, never the one before. In rage they come in pairs. */
 function attack(w: World, e: Enemy): void {
   const puppet = w.puppet!;
   const options = (['fios', 'sobe', 'prende'] as const).filter((move) => move !== puppet.last);
   const move = options[Math.floor(w.rng() * options.length)];
   puppet.last = move;
-  puppet.again = puppet.rage && move !== 'prende' ? 1 : 0;
+  puppet.again = puppet.rage ? 1 : 0;
   start(w, e, move);
 }
 
@@ -172,13 +238,18 @@ function finish(w: World, e: Enemy): void {
       puppet.threads = [];
       if (puppet.again-- > 0) return start(w, e, 'fios');
       return start(w, e, 'anda');
-    case 'sobe':
+    case 'sobe': {
+      const radius = puppet.lock ? PUPPET.yank.chase.radius : PUPPET.yank.radius;
       e.pos = { ...puppet.target };
-      w.events.push({ type: 'puppetFall', pos: { ...e.pos }, radius: PUPPET.yank.radius });
+      w.events.push({ type: 'puppetFall', pos: { ...e.pos }, radius });
       e.contactTimer = CONTACT_COOLDOWN;
-      if (distance(e.pos, w.player.pos) <= PUPPET.yank.radius) hurtHero(w, PUPPET.yank.damage);
-      if (puppet.again-- > 0) return start(w, e, 'sobe');
+      if (distance(e.pos, w.player.pos) <= radius) hurtHero(w, PUPPET.yank.damage);
+      if (puppet.again-- > 0) return start(w, e, 'sobe', true);
       return start(w, e, 'tonta');
+    }
+    case 'prende':
+      if (puppet.again-- > 0) return start(w, e, 'prende');
+      return start(w, e, 'anda');
     default:
       return start(w, e, 'anda');
   }
@@ -276,6 +347,7 @@ export function updatePuppet(w: World, dt: number): void {
   if (puppet.move === 'anda') walk(w, e, dt);
   puppet.left -= dt;
   if (puppet.move === 'sobe') {
+    if (puppet.lock && puppet.left > puppet.lock) puppet.target = shadow(w);
     const share = 1 - Math.max(0, puppet.left) / puppet.time;
     e.pos.x = puppet.from.x + (puppet.target.x - puppet.from.x) * share;
     e.pos.z = puppet.from.z + (puppet.target.z - puppet.from.z) * share;

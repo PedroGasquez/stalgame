@@ -172,6 +172,18 @@ const grown = (w: World) =>
   1 + HORDE_DAMAGE_GROWTH.perMinute * Math.max(0, (w.time - HORDE_DAMAGE_GROWTH.from) / 60);
 const blow = (w: World, e: Enemy, damage: number) => damage * grown(w) * (e.champion ? CHAMPION.damage : 1);
 
+/** Stops and aims: the lane is on the floor for `time` seconds, and then it dashes along it. */
+export function aimLane(w: World, e: Enemy, dir: Vec, time: number): void {
+  setPhase(e, 'mira', time);
+  e.aim = { ...dir };
+  e.from = { ...e.pos };
+  e.struck = false;
+  w.events.push({
+    type: 'lanceAim', enemyId: e.id, row: e.row, pos: { ...e.pos }, dir: { ...dir },
+    length: VALETE.length, width: VALETE.width * (e.champion ? CHAMPION.size : 1), time,
+  });
+}
+
 /** The row walks as one towards the hero, each back to its place in it. */
 function march(w: World, row: Enemy[], dt: number): void {
   const centre = { x: 0, z: 0 };
@@ -183,16 +195,7 @@ function march(w: World, row: Enemy[], dt: number): void {
   const distance = gapTo(centre, hero) || 1;
   const dir = { x: (hero.x - centre.x) / distance, z: (hero.z - centre.z) / distance };
   if (distance <= VALETE.at) {
-    for (const e of row) {
-      setPhase(e, 'mira', VALETE.aim);
-      e.aim = { ...dir };
-      e.from = { ...e.pos };
-      e.struck = false;
-      w.events.push({
-        type: 'lanceAim', enemyId: e.id, row: e.row, pos: { ...e.pos }, dir: { ...dir },
-        length: VALETE.length, width: VALETE.width * (e.champion ? CHAMPION.size : 1), time: VALETE.aim,
-      });
-    }
+    for (const e of row) aimLane(w, e, dir, VALETE.aim);
     return;
   }
   // Side by side, in the order they were born.
@@ -219,7 +222,7 @@ function lunge(w: World, e: Enemy, row: Enemy[], dt: number): void {
   if (off > (VALETE.width / 2) * (e.champion ? CHAMPION.size : 1)) return;
   for (const other of row) other.struck = true;
   e.contactTimer = CONTACT_COOLDOWN;
-  hurtHero(w, blow(w, e, VALETE.damage));
+  hurtHero(w, e.kind === 'valete' ? blow(w, e, VALETE.damage) : PUPPET.bind.damage);
 }
 
 function updateRows(w: World, horde: Enemy[], dt: number): void {
@@ -235,19 +238,29 @@ function updateRows(w: World, horde: Enemy[], dt: number): void {
       march(w, row, dt);
       continue;
     }
-    for (const e of row) {
-      if (e.phase === 'avanca') lunge(w, e, row, dt);
-      e.left -= dt;
-      if (e.left > EPSILON) continue;
-      if (e.phase === 'mira') {
-        const time = VALETE.length / VALETE.dashSpeed;
-        setPhase(e, 'avanca', time);
-        w.events.push({
-          type: 'lanceDash', enemyId: e.id, row: e.row, pos: { ...e.pos }, dir: { ...e.aim }, length: VALETE.length, time,
-        });
-      } else if (e.phase === 'avanca') setPhase(e, 'para', VALETE.rest);
-      else setPhase(e, 'anda', 0);
-    }
+    for (const e of row) runLane(w, e, row, dt);
+  }
+  // Those Dona Fiapo sent charging, who share one blow.
+  const bound = horde.filter((e) => e.kind !== 'valete' && e.kind !== 'lebre' && e.phase !== 'anda' && e.hp > 0);
+  for (const e of bound) runLane(w, e, bound, dt);
+}
+
+/** Aim, dash and rest. group: whoever is hurt for, once. */
+function runLane(w: World, e: Enemy, group: Enemy[], dt: number): void {
+  if (e.phase === 'avanca') lunge(w, e, group, dt);
+  e.left -= dt;
+  if (e.left > EPSILON) return;
+  if (e.phase === 'mira') {
+    const time = VALETE.length / VALETE.dashSpeed;
+    setPhase(e, 'avanca', time);
+    w.events.push({
+      type: 'lanceDash', enemyId: e.id, row: e.row, pos: { ...e.pos }, dir: { ...e.aim }, length: VALETE.length, time,
+    });
+  } else if (e.phase === 'avanca') setPhase(e, 'para', VALETE.rest);
+  else {
+    setPhase(e, 'anda', 0);
+    // A moment to step away from the one that ran at the hero.
+    if (e.kind !== 'valete') e.contactTimer = CONTACT_COOLDOWN;
   }
 }
 
@@ -417,8 +430,10 @@ function keepInArena(e: Enemy): void {
 function touch(w: World, e: Enemy, dt: number): void {
   e.contactTimer = Math.max(0, e.contactTimer - dt);
   const { player } = w;
-  // Dashing and leaping have their own blow.
+  // Dashing and leaping have their own blow. One that charged for Dona Fiapo ends on top of the hero: it is
+  // harmless while it rests.
   if (e.calm || e.contactTimer > 0 || player.hp <= 0 || e.phase === 'avanca' || e.phase === 'salta') return;
+  if (e.phase === 'para' && e.kind !== 'valete') return;
   const distance = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
   if (distance > radiusOf(e) + HERO_RADIUS + CONTACT_SLACK) return;
   e.contactTimer = CONTACT_COOLDOWN;
@@ -434,8 +449,9 @@ export function updateEnemies(w: World, dt: number, move: Vec = { x: 0, z: 0 }):
     if (e.bound > 0) e.bound = Math.max(0, e.bound - dt);
     if (e.calm) stroll(e, dt);
     else if (e.kind === 'lebre') leap(w, e, move, dt);
+    else if (e.kind === 'valete' || e.phase !== 'anda') continue; // moved by its lane
     else if (e.kind === 'sopeira') simmer(w, e, dt);
-    else if (e.kind !== 'valete') chase(e, w.player.pos, dt);
+    else chase(e, w.player.pos, dt);
   }
   updateRows(w, horde, dt);
   levelPush(w, horde, dt);

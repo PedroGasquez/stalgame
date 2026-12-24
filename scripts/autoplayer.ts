@@ -123,7 +123,10 @@ function safe(w: World, way: Vec, puddles = true): boolean {
   if (kingFall && kingFall.left < 2 && !clearOf(kingFall.pos, KING.fall.radius, kingFall.left)) return false;
   if (puppetFall && puppetFall.left < 2 && !clearOf(puppetFall.pos, PUPPET.fall.radius, puppetFall.left)) return false;
   if (puppet && puppet.time - puppet.left >= REACTION) {
-    if (puppet.move === 'sobe' && !clearOf(puppet.target, PUPPET.yank.radius, puppet.left)) return false;
+    // A shadow that follows is only worth dodging once it stops.
+    if (puppet.move === 'sobe' && (!puppet.lock || puppet.left <= puppet.lock - REACTION)) {
+      if (!clearOf(puppet.target, puppet.lock ? PUPPET.yank.chase.radius : PUPPET.yank.radius, puppet.left)) return false;
+    }
     if (puppet.move === 'fios' && puppet.threads.some((t) => onThread(t, after(puppet.left), MARGIN))) return false;
   }
   /** Out of a lane whose blow runs along dir from `from`, when it gets to where the hero will be. */
@@ -177,9 +180,11 @@ function dodge(w: World, wanted: Vec): Vec {
     if (safe(w, aim, puddles)) return wanted;
     let best: Vec | null = null;
     let score = -Infinity;
-    for (let i = 0; i < WAYS; i++) {
+    // Half speed too: the way out of the threads is often a short step.
+    for (let i = 0; i < WAYS * 2; i++) {
       const angle = (i / WAYS) * Math.PI * 2;
-      const way = { x: Math.cos(angle), z: Math.sin(angle) };
+      const pace = i < WAYS ? 1 : 0.5;
+      const way = { x: Math.cos(angle) * pace, z: Math.sin(angle) * pace };
       const fits = way.x * aim.x + way.z * aim.z;
       const inside = Math.hypot(w.player.pos.x + way.x * 3, w.player.pos.z + way.z * 3) <= ARENA_RADIUS;
       if (fits > score && inside && safe(w, way, puddles)) {
