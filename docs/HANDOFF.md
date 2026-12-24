@@ -65,8 +65,8 @@ O arquivo está com 9,85 MB, acima dos 9,5 MB que o desenho queria. O limite do 
 - Ninguém confirmou ter ouvido os sons e as músicas; foram só medidos.
 - Fluidez em celular de verdade não medida. Safari e Firefox não testados.
 - Falta a pessoa dizer se a dificuldade passou do ponto. Parado perto de Dona Fiapo, um Mago cai em menos de 7 segundos.
-- Espadachim com arma +10 e as quatro melhores cartas vencia de 96 a 100%; três ajustes não mudaram isso, e ficou aceito.
-  Não foi medido de novo depois do último ajuste.
+- Espadachim com arma +10 e as quatro melhores cartas vence de 96 a 100%; três ajustes não mudaram isso, e ficou aceito.
+  Medido de novo depois do último ajuste: 46 de 48 (96%).
 - Contra Dona Fiapo, o Arqueiro causa 55% do dano e o Mago 88%. A pessoa foi avisada e não respondeu.
 - Itens valem só na partida. A pergunta sobre guardá-los ficou sem resposta.
 - Ideias já citadas, só se pedir: segundo mapa, conquistas, ranking online, executável para Windows.

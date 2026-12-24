@@ -328,7 +328,7 @@ Nas mesmas sementes, com a arma +4 e sem cartas (meta 45% a 55%): Espadachim 57%
 - Nenhuma derrota veio de um golpe só com mais de 50% da vida, de fonte nenhuma (`npm run balance` mostra a conta). O maior golpe dela tira 38%, e da vida cheia são precisos pelo menos três erros.
 - A luta vencida contra ela dura, a do meio, de 70 a 90 s: passa um pouco da meta de 45 a 80 s no Mago e no Arqueiro.
 - Ela quase nunca é recolhida aos 7:30: quase todas as derrotas para ela são a morte do herói.
-- Com a arma +10 e as quatro melhores cartas o Espadachim vence quase sempre (acima da meta de 90%), e isso foi aceito. Esses números de +10 não foram medidos de novo depois das regras dos golpes dela.
+- Com a arma +10 e as quatro melhores cartas o Espadachim vence quase sempre (acima da meta de 90%), e isso foi aceito. Medido de novo depois das regras dos golpes dela, nas sementes 270001 a 270048: 46 de 48 (96%), e os dois chefes caíram em todas.
 - Entre um conjunto de 48 sementes e outro as taxas variam uns 12 pontos.
 - As cartas novas e os itens, um a um, não foram medidos com estas criaturas.
 
