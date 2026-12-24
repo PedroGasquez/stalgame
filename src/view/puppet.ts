@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Vec } from '../sim/types';
 import { type PuppetAct, puppetAct, type PuppetPose, UNSEEN } from './puppetacts';
 import { onPicture, PuppetSprite } from './puppetsprite';
 import { box, COLORS, part, tube } from './shapes';
@@ -66,8 +67,8 @@ export function createPuppet(scene: THREE.Scene, renderer: ConstructorParameters
     get ember(): readonly [number, number] {
       return drawn ? sprite.ember : SHAPE_EMBER;
     },
-    /** A point of that plane in the world, as she stands in that pose. */
-    place: (pose: PuppetPose, at: readonly [number, number], out: THREE.Vector3) => onPicture(pose, act?.high ?? 0, at, out),
+    /** A point of that plane in the world, when she stands there. */
+    place: (where: Vec, at: readonly [number, number], out: THREE.Vector3) => onPicture(where, act?.high ?? 0, at, out),
     /** Brings her pictures before the fight. */
     prepare(): void {
       wanted = true;

@@ -168,7 +168,7 @@ export function createPuppetFx(kit: Kit, danger: MarkBatch, puppet: ReturnType<t
     }
   }
 
-  function snap(at: PuppetPose, high: number, thread: number): void {
+  function snap(at: Vec, high: number, thread: number): void {
     const [right, up] = puppet.tie(thread);
     Object.assign(whips.take(), { life: WHIP, x: at.x, z: at.z, high, from: [right, up], seed: Math.random() * 6 });
     puppet.place(at, [right, up], spot);
@@ -312,7 +312,7 @@ export function createPuppetFx(kit: Kit, danger: MarkBatch, puppet: ReturnType<t
           mad = true;
           screamed = false;
           Object.assign(now, e.pos);
-          snap(poseOf(w, 1)!, 0, THREADS.rightWrist);
+          snap(now, 0, THREADS.rightWrist);
           shake(0.5);
           break;
         case 'puppetDefeated':
