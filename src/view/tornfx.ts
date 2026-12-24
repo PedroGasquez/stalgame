@@ -8,6 +8,7 @@ import { KING_LOOK } from './kingmarks';
 import { LOOK, type MarkBatch } from './marks';
 import { CREAM, STEAM, TAU, WHITE } from './shapes';
 import { FACING, type Kit } from './skillfx';
+import { liftOf, TILT } from './sprites';
 import { LANCE_RIM, LEAP_RIM, TORN_LOOK } from './tornmarks';
 
 // Everything around the creatures of the torn deck and the champions that is not their bodies: the
@@ -26,8 +27,9 @@ const BROTH = [color(0x8a3fb0), color(0x5d2a78), color(0xffb347)];
 
 /** Where the top of the head of each kind is, for its crown: how high, and how far ahead of its middle. */
 const HEADS: Record<HordeKind, [up: number, ahead: number]> = {
-  bulim: [1.22, 0], novelo: [0.98, 0], relojim: [1.18, 0], valete: [1.62, 0], lebre: [1.72, 0.42], sopeira: [1.55, 0],
+  bulim: [1.22, 0], novelo: [0.98, 0], relojim: [1.18, 0], valete: [1.62, 0], lebre: [1.72, 0.42], sopeira: [2.05, -0.12],
 };
+const [SIN, COS] = [Math.sin(TILT), Math.cos(TILT)];
 /** Seconds that a puddle takes to dry, at the end of its time. */
 const DRYING = 0.8;
 /** With more of them falling apart in one step than this, each one leaves less behind. */
@@ -228,11 +230,13 @@ export function createTornFx(kit: Kit, danger: MarkBatch) {
     crown(kind: HordeKind, id: number, x: number, z: number, yaw: number, tall: number, high: number): void {
       const nod = Math.sin(clock * 5 + id);
       const [up, ahead] = HEADS[kind];
-      const y = up * CHAMPION.size * tall + high + 0.24;
       const far = ahead * CHAMPION.size;
       marks.add(pose(x, 0.05, z, 2.1 + 0.12 * nod), LOOK.glow, 0, GOLD, 0.75 * strong());
+      // On its picture, which is flat: where its head really is, the camera would see it further from the middle of the screen.
+      const seen = (up * CHAMPION.size * tall + 0.24 + 0.03 * nod) * COS - Math.cos(yaw) * far * SIN;
+      const back = seen * SIN;
       danger.add(
-        pose(x + Math.sin(yaw) * far, y + 0.03 * nod, z + Math.cos(yaw) * far, 0.5, 1.5, 0.5, FACING),
+        pose(x + Math.sin(yaw) * far, high + seen * COS, z - back, 0.5, 1.1 + back + liftOf(kind) / COS, 0.5, FACING),
         TORN_LOOK.coronet, 0, GOLD, 1, 0.1 * nod,
       );
     },

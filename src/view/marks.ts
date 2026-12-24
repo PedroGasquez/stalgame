@@ -90,7 +90,7 @@ export type Pictures = {
  * How much nearer, in units, the depth of those looks is. On the screen they stay where they are.
  * With more than this the smallest creatures would sink past their faces.
  */
-const WADE = 0.75;
+export const WADE = 0.75;
 
 const isOneOf = (looks: number[] = []) => looks.map((look) => `mark.x == ${look.toFixed(1)}`).join(' || ') || 'false';
 

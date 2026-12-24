@@ -15,6 +15,7 @@ import { attack, run, STRIDE, stand } from './poses.mjs';
 import { rei, reiCrown, TIMES } from './rei.mjs';
 import { relojim } from './relojim.mjs';
 import { retros } from './retros.mjs';
+import { sopeira } from './sopeira.mjs';
 import { valete, valeteBlow } from './valete.mjs';
 
 /** Where the models that are not made in code are served. */
@@ -74,6 +75,8 @@ const hare = async () => [
   { name: 'lebre', size: 144, quality: TORN, subject: () => lebre(`${MODELS}/lebre.glb`) },
   { name: 'lebre-salto', size: 160, quality: TORN, subject: () => lebreSalto(`${MODELS}/lebre.glb`) },
 ];
+/** Its two sides are the same, but for a spoon: the game shows the other three directions in a mirror. */
+const tureen = async () => [{ name: 'sopeira', size: 184, directions: [0, 1, 2, 3, 4], quality: TORN, subject: () => sopeira(`${MODELS}/sopeira.glb`) }];
 const card = async () => [
   { name: 'valete', size: LARGE, quality: TORN, subject: () => valete(`${MODELS}/valete.glb`) },
   { name: 'valete-golpe', size: 160, quality: TORN, subject: () => valeteBlow(`${MODELS}/valete.glb`) },
@@ -143,6 +146,7 @@ export const RECIPES = {
   relojim: creature('relojim', LARGE, relojim),
   valete: card,
   lebre: hare,
+  sopeira: tureen,
   rei: boss,
   fiapo: puppet,
   moradores: folk,

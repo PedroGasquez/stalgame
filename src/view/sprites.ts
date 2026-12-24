@@ -34,6 +34,8 @@ import lebreSheet from '../assets/lebre.json';
 import lebrePicture from '../assets/lebre.webp';
 import lebreLeapSheet from '../assets/lebre-salto.json';
 import lebreLeapPicture from '../assets/lebre-salto.webp';
+import sopeiraSheet from '../assets/sopeira.json';
+import sopeiraPicture from '../assets/sopeira.webp';
 import valeteSheet from '../assets/valete.json';
 import valetePicture from '../assets/valete.webp';
 import valeteBlowSheet from '../assets/valete-golpe.json';
@@ -55,6 +57,8 @@ const HOLD = (6 * Math.PI) / 180;
 export const INSET = 2;
 /** Sprites come this much closer to the camera, so that feet stay over shadows and glows. */
 export const LIFT = 0.25;
+/** But this one stands on legs far from its middle, and what is drawn on the ground (WADE in marks.ts) would cut it in half. */
+export const liftOf = (kind: HordeKind) => (kind === 'sopeira' ? 0.82 : LIFT);
 
 /** Row of the sheet for a heading of atan2(x, z). previous is the row in use, or -1. */
 export function directionIndex(heading: number, previous: number): number {
@@ -141,6 +145,7 @@ const RIM_WIDTH = 2.4;
 
 const VERTEX = /* glsl */ `
   uniform float roll;
+  uniform float lift;
   attribute float nearer;
   attribute vec4 place; // x and z on the ground, width and height
   attribute vec3 look;  // corner of the frame in the sheet, flash
@@ -159,11 +164,11 @@ const VERTEX = /* glsl */ `
     gl_Position = projectionMatrix * mvPosition;
     // Flat to the camera, but with the depth of something standing on the ground.
     #ifdef HERO
-      float lift = 0.0; // nothing on the ground is drawn after him, and his weapon goes around him
+      float closer = 0.0; // nothing on the ground is drawn after him, and his weapon goes around him
     #else
-      float lift = ${LIFT.toFixed(2)};
+      float closer = lift;
     #endif
-    vec4 standing = projectionMatrix * (mvPosition + vec4(0.0, 0.0, nearer * place.w + lift, 0.0));
+    vec4 standing = projectionMatrix * (mvPosition + vec4(0.0, 0.0, nearer * place.w + closer, 0.0));
     gl_Position.z = standing.z / standing.w * gl_Position.w;
     #include <fog_vertex>
   }
@@ -231,6 +236,7 @@ function spriteMaterial(texture: THREE.Texture, settings: THREE.ShaderMaterialPa
       map: { value: texture },
       tint: { value: new THREE.Color(1, 1, 1) },
       roll: { value: 0 },
+      lift: { value: LIFT },
       rim: { value: new THREE.Vector2() },
     },
     fog: true,
@@ -243,9 +249,10 @@ function spriteMaterial(texture: THREE.Texture, settings: THREE.ShaderMaterialPa
  * front hides the others, sprite or shape. On an antialiased screen, alpha says how much of
  * each pixel is covered and the edges are soft; otherwise they are cut in the middle.
  */
-export function creatureMaterial(texture: THREE.Texture, antialiased: boolean): THREE.ShaderMaterial {
-  return spriteMaterial(texture, {
+export function creatureMaterial(texture: THREE.Texture, antialiased: boolean, lift = LIFT): THREE.ShaderMaterial {
+  const material = spriteMaterial(texture, {
     alphaToCoverage: antialiased,
+    side: THREE.DoubleSide, // some are in a mirror
     // The colour replaces what is behind, but the alpha of the screen stays: below 1, the page
     // would shine through the outline.
     blending: THREE.CustomBlending,
@@ -254,6 +261,8 @@ export function creatureMaterial(texture: THREE.Texture, antialiased: boolean): 
     blendSrcAlpha: THREE.ZeroFactor,
     blendDstAlpha: THREE.OneFactor,
   });
+  material.uniforms.lift.value = lift;
+  return material;
 }
 
 /**
@@ -329,15 +338,17 @@ export class SpriteBatch {
   }
 
   /**
-   * flash goes from 0 (its own colours) to 1 (white). tall is the height, when it is not the same as the width,
+   * A sheet that ends at the direction that looks away is of somebody with two equal sides: those of the other one are
+   * in a mirror. flash goes from 0 (its own colours) to 1 (white). tall is the height, when it is not the same as the width,
    * high how far it is above the ground and rim one of RIM.
    */
   add(pos: Vec, direction: number, frame: number, flash: number, scale: number, tall = scale, high = 0, rim: number = RIM.none): void {
     if (this.count >= this.max) return;
     // Seen from above, a squashed body still shows its width: this is how high a ball would look.
     const height = Math.hypot(tall * Math.cos(TILT), scale * Math.sin(TILT));
-    this.place.setXYZW(this.count, pos.x, pos.z, scale, height);
-    this.look.setXYZ(this.count, frame / this.frames, direction / this.rows, flash);
+    const mirrored = direction >= this.rows;
+    this.place.setXYZW(this.count, pos.x, pos.z, mirrored ? -scale : scale, height);
+    this.look.setXYZ(this.count, frame / this.frames, (mirrored ? DIRECTIONS - direction : direction) / this.rows, flash);
     this.more.setXY(this.count, high, rim);
     this.count++;
   }
@@ -367,8 +378,7 @@ const CREATURES: Record<HordeKind, Picture[]> = {
   relojim: [[relojimPicture, relojimSheet]],
   valete: [[valetePicture, valeteSheet], [valeteBlowPicture, valeteBlowSheet]],
   lebre: [[lebrePicture, lebreSheet], [lebreLeapPicture, lebreLeapSheet]],
-  // A placeholder until its sheet is baked.
-  sopeira: [[bulimPicture, bulimSheet]],
+  sopeira: [[sopeiraPicture, sopeiraSheet]],
 };
 
 export const loadCreature = (kind: HordeKind, upload?: Upload): Promise<SheetArt[]> =>

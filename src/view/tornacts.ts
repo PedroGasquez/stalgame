@@ -1,5 +1,5 @@
 import { STEP } from '../clock';
-import { LEBRE } from '../sim/data';
+import { LEBRE, SOPEIRA } from '../sim/data';
 import type { Enemy, EnemyKind } from '../sim/types';
 
 // How the creatures of the torn deck act: from what the rules say they are doing to a picture of
@@ -20,7 +20,8 @@ export type Act = {
 };
 
 /** Those with a blow of their own, which act by what the rules say and not by the clock alone. */
-export const isTorn = (kind: EnemyKind) => kind === 'valete' || kind === 'lebre' || kind === 'sopeira';
+export type TornKind = 'valete' | 'lebre' | 'sopeira';
+export const isTorn = (kind: EnemyKind): kind is TornKind => kind === 'valete' || kind === 'lebre' || kind === 'sopeira';
 
 const act = (sheet: number, frame: number, more: Partial<Act> = {}): Act => ({ sheet, frame, high: 0, aside: 0, wide: 1, tall: 1, ...more });
 
@@ -89,11 +90,50 @@ function lebre({ id, phase, time }: Enemy, age: number, walked: number, still: b
   }
 }
 
+/** What was 1 in its file, and what it covers while each leg steps once: STRIDE in scripts/bake/sopeira.mjs, for that height. */
+export const SOPEIRA_TALL = 2.3;
+export const SOPEIRA_STRIDE = 0.36 * SOPEIRA_TALL;
+const CRAWL = 8;
+/** Its pictures after the walk: it boils over, it lands on what it spilt, and it aims, when somebody plays it. */
+const [SPILLS, LANDS, AIMS] = [8, 9, 10];
+/** Seconds that it swells before its soup boils over, that it is in the air then, and that it stays down after. */
+const SWELL = 0.55;
+const THROWN = 0.26;
+const DOWN = 0.24;
+const THROWN_HIGH = 0.5;
+/** Seconds of each picture of its legs when it is sent running. */
+const SCUTTLE = 0.045;
+
+function sopeira({ id, phase, time, timer }: Enemy, age: number, walked: number, still: boolean, alpha: number): Act {
+  switch (phase) {
+    case 'mira':
+      return act(0, AIMS, { aside: still ? 0 : 0.03 * (age / time) ** 2 * Math.sin(age * 60) });
+    case 'avanca':
+      return act(0, Math.floor(age / SCUTTLE) % CRAWL);
+    case 'para':
+      return act(0, LANDS);
+    default: {
+      const walk = Math.floor((walked / SOPEIRA_STRIDE) * CRAWL + id * 3) % CRAWL;
+      const seconds = timer - (1 - alpha) * STEP;
+      const since = seconds % SOPEIRA.puddle;
+      // The first puddle comes at the end of the first turn of the clock.
+      if (seconds >= SOPEIRA.puddle && since < THROWN) return act(0, SPILLS, { high: THROWN_HIGH * arc(since / THROWN) });
+      if (seconds >= SOPEIRA.puddle && since < THROWN + DOWN) {
+        const t = (since - THROWN) / DOWN;
+        return act(0, LANDS, { wide: 1.08 - 0.08 * t, tall: 0.9 + 0.1 * t });
+      }
+      // The lid holds what wants to come out, and the pot swells and shakes.
+      const swell = Math.max(0, 1 - (SOPEIRA.puddle - since) / SWELL);
+      return act(0, walk, { wide: 1 + 0.09 * swell, tall: 1 + 0.05 * swell, aside: still ? 0 : 0.045 * swell ** 2 * Math.sin(seconds * 65) });
+    }
+  }
+}
+
 /**
  * What a creature of the torn deck shows. walked: units of ground it covered since it was born.
  * still: for who asked for less movement, nothing trembles. alpha: how far between two steps.
  */
 export function tornAct(e: Enemy, walked: number, still: boolean, alpha = 1): Act {
   const age = Math.max(0, e.time - e.left - (1 - alpha) * STEP);
-  return (e.kind === 'lebre' ? lebre : valete)(e, age, walked, still);
+  return (e.kind === 'lebre' ? lebre : e.kind === 'sopeira' ? sopeira : valete)(e, age, walked, still, alpha);
 }

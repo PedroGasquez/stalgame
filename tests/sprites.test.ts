@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { STRIDE } from '../scripts/bake/poses.mjs';
-import { ENEMIES } from '../src/sim/data';
+import { ENEMIES, HERO_RADIUS } from '../src/sim/data';
 import type { ClassId } from '../src/sim/types';
+import { WADE } from '../src/view/marks';
 import { CLASS_COLORS } from '../src/view/shapes';
 import {
-  creatureFrame, creatureMaterial, directionIndex, HERO_ORDER, HeroMotion, type HeroArt, HeroSprite, LIFT, SpriteBatch,
+  creatureFrame, creatureMaterial, directionIndex, HERO_ORDER, HeroMotion, type HeroArt, HeroSprite, LIFT, liftOf, SpriteBatch,
   SpriteSource, TILT,
 } from '../src/view/sprites';
 
@@ -152,9 +153,9 @@ describe('SpriteSource', () => {
 
 describe('SpriteBatch', () => {
   const sheet = { frame: 128, directions: 8 as const, frames: 6, unitsPerFrame: 2, anchor: { x: 0.5, y: 0.8 } };
-  const build = (max = 4) => {
+  const build = (max = 4, directions = 8) => {
     const scene = new THREE.Scene();
-    const batch = new SpriteBatch(scene, sheet, max, creatureMaterial(new THREE.Texture(), true));
+    const batch = new SpriteBatch(scene, { ...sheet, directions }, max, creatureMaterial(new THREE.Texture(), true));
     const mesh = scene.children[0] as THREE.Mesh<THREE.InstancedBufferGeometry>;
     return { batch, mesh, geometry: mesh.geometry };
   };
@@ -214,6 +215,25 @@ describe('SpriteBatch', () => {
     batch.end();
     expect(mesh.visible).toBe(false);
   });
+
+  it('quem tem os dois lados iguais só traz 5 direções na folha, e o espelho faz as outras', () => {
+    const { batch, geometry } = build(8, 5);
+    batch.begin();
+    for (let direction = 0; direction < 8; direction++) batch.add({ x: 0, z: 0 }, direction, 0, 0, 1.5);
+    batch.end();
+    const seen = Array.from({ length: 8 }, (_, i) => [
+      Math.round(geometry.getAttribute('look').getY(i) * 5), Math.sign(geometry.getAttribute('place').getZ(i)),
+    ]);
+    expect(seen).toEqual([[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [3, -1], [2, -1], [1, -1]]);
+    expect(creatureMaterial(new THREE.Texture(), true).side).toBe(THREE.DoubleSide);
+  });
+});
+
+it('as marcas do chão passam por baixo das pernas abertas da Sopeira, e ela não tapa o herói que encosta nela', () => {
+  expect(liftOf('sopeira')).toBeGreaterThan(WADE + 0.06 * Math.sin(TILT));
+  expect(liftOf('sopeira') / Math.cos(TILT)).toBeLessThan(ENEMIES.sopeira.radius + HERO_RADIUS);
+  expect(liftOf('bulim')).toBeLessThan(WADE); // these wade in the soup up to their knees
+  expect(creatureMaterial(new THREE.Texture(), true, liftOf('sopeira')).uniforms.lift.value).toBe(liftOf('sopeira'));
 });
 
 describe('creatureMaterial', () => {

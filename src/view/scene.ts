@@ -43,7 +43,7 @@ import {
 } from './shapes';
 import { createSkillFx, FACING, type Kit } from './skillfx';
 import {
-  creatureFrame, creatureMaterial, directionIndex, HERO_ORDER, HERO_TOP, HeroSprite, loadCreature, RIM, SpriteBatch,
+  creatureFrame, creatureMaterial, directionIndex, HERO_ORDER, HERO_TOP, HeroSprite, liftOf, loadCreature, RIM, SpriteBatch,
   SpriteSource, TILT,
 } from './sprites';
 import { isTorn, tornAct } from './tornacts';
@@ -177,7 +177,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       kind,
       new SpriteSource(async () => {
         const sheets = await loadCreature(kind, upload);
-        return sheets.map(({ sheet, texture }) => new SpriteBatch(scene, sheet, SPAWN.maxAlive + GHOSTS, creatureMaterial(texture, antialiased)));
+        return sheets.map(({ sheet, texture }) => new SpriteBatch(scene, sheet, SPAWN.maxAlive + GHOSTS, creatureMaterial(texture, antialiased, liftOf(kind))));
       }),
     ]),
   ) as Record<HordeKind, SpriteSource<SpriteBatch[]>>;

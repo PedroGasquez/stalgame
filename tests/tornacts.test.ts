@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { DOWN as HOP_DOWN, STRIDE as HOP } from '../scripts/bake/lebre.mjs';
+import { STRIDE as CRAWL } from '../scripts/bake/sopeira.mjs';
 import { STRIDE } from '../scripts/bake/valete.mjs';
-import { LEBRE, VALETE } from '../src/sim/data';
+import { LEBRE, PUPPET, SOPEIRA, VALETE } from '../src/sim/data';
 import type { Enemy, EnemyPhase } from '../src/sim/types';
-import { type Act, LEBRE_DOWN, LEBRE_STRIDE, LEBRE_TALL, tornAct, VALETE_STRIDE, VALETE_TALL } from '../src/view/tornacts';
+import {
+  type Act, LEBRE_DOWN, LEBRE_STRIDE, LEBRE_TALL, SOPEIRA_STRIDE, SOPEIRA_TALL, tornAct, VALETE_STRIDE, VALETE_TALL,
+} from '../src/view/tornacts';
 
 const creature = (kind: 'valete' | 'lebre' | 'sopeira', phase: EnemyPhase, time = 0, left = time): Enemy =>
   ({ id: 4, kind, phase, time, left, timer: 0, calm: false, champion: false, aim: { x: 0, z: 0 }, pos: { x: 0, z: 0 }, from: { x: 0, z: 0 } }) as Enemy;
@@ -76,5 +79,44 @@ describe('Lebre', () => {
     const shaken = (still: boolean) => new Set(phaseOf('lebre', 'salta', LEBRE.warn, still).map(({ aside }) => aside)).size;
     expect(shaken(false)).toBeGreaterThan(1);
     expect(shaken(true)).toBe(1);
+  });
+});
+
+describe('Sopeira', () => {
+  /** What it shows at a time of its clock, in seconds, without leaving its place. */
+  const at = (timer: number, still = false) => tornAct({ ...creature('sopeira', 'anda'), timer }, 0, still);
+
+  it('anda pelo chão que cobriu, com os 8 quadros das seis pernas', () => {
+    expect(SOPEIRA_STRIDE).toBeCloseTo(CRAWL * SOPEIRA_TALL, 6);
+    const walk = creature('sopeira', 'anda');
+    const frames = Array.from({ length: 8 }, (_, i) => tornAct(walk, (i + 0.5) * (SOPEIRA_STRIDE / 8), false).frame);
+    expect(new Set(frames)).toEqual(new Set([0, 1, 2, 3, 4, 5, 6, 7]));
+  });
+
+  it('incha antes de cada poça, salta quando ela cai e volta a andar com o peso no chão', () => {
+    for (const turn of [1, 2, 5]) {
+      const spill = turn * SOPEIRA.puddle;
+      expect(at(spill - 1)).toMatchObject({ wide: 1, high: 0 });
+      expect(at(spill - 0.1).wide).toBeGreaterThan(1.05);
+      expect(at(spill - 0.1).frame).toBeLessThan(8); // it goes on walking, as in the rules
+      expect(at(spill + 0.13)).toMatchObject({ frame: 8 });
+      expect(at(spill + 0.13).high).toBeGreaterThan(0.3);
+      expect(at(spill + 0.3)).toMatchObject({ frame: 9, high: 0 });
+      expect(at(spill + 0.6).frame).toBeLessThan(8);
+    }
+    expect(at(0.1).frame).toBeLessThan(8); // nothing boils over when it is born
+  });
+
+  it('só treme antes da poça para quem deixa a tela tremer', () => {
+    const shaken = (still: boolean) => new Set(Array.from({ length: 20 }, (_, i) => at(SOPEIRA.puddle - i / 60, still).aside)).size;
+    expect(shaken(false)).toBeGreaterThan(10);
+    expect(shaken(true)).toBe(1);
+  });
+
+  it('presa nos fios, mira com as garras, corre de pernas trocadas e para agachada', () => {
+    const dash = phaseOf('sopeira', 'avanca', VALETE.length / VALETE.dashSpeed).map(({ frame }) => frame);
+    expect(phaseOf('sopeira', 'mira', PUPPET.bind.aim).every(({ frame }) => frame === 10)).toBe(true);
+    expect(new Set(dash).size).toBe(8);
+    expect(phaseOf('sopeira', 'para', VALETE.rest).every(({ frame }) => frame === 9)).toBe(true);
   });
 });
