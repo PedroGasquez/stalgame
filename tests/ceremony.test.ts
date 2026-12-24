@@ -78,6 +78,42 @@ describe('subir de nível', () => {
   });
 });
 
+describe('onda que empurra as criaturas', () => {
+  const RADIUS = 5;
+  const TIME = 0.4;
+  /** The wave this long after the rules started the push. */
+  const waveAt = (seconds: number) => {
+    marked.mockClear();
+    const ceremony = createCeremony(kit);
+    ceremony.push(RADIUS, TIME);
+    ceremony.draw(HERO, seconds);
+    return marked.mock.contexts.flatMap((batch, i) => {
+      const [matrix, look, at, , strength] = marked.mock.calls[i];
+      return look === LOOK.gust ? [{ batch, at, strength, x: matrix.elements[12], z: matrix.elements[14], size: matrix.elements[0] }] : [];
+    });
+  };
+
+  it('abre do herói até onde elas são empurradas, no mesmo tempo, e some logo depois', () => {
+    const [half] = waveAt(TIME / 2);
+    expect(half).toMatchObject({ ...HERO });
+    expect(half.at).toBeCloseTo(0.5);
+    const [whole] = waveAt(TIME);
+    expect(whole.at).toBeCloseTo(1);
+    // The formula stops its hem at 0.96 of the square.
+    expect(whole.size * 0.96).toBeCloseTo(RADIUS);
+    expect(waveAt(TIME + 0.3)).toEqual([]);
+  });
+
+  it('corre por cima da multidão, e com "Menos brilho" por baixo dela, mais fraca', () => {
+    const [full] = waveAt(TIME / 2);
+    expect(full.batch).toBe(kit.over);
+    glow = 0.4;
+    const [soft] = waveAt(TIME / 2);
+    expect(soft.batch).toBe(kit.marks);
+    expect(soft.strength).toBeLessThan(full.strength * 0.85);
+  });
+});
+
 describe('conjuração', () => {
   const prepare = (classId: ClassId, skill: ButtonSkillId, share: number) => {
     const world = createWorld(1);

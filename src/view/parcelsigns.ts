@@ -1,14 +1,16 @@
-import type { ItemId } from '../sim/types';
-import { itemArt, parcelArt } from './itemart';
+import type { Drop, ItemId } from '../sim/types';
+import { FETCHED, fetchedOf, itemArt } from './itemart';
 import { labelOn, placeLabel, screenKind, WORN_ROW } from './kingsigns';
 import { clamp, type HeroBox, type Point, popIn, type Size } from './overlay';
 
 // What is drawn about the parcels over the world, on the canvas of the numbers: a gift tag at the edge of
-// the screen that points to one out of sight, and the item just put on, which goes from the hero to its row.
-// The tag has the ink and the stitches of the label of the Rei, but it is turquoise, small and not round.
+// the screen that points to one out of sight, or to the golden magnet, and the item just put on, which goes
+// from the hero to its row. The tag has the ink and the stitches of the label of the Rei, but it is turquoise,
+// small and not round. For the magnet and a parcel of luck it is of gold.
 
 const INK = '#45220f';
 const CLOTH = '#22b3be';
+const GOLD = '#ffc52e';
 const LINEN = '#fff6e2';
 
 /** From the middle of the tag to its point, as it is drawn on a phone; a large screen gets a larger one. */
@@ -37,10 +39,9 @@ export function placeTag(hero: HeroBox, towards: Point, screen: Size, king?: Poi
 export type View = {
   screen: Size;
   hero: HeroBox;
-  /** From the hero to the parcel, as seen on the screen. None is out of sight without it. */
+  /** The nearest one out of sight, and from the hero to it, as seen on the screen. */
+  drop?: Drop;
   towards?: Point;
-  /** It is the one of the Rei. */
-  royal: boolean;
   /** Where the label of the Rei is, if it is out. */
   king?: Point;
   /** Nothing jumps nor flies: "Sem tremor" is on. */
@@ -67,19 +68,20 @@ function pictureOf(art: string, width: number, height: number): HTMLCanvasElemen
 
 export function createParcelSigns(ctx: CanvasRenderingContext2D) {
   // Before the first one falls: the tag would come out empty for a moment.
-  const parcels = [false, true].map((royal) => pictureOf(parcelArt(royal), 42, 59));
+  const pictures = FETCHED.map((draw) => pictureOf(draw(), 42, 59));
   /** The tag: how much of it is out, from 0 to 1, where it is and since when. */
-  const tag = { out: 0, x: 0, y: 0, angle: 0, age: 0, royal: false };
+  const tag = { out: 0, x: 0, y: 0, angle: 0, age: 0, shows: 0, golden: false };
   let worn: { picture: HTMLCanvasElement; age: number } | null = null;
 
-  function pointer({ screen, hero, towards, royal, king, still }: View, dt: number): void {
-    if (towards) {
+  function pointer({ screen, hero, drop, towards, king, still }: View, dt: number): void {
+    if (drop && towards) {
       const to = placeTag(hero, towards, screen, king);
       const follow = tag.out ? 1 - Math.exp(-dt * 16) : 1;
       tag.x += (to.x - tag.x) * follow;
       tag.y += (to.y - tag.y) * follow;
       tag.angle = Math.atan2(towards.y, towards.x);
-      tag.royal = royal;
+      tag.shows = fetchedOf(drop);
+      tag.golden = drop.kind === 'imaDourado' || (drop.takes ?? 1) > 1;
     }
     tag.age = towards ? tag.age + dt : 0;
     tag.out = clamp(tag.out + (towards ? dt : -dt) / 0.16, 0, 1);
@@ -114,9 +116,9 @@ export function createParcelSigns(ctx: CanvasRenderingContext2D) {
     };
     cloth(2.6, 2.5, 'rgba(58, 29, 18, 0.45)');
     cloth(2.6, 0, INK);
-    cloth(0, 0, CLOTH);
+    cloth(0, 0, tag.golden ? GOLD : CLOTH);
     shape(-1.4, 0);
-    ctx.strokeStyle = '#d9fbf8';
+    ctx.strokeStyle = tag.golden ? '#fffbe0' : '#d9fbf8';
     ctx.lineWidth = 1.5;
     ctx.setLineDash([3.5, 3]);
     ctx.stroke();
@@ -133,7 +135,7 @@ export function createParcelSigns(ctx: CanvasRenderingContext2D) {
     disc(3.4, INK, 20.5);
     disc(1.7, LINEN, 20.5);
     // Its bow comes out of the tag.
-    ctx.drawImage(parcels[tag.royal ? 1 : 0], Math.cos(angle) * -1.5 - 15, Math.sin(angle) * -1.5 - 23.5, 30, 42);
+    ctx.drawImage(pictures[tag.shows], Math.cos(angle) * -1.5 - 15, Math.sin(angle) * -1.5 - 23.5, 30, 42);
     ctx.restore();
   }
 

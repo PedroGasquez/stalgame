@@ -25,6 +25,9 @@ const LEVELS = {
 };
 type Level = (typeof LEVELS)[keyof typeof LEVELS];
 
+/** Seconds that the wave of a level takes to go, once it is as far as it pushes. */
+const WAVE_GOES = 0.24;
+
 /** Seconds of the class change, and the moment in it when the clothes change. */
 export const CLASS_CHANGE = 2.1;
 export const PEAK = 0.9;
@@ -61,6 +64,7 @@ export function createCeremony({ pose, marks, behind, over, ribbons, burst, ring
     base: { age: Infinity, x: 0, z: 0 },
     class: { age: Infinity, x: 0, z: 0 },
   };
+  const wave = { age: Infinity, radius: 1, time: 1 };
   const change = { age: CLASS_CHANGE, from: 'aprendiz' as ClassId, to: 'aprendiz' as ClassId };
   const ribbon = newRibbon();
   const strong = () => 0.65 + 0.35 * shine();
@@ -123,6 +127,14 @@ export function createCeremony({ pose, marks, behind, over, ribbons, burst, ring
       ribbons.add(ribbon);
     });
     sparks(hero, level.sparks, lace * 0.8, age, tone, strength);
+  }
+
+  /** The wave that pushes the crowd away from him. It runs over the crowd; with less light, under it. */
+  function drawWave(hero: Vec): void {
+    const { age, radius, time } = wave;
+    const at = age < time ? age / time : 1 + (age - time) / WAVE_GOES;
+    if (at >= 2) return;
+    (shine() < 1 ? marks : over).add(pose(hero.x, 0.1, hero.z, radius / 0.96), LOOK.gust, at, AMBER, strong(), age * 0.8);
   }
 
   // -------------------------------------------------------------- class change
@@ -206,6 +218,10 @@ export function createCeremony({ pose, marks, behind, over, ribbons, burst, ring
       ring(hero, 0.5, lace * 2, 0.6, tone);
       burst(hero, 0.3, track === 'base' ? 14 : 6, [tone, CREAM], 6, 0.13);
     },
+    /** The rules push the crowd away: as far as this, in this time. */
+    push(radius: number, time: number): void {
+      Object.assign(wave, { age: 0, radius, time });
+    },
     classChange(from: ClassId, to: ClassId): void {
       Object.assign(change, { age: 0, from, to });
     },
@@ -223,6 +239,8 @@ export function createCeremony({ pose, marks, behind, over, ribbons, burst, ring
         level.age += dt;
         if (level.age < LEVELS[track].life) drawLevel(LEVELS[track], level, hero);
       }
+      wave.age += dt;
+      drawWave(hero);
       if (!celebrating()) return;
       const before = change.age;
       change.age += dt;
@@ -234,7 +252,7 @@ export function createCeremony({ pose, marks, behind, over, ribbons, burst, ring
       if (celebrating()) drawChange(hero, change.age);
     },
     clear(): void {
-      levels.base.age = levels.class.age = Infinity;
+      levels.base.age = levels.class.age = wave.age = Infinity;
       change.age = CLASS_CHANGE;
     },
   };

@@ -273,7 +273,10 @@ kbd {
 .notices b { font-size: 16px; font-variant-numeric: tabular-nums; }
 .notices .pocao b { color: #b3203c; }
 .notices .carta { background: linear-gradient(#fff3bf, #ffd968); }
-.notices .ima { background: linear-gradient(#fff0a8, #ffc93f); }
+.notices :is(.ima, .embrulho:has(b)) { background: linear-gradient(#fff0a8, #ffc93f); }
+/* The parcel of luck has the cloth of the usual ribbon, and a ribbon of gold. */
+.notices .embrulho:has(b) [fill='#ff9632'] { fill: #25b9c4; }
+.notices .embrulho:has(b) [fill='#25b9c4'] { fill: #ffd23c; }
 /* The first parcel explained: a sentence, so smaller and narrow enough to stay at the edge. */
 .notices .embrulho { max-width: min(300px, 100vw - 24px); font-size: 13px; }
 .notices .bump b { animation: bump 0.22s; }
@@ -1324,6 +1327,7 @@ input[type='checkbox']:checked {
 }
 .card.item {
   --ribbon: #22b3be;
+  --cloth: #ffb95c, #ee7a22;
   --art: 118px;
   --patch: 100px;
   display: grid;
@@ -1344,7 +1348,7 @@ input[type='checkbox']:checked {
   background:
     linear-gradient(90deg, transparent calc(50% - 10px), var(--ink) 0 calc(50% - 7px), var(--ribbon) 0 calc(50% + 7px), var(--ink) 0 calc(50% + 10px), transparent 0),
     radial-gradient(circle, #fff1cf 0 4px, transparent 4.6px) 3px 4px / 23px 23px,
-    linear-gradient(160deg, #ffb95c, #ee7a22);
+    linear-gradient(160deg, var(--cloth));
 }
 /* The drawing is on a patch of linen, so that it is seen whatever its colour. */
 .card.item > .item-art::before {
@@ -1427,8 +1431,9 @@ input[type='checkbox']:checked {
 .card.item > em :is(span, b) { align-self: center; color: inherit; font-size: inherit; font-weight: 700; line-height: inherit; }
 .card.item > em b { font-weight: 800; }
 
-/* A parcel of luck: its ribbon is of gold. It trembles where the cards will be, and comes undone. */
-.overlay.parcel.lucky .card.item { --ribbon: #ffd03f; }
+/* A parcel of luck: the cloth of the usual ribbon, and a ribbon of gold. It trembles where the cards will be, and comes undone. */
+.overlay.parcel.lucky .card.item { --ribbon: #ffd03f; --cloth: #57d3d8, #11808f; }
+.overlay.parcel.lucky .card.item > .item-art::after { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-47 -35 94 68'%3E%3Cg stroke='%2345220f' stroke-width='5' stroke-linejoin='round' fill='%23ffd23c'%3E%3Cpath d='M-3 2C-14 6-20 14-22 28L-13 23L-8 30C-7 20-2 12 4 5zM3 2C14 6 20 14 22 28L13 23L8 30C7 20 2 12-4 5z'/%3E%3Cpath id='a' d='M2 0C10-24 30-37 41-28C50-20 44-2 30 3C20 7 8 6 2 0z'/%3E%3Cuse href='%23a' transform='scale(-1 1)'/%3E%3Cpath id='b' fill='%23b9720c' stroke-width='3' d='M9-3C16-17 28-25 35-21C39-16 33-5 25-2C19 0 13 0 9-3z'/%3E%3Cuse href='%23b' transform='scale(-1 1)'/%3E%3Cpath fill='%23fff3a8' d='M-9-8C-4-11 4-11 9-8C12-3 12 3 9 8C4 11-4 11-9 8C-12 3-12-3-9-8z'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; }
 .overlay[data-screen='cards'].parcel.lucky h2 { background-image: repeating-linear-gradient(90deg, rgb(69 34 15 / 55%) 0 8px, transparent 8px 14px), repeating-linear-gradient(90deg, rgb(69 34 15 / 55%) 0 8px, transparent 8px 14px), linear-gradient(#fff0a0, #ffc02e); }
 .overlay.parcel.lucky .panel { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
 .lucky .cards { grid-row: 3; }
@@ -1444,8 +1449,8 @@ input[type='checkbox']:checked {
   border-radius: 16px;
   background:
     linear-gradient(90deg, transparent calc(50% - 13px), var(--ink) 0 calc(50% - 10px), #ffd34d 0 calc(50% + 10px), var(--ink) 0 calc(50% + 13px), transparent 0),
-    radial-gradient(circle, #fff1cf 0 4.4px, transparent 5px) 6px 4px / 25px 25px,
-    linear-gradient(160deg, #ffb95c, #ee7a22);
+    radial-gradient(circle, #eafffb 0 4.4px, transparent 5px) 6px 4px / 25px 25px,
+    linear-gradient(160deg, #57d3d8, #11808f);
   transform: scale(1.7);
   transition-duration: 0.26s;
 }

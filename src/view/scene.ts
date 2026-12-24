@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { STEP } from '../clock';
-import { CHAMPION, DROPS, ENEMIES, LEVELING, SPAWN } from '../sim/data';
+import { CHAMPION, DROPS, ENEMIES, LEVELING, MAGNET, SPAWN } from '../sim/data';
 import { CLASS_NAMES, SKILL_NAMES } from '../sim/names';
 import type { ClassId, Drop, Enemy, HordeKind, Vec, World } from '../sim/types';
 import { Batch, FlashBatch, flashMaterial, newBolt, newGhost, newParticle, newPop, newRing, Pool } from './batches';
@@ -15,6 +15,7 @@ import { createKingFx } from './kingfx';
 import { createKingSigns, placeLabel, underTheBar } from './kingsigns';
 import { Pace } from './pace';
 import { addLight, DUSK, HAZE } from './light';
+import { createMagnetFx } from './magnetfx';
 import { LOOK, MarkBatch } from './marks';
 import { CastTotals, createNumberPainter, type NumberItem, type TotalItem } from './numbers';
 import { createOverlay, type Point, TOTAL_LIFE } from './overlay';
@@ -92,7 +93,7 @@ const KING_MIDDLE = 2;
 const KING_HALF = 2.1;
 const PUPPET_HALF = 1.6;
 const IN_SIGHT = { sides: 14, top: 44 };
-/** Of a parcel, above the ground. */
+/** Of a parcel and of the magnet, above the ground. */
 const PARCEL_MIDDLE = 0.8;
 /** How much nearer the camera comes in the class change. */
 const ZOOM = 0.24;
@@ -314,6 +315,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const cards = createCardDrops(scene, kit, upload);
   const itemFx = createItemFx(kit);
   const tornFx = createTornFx(kit, danger);
+  const magnetFx = createMagnetFx(kit);
   const puppetFx = createPuppetFx(kit, danger, createPuppet(scene, renderer), tornFx.scatter);
 
   /** A quick streak of light from the lantern to where the hit landed. */
@@ -367,6 +369,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     kingFx.afterStep(w);
     puppetFx.afterStep(w);
     tornFx.afterStep(w);
+    magnetFx.afterStep(w);
     for (const e of w.events) {
       switch (e.type) {
         case 'attack': {
@@ -398,6 +401,9 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
           ceremony.levelUp(e.track, w.player.pos);
           if (w.player.classLevel >= LEVELING.changeAtClassLevel - DRESSING_ROOM) heroArt.loaded?.prepare();
           break;
+        case 'levelPush':
+          ceremony.push(e.radius, e.time);
+          break;
         case 'cardDrop':
           cards.drop(e.card, e.pos);
           break;
@@ -407,8 +413,11 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
         case 'parcelDrop':
           cards.parcelDrop(e.pos);
           break;
+        case 'luckyParcel':
+          cards.lucky(e.pos, e.takes);
+          break;
         case 'parcelOpened':
-          cards.parcelOpen(e.pos);
+          cards.parcelOpen(e.pos, e.takes);
           break;
         case 'lupa':
         case 'agulha':
@@ -520,10 +529,10 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     let y = 0;
     let pitch = 0;
     let roll = 0;
-    if (e.kind === 'bulim') {
+    if (e.kind === 'bulim' || act) {
       const beat = t * 7 + e.id * 1.7;
       const hop = Math.abs(Math.sin(beat));
-      y = hop * 0.16;
+      y = hop * 0.16 + (act?.high ?? 0) * size;
       roll = Math.sin(beat) * 0.16;
       tall *= 0.92 + hop * 0.16;
       wide *= 1.04 - hop * 0.08;
@@ -559,7 +568,11 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       return;
     }
     if (d.kind === 'embrulho') {
-      cards.drawParcel(d.pos.x, d.pos.z, age, Math.abs(d.id) % 7, d.value > 0, !options.shake);
+      cards.drawParcel(d, age, !options.shake);
+      return;
+    }
+    if (d.kind === 'imaDourado') {
+      cards.drawMagnet(d, age, !options.shake);
       return;
     }
     const jump = Math.min(1, age / DROP_TIME);
@@ -568,9 +581,16 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       // Caught items fly straight to the hero, so the frame in between is known.
       const dx = x - heroNow.x;
       const dz = z - heroNow.z;
-      const back = ((1 - alpha) * DROPS.magnetSpeed * STEP) / (Math.hypot(dx, dz) || 1);
+      const back = ((1 - alpha) * (d.rushed ? MAGNET.speed : DROPS.magnetSpeed) * STEP) / (Math.hypot(dx, dz) || 1);
       x += dx * back;
       z += dz * back;
+    }
+    if (d.rushed) {
+      spot.x = x - heroNow.x;
+      spot.z = z - heroNow.z;
+      const seen = magnetFx.crystal(d, spot, heroNow, !options.shake);
+      drops.xp.add(pose(heroNow.x + seen.x, 0.35 + seen.up, heroNow.z + seen.z, 1, 1, 1.9, 0, seen.heading), WHITE);
+      return;
     }
     const bob = Math.sin(clock * 3.5 + d.id) * 0.06;
     const y = 0.32 + bob + Math.sin(jump * Math.PI) * 1.1;
@@ -746,19 +766,19 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     writeParcels(w, signs.mood && !kingView.inSight ? placeLabel(heroBox, kingView.towards, screen) : undefined, dt);
   }
 
-  /** The tag that points to the nearest parcel out of sight, away from the label of a boss. */
+  /** The tag that points to the nearest thing out of sight that he has to fetch, away from the label of a boss. */
   function writeParcels(w: World, king: Point | undefined, dt: number): void {
     let nearest = Infinity;
     let far: Drop | undefined;
     for (const d of w.drops) {
-      if (d.kind !== 'embrulho' || inSight(d.pos.x, PARCEL_MIDDLE, d.pos.z)) continue;
+      if ((d.kind !== 'embrulho' && d.kind !== 'imaDourado') || inSight(d.pos.x, PARCEL_MIDDLE, d.pos.z)) continue;
       const away = Math.hypot(d.pos.x - heroNow.x, d.pos.z - heroNow.z);
       if (away >= nearest) continue;
       nearest = away;
       far = d;
     }
     parcelSigns.draw({
-      screen, hero: heroBox, king, royal: !!far && far.value > 0, still: !options.shake,
+      screen, hero: heroBox, king, drop: far, still: !options.shake,
       towards: far && towards(far.pos.x, far.pos.z),
     }, dt);
   }
@@ -801,6 +821,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     drawHero(w, dt);
     for (const e of w.enemies) drawCreature(e, alpha, dt);
     for (const d of w.drops) drawDrop(d, alpha);
+    magnetFx.draw(heroNow, dt, !options.shake);
     heroMoved.x = (w.player.pos.x - heroBefore.x) / STEP;
     heroMoved.z = (w.player.pos.z - heroBefore.z) / STEP;
     fx.draw(w, heroNow, heroMoved, alpha, dt, w.status === 'playing' ? dt : 0);
@@ -865,7 +886,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     cameraFollows = false;
     heroArt.loaded?.reset();
     held.reset();
-    for (const part of [fx, castFx, ceremony, kingFx, puppetFx, kingSigns, totals, cards, itemFx, parcelSigns, tornFx]) part.clear();
+    for (const part of [fx, castFx, ceremony, kingFx, puppetFx, kingSigns, totals, cards, itemFx, parcelSigns, tornFx, magnetFx]) part.clear();
   }
 
   resize();

@@ -37,8 +37,10 @@ export const ROSE = new THREE.Color(COLORS.rose);
 export const STEAM = new THREE.Color(COLORS.steam);
 export const WHITE = new THREE.Color(0xffffff);
 
-/** The shell of the Relojim. */
+/** The shell of the Relojim, the Valete and the painting of the Sopeira. */
 const MIDNIGHT = 0x3b3f8f;
+const CARDBOARD = 0xdcc48e;
+const COBALT = 0x2c5f9e;
 
 /** Cloth and shell bits that fly out of each creature. */
 export const DEBRIS: Record<EnemyKind, THREE.Color[]> = {
@@ -46,9 +48,10 @@ export const DEBRIS: Record<EnemyKind, THREE.Color[]> = {
   novelo: [new THREE.Color(COLORS.wine), ROSE, CREAM],
   relojim: [new THREE.Color(MIDNIGHT), new THREE.Color(COLORS.brass), CREAM],
   rei: [new THREE.Color(COLORS.bark), new THREE.Color(COLORS.wine), CREAM],
-  valete: [CREAM, new THREE.Color(COLORS.wine), STEAM],
-  lebre: [CREAM, ROSE, STEAM],
-  sopeira: [CREAM, new THREE.Color(COLORS.petrol), STEAM],
+  // The larger bits of these three are in tornfx.ts.
+  valete: [new THREE.Color(CARDBOARD), new THREE.Color(COLORS.wine), new THREE.Color(COLORS.bark)],
+  lebre: [CREAM, new THREE.Color(COLORS.brass), ROSE],
+  sopeira: [STEAM, new THREE.Color(COBALT), CREAM],
   marionete: [new THREE.Color(COLORS.bark), CREAM, STEAM],
 };
 
@@ -58,7 +61,7 @@ export const DROP_COLOR: Record<Drop['kind'], THREE.Color> = {
   pocao: ROSE,
   carta: CREAM,
   embrulho: new THREE.Color(0xff9632),
-  imaDourado: new THREE.Color(COLORS.brass),
+  imaDourado: new THREE.Color(0xffc22e),
 };
 
 type Triple = [number, number, number];
@@ -99,10 +102,6 @@ const eyes = (x: number, y: number, z: number, size: number) =>
 
 /** Every creature faces +z. The yarn ball is centred on its middle, because it rolls. */
 export const CREATURE_SHAPES: Record<HordeKind, () => THREE.BufferGeometry[]> = {
-  // Placeholders until their drawings exist.
-  valete: () => CREATURE_SHAPES.relojim(),
-  lebre: () => CREATURE_SHAPES.novelo(),
-  sopeira: () => CREATURE_SHAPES.bulim(),
   // A walking teapot: round enamel belly, cream lid, spout ahead and handle behind.
   bulim: () => [
     part(ball(12), COLORS.petrol, [0, 0.55, 0], [0.52, 0.44, 0.52]),
@@ -144,6 +143,48 @@ export const CREATURE_SHAPES: Record<HordeKind, () => THREE.BufferGeometry[]> = 
         ]),
       ),
     ),
+  ],
+  // An old playing card on two thin legs, with a needle for a lance.
+  valete: () => [
+    part(box(), COLORS.wine, [0, 0.98, 0], [0.78, 1.06, 0.06]),
+    part(box(), CARDBOARD, [0, 0.98, 0.02], [0.68, 0.96, 0.06]),
+    part(ball(6), COLORS.wine, [0, 0.78, 0.05], [0.16, 0.18, 0.03]),
+    ...eyes(0.13, 1.18, 0.06, 0.08),
+    ...[-1, 1].flatMap((side) => [
+      part(tube(0.045, 0.045, 0.46, 5), COLORS.bark, [side * 0.17, 0.24, 0]),
+      part(ball(6), COLORS.bark, [side * 0.17, 0.05, 0.05], [0.09, 0.05, 0.13]),
+      part(tube(0.04, 0.04, 0.4, 5), CARDBOARD, [side * 0.44, 0.92, 0.14], [1, 1, 1], [1.1, 0, 0]),
+    ]),
+    part(tube(0.012, 0.035, 1.7, 5), 0xc3cad2, [0.44, 0.84, 0.5], [1, 1, 1], [1.45, 0, 0]),
+  ],
+  // A rag hare with a hook for each hand. One of its ears is bent.
+  lebre: () => [
+    part(ball(9), COLORS.cream, [0, 0.52, -0.08], [0.36, 0.42, 0.4]),
+    part(ball(7), COLORS.rose, [0.14, 0.6, 0.14], [0.2, 0.2, 0.16]),
+    part(ball(7), COLORS.petrol, [-0.2, 0.42, -0.2], [0.2, 0.22, 0.24]),
+    part(ball(9), COLORS.cream, [0, 1.06, 0.12], [0.27, 0.25, 0.27]),
+    ...eyes(0.12, 1.12, 0.33, 0.07),
+    part(ball(7), COLORS.cream, [-0.13, 1.5, 0.02], [0.08, 0.32, 0.05]),
+    part(ball(7), COLORS.brass, [0.13, 1.4, 0.02], [0.08, 0.22, 0.05]),
+    part(ball(7), COLORS.brass, [0.28, 1.54, 0.04], [0.19, 0.07, 0.05]),
+    part(ball(6), COLORS.cream, [0, 0.42, -0.5], [0.13, 0.13, 0.13]),
+    ...[-1, 1].flatMap((side) => [
+      part(ball(7), COLORS.cream, [side * 0.22, 0.1, 0.12], [0.12, 0.1, 0.34]),
+      part(new THREE.TorusGeometry(0.12, 0.03, 4, 8, Math.PI * 1.3), 0xc3cad2, [side * 0.36, 0.6, 0.34], [1, 1, 1], [0, Math.PI / 2, 0]),
+    ]),
+  ],
+  // A cracked tureen on six legs of forks, with a claw on each side.
+  sopeira: () => [
+    part(ball(12), COLORS.steam, [0, 0.86, 0], [0.66, 0.46, 0.66]),
+    part(hoop(0.62, 0.05, 18), COBALT, [0, 0.98, 0], [1, 1, 1], [Math.PI / 2, 0, 0]),
+    part(tube(0.2, 0.6, 0.24, 14), COLORS.steam, [0, 1.36, -0.05], [1, 1, 1], [-0.24, 0, 0]),
+    part(ball(7), COBALT, [0, 1.54, -0.1], [0.11, 0.11, 0.11]),
+    part(ball(8), 0x2a1530, [0, 1.12, 0.34], [0.44, 0.12, 0.34]),
+    ...[-1, 1].flatMap((side) => [
+      part(ball(6), 0xffb347, [side * 0.16, 1.16, 0.6], [0.08, 0.08, 0.06]),
+      part(ball(7), COLORS.steam, [side * 0.7, 0.72, 0.6], [0.2, 0.15, 0.26]),
+      ...[-0.42, 0, 0.42].map((z) => part(tube(0.05, 0.03, 0.95, 5), 0xc3cad2, [side * 0.78, 0.42, z], [1, 1, 1], [0, 0, side * 0.5])),
+    ]),
   ],
 };
 
@@ -217,10 +258,9 @@ function gem(): THREE.BufferGeometry {
 }
 
 /** The small things that the crowd leaves on the ground, with an outline, because the field is bright. The others are in carddrops.ts. */
-export const DROP_SHAPES: Record<Exclude<Drop['kind'], 'carta' | 'embrulho'>, () => THREE.BufferGeometry[]> = {
+export const DROP_SHAPES: Record<Exclude<Drop['kind'], 'carta' | 'embrulho' | 'imaDourado'>, () => THREE.BufferGeometry[]> = {
   // A bead of memory.
   xp: () => [gem(), outline(new THREE.OctahedronGeometry(0.235), 0x07333f, [0, 0, 0], [1, 1.36, 1])],
-  imaDourado: () => [part(new THREE.TorusGeometry(0.3, 0.11, 4, 8, Math.PI), 0xffd35a), outline(new THREE.TorusGeometry(0.3, 0.16, 4, 8, Math.PI), INK)],
   // A brass nut.
   sucata: () => [
     part(new THREE.TorusGeometry(0.19, 0.095, 4, 6), 0xf0b63c),

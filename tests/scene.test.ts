@@ -4,7 +4,7 @@ import { CHAMPION, LEVELING } from '../src/sim/data';
 import type { CardId, SkillId, World } from '../src/sim/types';
 import { spawnEnemy } from '../src/sim/enemies';
 import { createWorld } from '../src/sim/world';
-import { hopping } from '../src/view/carddrops';
+import { hopping, rocking } from '../src/view/carddrops';
 import { LOOK, MarkBatch } from '../src/view/marks';
 import { createScene } from '../src/view/scene';
 import { directionIndex, HeroMotion, HeroSprite, RIM, SpriteBatch } from '../src/view/sprites';
@@ -338,11 +338,11 @@ describe('tremor da tela', () => {
 describe('embrulho no chão', () => {
   const marked = vi.spyOn(MarkBatch.prototype, 'add');
   const HERE = { x: 3, z: 1 };
-  /** Looks drawn this long after a parcel fell. value: 1 is the one of the Rei. */
-  const looks = (seconds: number, value = 0) => {
+  /** Looks drawn this long after a parcel fell. value: 1 is the one of the Rei. takes: how many items it gives. */
+  const looks = (seconds: number, value = 0, takes = 1) => {
     scene.reset();
     world.enemies = [];
-    world.drops = [{ id: -1, kind: 'embrulho', value, pos: { ...HERE }, pulled: false }];
+    world.drops = [{ id: -1, kind: 'embrulho', value, takes, pos: { ...HERE }, pulled: false }];
     scene.afterStep({ ...world, events: [{ type: 'parcelDrop', pos: { ...HERE } }] });
     for (let t = 0; t < seconds; t += 1 / 60) {
       marked.mockClear();
@@ -361,6 +361,11 @@ describe('embrulho no chão', () => {
     expect(fans).toHaveLength(2);
     expect(fans[0][3]).not.toEqual(fans[1][3]);
     for (const [matrix] of fans) expect(matrix.elements[12]).toBeCloseTo(HERE.x);
+  });
+
+  it('o de sorte tem uma roda de luz dourada, e mais uma com 3 itens', () => {
+    const wheels = (takes: number) => looks(4, 0, takes).filter((look) => look === LOOK.rays).length;
+    expect([1, 2, 3].map(wheels)).toEqual([0, 1, 2]);
   });
 
   it('pula de vez em quando, e com "Sem tremor" fica parado depois de cair', () => {
@@ -392,6 +397,40 @@ describe('embrulho no chão', () => {
   });
 });
 
+describe('ímã dourado', () => {
+  const marked = vi.spyOn(MarkBatch.prototype, 'add');
+
+  it('cai do alto, balança e sossega, e com "Sem tremor" já está lá, parado', () => {
+    expect(rocking(0, false).y).toBeGreaterThan(5);
+    const later = Array.from({ length: 200 }, (_, i) => rocking(1 + i / 60, false));
+    for (const { y } of later) expect(y).toBe(0);
+    expect(Math.max(...later.map(({ lean }) => Math.abs(lean)))).toBeGreaterThan(0.1);
+    expect([0, 0.2, 3].map((age) => rocking(age, true))).toEqual(Array(3).fill({ y: 0, lean: 0 }));
+  });
+
+  it('puxa todos os cristais, que dão a volta no herói, e com "Sem tremor" vêm retos', () => {
+    // The matrix is used again for the next mark, so it is read at once.
+    let thread = 0;
+    marked.mockImplementation((matrix, look) => {
+      if (look === LOOK.streak) thread = matrix.elements[14];
+    });
+    const strayed = (shake: boolean) => {
+      scene.reset();
+      scene.setOptions({ shake, glow: true });
+      world.enemies = [];
+      const { x, z } = world.player.pos;
+      world.drops = [{ id: 5, kind: 'xp', value: 1, pos: { x: x + 10, z }, pulled: true, rushed: true }];
+      scene.render(world, []);
+      world.drops[0].pos.x = x + 5;
+      scene.render(world, []);
+      return Math.abs(thread - z);
+    };
+    expect(strayed(true)).toBeGreaterThan(2);
+    expect(strayed(false)).toBeLessThan(0.1);
+    marked.mockReset();
+  });
+});
+
 describe('avisos do embrulho', () => {
   /** What the canvas over the world was asked to do in the last picture of these. */
   const written = (draw: () => void) => {
@@ -419,6 +458,15 @@ describe('avisos do embrulho', () => {
     };
     expect(written(parcelAt(1.5))).not.toContain('setLineDash');
     expect(written(parcelAt(60))).toContain('setLineDash');
+  });
+
+  it('ela aponta também para o ímã dourado', () => {
+    const magnetAt = (x: number) => () => {
+      world.drops = [{ id: 9, kind: 'imaDourado', value: 0, pos: { x, z: 0 }, pulled: false }];
+      scene.render(world, []);
+    };
+    expect(written(magnetAt(1.5))).not.toContain('setLineDash');
+    expect(written(magnetAt(60))).toContain('setLineDash');
   });
 
   it('o item vestido aparece sobre o herói só por um instante', () => {

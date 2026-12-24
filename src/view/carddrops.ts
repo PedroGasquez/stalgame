@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { CARDS } from '../sim/data';
-import type { CardId, EnemyKind, Vec } from '../sim/types';
+import type { CardId, Drop, EnemyKind, Vec } from '../sim/types';
 import { cardArt } from './cardart';
-import { parcelArt } from './itemart';
+import { FETCHED, fetchedOf } from './itemart';
 import { LOOK } from './marks';
 import { CREAM, DROP_COLOR, TAU } from './shapes';
 import { FACING, type Kit, UPRIGHT } from './skillfx';
@@ -11,18 +11,20 @@ import { HERO_ORDER, TILT } from './sprites';
 // What the hero has to go for, instead of it coming to him: the crowd never hides it. A card, the
 // rarest thing in the field, jumps out of the creature with a burst and a column of light, and then
 // stands on its doily, calm. A parcel never is: what is inside wants to come out, and it hops, with a
-// light of two colours that opens like a fan. Both are in one picture and one draw call.
+// light of two colours that opens like a fan. One of luck has a wheel of golden light too. The golden
+// magnet falls from above and rocks on its curve, over the lines of its pull. All of them are in one
+// picture and one draw call.
 
 const IDS = Object.keys(CARDS) as CardId[];
 const COLUMNS = 3;
-/** After the cards, the parcel of the horde and the one of the Rei. */
-const PARCEL = IDS.length;
-const ROWS = Math.ceil((PARCEL + 2) / COLUMNS);
+/** After the cards, the parcels and the magnet. */
+const OTHERS = IDS.length;
+const ROWS = Math.ceil((OTHERS + FETCHED.length) / COLUMNS);
 /** Pixels of a card in the picture that has them all. */
 const CELL = { width: 128, height: 180 };
 /** A card is this high for a width of 1. */
 const TALL = 1.4;
-/** The most cards and parcels drawn at the same time. */
+/** The most of them drawn at the same time. */
 const MAX = 14;
 
 /** Seconds in the air, and seconds until everything is calm. */
@@ -41,8 +43,17 @@ const PARCEL_SIZE = { horde: 1.3, rei: 1.55 };
 /** How high its light goes when it lies there. */
 const FAN = { horde: 6, rei: 8 };
 
+/** The magnet: its size, how high it falls from and in how long, and the seconds from one rocking to the next. */
+const MAGNET = { size: 1.25, from: 9, fall: 0.42, rocks: 2.4 };
+
 const color = (hex: number) => new THREE.Color(hex);
-const TONES: Record<EnemyKind, THREE.Color> = { bulim: color(0x37bcc0), novelo: color(0xf0708a), relojim: color(0x8c90ee), rei: color(0xc98aff), valete: color(0x8c90ee), lebre: color(0xf0708a), sopeira: color(0x37bcc0), marionete: color(0xc98aff) };
+/** The colour of the light of each card, which is the one of its frame. */
+const TONES: Record<EnemyKind, THREE.Color> = {
+  bulim: color(0x37bcc0), novelo: color(0xf0708a), relojim: color(0x8c90ee), rei: color(0xc98aff),
+  valete: color(0xee5a48), lebre: color(0xf0a64e), sopeira: color(0xab6fe8), marionete: color(0xff9c3c),
+};
+/** The cards of the two bosses have a second wheel of light, and a wider ring. */
+const isBossCard = (card: CardId) => CARDS[card].from === 'rei' || CARDS[card].from === 'marionete';
 const GOLD = color(0xffbe2e);
 const GOLDS = [GOLD, CREAM, color(0xff8f4a)];
 /** The two colours of the light of a parcel, and those of what flies out of it. */
@@ -51,6 +62,7 @@ const AQUA = color(0x35c9d2);
 const WINE = color(0xe0475a);
 const SCRAPS = [ORANGE, AQUA, CREAM, color(0xffd75e)];
 const ROYAL_SCRAPS = [GOLD, WINE, CREAM];
+const LUCKY_SCRAPS = [GOLD, AQUA, CREAM, color(0xffe98a)];
 
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
@@ -71,6 +83,15 @@ export function hopping(age: number, seed: number, still: boolean): { y: number;
   if (t < HOP.time) return { y: arc(t / HOP.time, HOP.high), press: -0.16 * Math.abs(Math.cos((Math.PI * t) / HOP.time)), hop };
   t -= HOP.time;
   return { y: 0, press: 0.3 * Math.exp(-8 * t) * Math.cos(t * 24), hop };
+}
+
+/** How high the magnet is at this age, and how far it rocks to one side. still: it is there at once, and does not move. */
+export function rocking(age: number, still: boolean): { y: number; lean: number } {
+  if (still) return { y: 0, lean: 0 };
+  if (age < MAGNET.fall) return { y: MAGNET.from * (1 - (age / MAGNET.fall) ** 2), lean: 0.5 * (1 - age / MAGNET.fall) };
+  const t = age - MAGNET.fall;
+  const since = t % MAGNET.rocks;
+  return { y: t < BOUNCE.time ? Math.sin((Math.PI * t) / BOUNCE.time) * BOUNCE.high : 0, lean: 0.34 * Math.exp(-1.7 * since) * Math.sin(since * 7.5) };
 }
 
 const VERTEX = /* glsl */ `
@@ -96,7 +117,7 @@ const FRAGMENT = /* glsl */ `
     vec4 art;
     if (gl_FrontFacing) {
       // A card fills its cell to the edge, and a line of it would show around a parcel.
-      if (vCard.x >= ${PARCEL}.0 && max(abs(vAt.x - 0.5), vAt.y - 0.5) > 0.47) discard;
+      if (vCard.x >= ${OTHERS}.0 && max(abs(vAt.x - 0.5), vAt.y - 0.5) > 0.47) discard;
       vec2 cell = vec2(mod(vCard.x, ${COLUMNS}.0), floor(vCard.x / ${COLUMNS}.0));
       art = texture2D(map, (cell + vec2(vAt.x, 1.0 - vAt.y)) / vec2(${COLUMNS}.0, ${ROWS}.0));
       float band = vAt.x * 0.6 + vAt.y - vCard.y;
@@ -117,9 +138,9 @@ const FRAGMENT = /* glsl */ `
   }
 `;
 
-/** Paints the cards and the parcels one by one, so that no frame waits for all of them. */
+/** Paints them one by one, so that no frame waits for all of them. */
 async function paintCards(paper: CanvasRenderingContext2D): Promise<void> {
-  const drawings = [...IDS.map((id) => () => cardArt(id, true)), () => parcelArt(false), () => parcelArt(true)];
+  const drawings = [...IDS.map((id) => () => cardArt(id, true)), ...FETCHED];
   for (const [i, draw] of drawings.entries()) {
     const picture = new Image();
     const painted = new Promise((resolve, reject) => {
@@ -198,8 +219,8 @@ export function createCardDrops(scene: THREE.Scene, kit: Kit, upload: (texture: 
       const reach = size * (golden ? 2.1 : 1.9) * grown;
       const fade = golden ? lerp(1, 0.5, calm) : 1 - calm;
       behind.add(pose(x, 0.75 * size, z, reach, 1, reach, FACING), LOOK.rays, 1, tone, strong() * fade, age * 0.5);
-      // The one of the Rei has a second wheel of light, of his colour, that turns the other way.
-      if (CARDS[card].from === 'rei') behind.add(pose(x, 0.75 * size, z, reach * 1.45, 1, reach * 1.45, FACING), LOOK.rays, 1, TONES.rei, strong() * fade, -age * 0.35);
+      // The one of a boss has a second wheel of light, of its colour, that turns the other way.
+      if (isBossCard(card)) behind.add(pose(x, 0.75 * size, z, reach * 1.45, 1, reach * 1.45, FACING), LOOK.rays, 1, TONES[CARDS[card].from], strong() * fade, -age * 0.35);
     }
     const open = easeOut(clamp01((age - JUMP * 0.7) / 0.35));
     marks.add(pose(x, 0.07, z, size * 0.95), LOOK.lace, open, tone, strong(), age * 0.25);
@@ -230,17 +251,35 @@ export function createCardDrops(scene: THREE.Scene, kit: Kit, upload: (texture: 
   }
 
   /** Its light: two colours that turn into each other, from a thin foot to an open top. */
-  function fan(x: number, z: number, age: number, size: number, royal: boolean): void {
+  function fan(x: number, z: number, age: number, size: number, royal: boolean, takes: number): void {
     const grown = easeOut(clamp01(age / 0.4));
     const calm = clamp01((age - 0.8) / 1.4);
-    const high = (royal ? FAN.rei : FAN.horde) * lerp(1.35, 1, calm);
+    const high = (royal || takes > 1 ? FAN.rei : FAN.horde) * lerp(1.35, 1, calm);
     const wide = size * 1.9 * (1 + 0.04 * Math.sin(age * 2.6));
     const low = -0.18 * size;
     const strength = strong() * lerp(1, 0.78, calm);
-    const [one, other] = royal ? [GOLD, WINE] : [ORANGE, AQUA];
+    const [one, other] = royal ? [GOLD, WINE] : [takes > 1 ? GOLD : ORANGE, AQUA];
     behind.add(pose(x, low + high / 2, z, wide, 1, high / 2, UPRIGHT), LOOK.fan, grown, one, strength, age * 0.22);
     behind.add(pose(x, low + high / 2, z, wide, 1, high / 2, UPRIGHT), LOOK.fan, grown, other, strength, age * 0.22 + 0.5);
     marks.add(pose(x, 0.07, z, size * 1.5 * grown), LOOK.glow, 0, one, 0.75 * strength);
+    // Luck: a wheel of golden light behind it, and one more for the third item.
+    for (let i = 1; i < takes; i++) {
+      const reach = size * (1.3 + 0.55 * i) * grown;
+      behind.add(pose(x, 0.7 * size, z, reach, 1, reach, FACING), LOOK.rays, 1, i > 1 ? other : GOLD, strong() * lerp(1, 0.6, calm), (i % 2 ? 0.5 : -0.35) * age);
+    }
+  }
+
+  /** Sparks around something, one at a time. */
+  function sparks(x: number, z: number, age: number, size: number, seed: number, count: number, tones: THREE.Color[]): void {
+    for (let i = 0; i < count; i++) {
+      const beat = age * 0.9 + i * 0.25 + seed;
+      const side = Math.sin((Math.floor(beat) * 7 + i * 3 + seed) * 12.9898);
+      const spark = 0.26 * size * Math.sin(Math.PI * (beat % 1));
+      over.add(
+        pose(x + side * 0.95 * size, 0.5 + (Math.abs(side * 7) % 1) * 1.5 * size + (beat % 1) * 0.6, z + 0.1, spark, 1, spark, FACING),
+        LOOK.star, 0, tones[i % tones.length], strong(),
+      );
+    }
   }
 
   return {
@@ -250,7 +289,7 @@ export function createCardDrops(scene: THREE.Scene, kit: Kit, upload: (texture: 
       const tone = toneOf(card);
       burst(at, 0.5, golden ? 30 : 16, golden ? GOLDS : [tone, CREAM], golden ? 9 : 7, golden ? 0.2 : 0.16);
       ring(at, 0.4, golden ? 4.6 : 3, 0.5, tone);
-      if (CARDS[card].from === 'rei') ring(at, 0.4, 7, 0.8, TONES.rei);
+      if (isBossCard(card)) ring(at, 0.4, 7, 0.8, TONES[CARDS[card].from]);
       if (golden) shake(0.25);
     },
     /** The hero took one. */
@@ -292,21 +331,31 @@ export function createCardDrops(scene: THREE.Scene, kit: Kit, upload: (texture: 
       burst(at, 0.6, 14, SCRAPS, 6, 0.17);
       ring(at, 0.3, 3.2, 0.5, AQUA);
     },
+    /** The one that fell just now has a golden ribbon. */
+    lucky(at: Vec, takes: number): void {
+      burst(at, 0.6, 12 * takes, GOLDS, 9, 0.2);
+      ring(at, 0.4, 3 + takes, 0.6, GOLD);
+      shake(0.2);
+    },
     /** One was opened: it goes to pieces. */
-    parcelOpen(at: Vec): void {
+    parcelOpen(at: Vec, takes = 1): void {
       const royal = !!royalAt && Math.hypot(royalAt.x - at.x, royalAt.z - at.z) < 0.5;
-      scraps(at, royal ? 48 : 34, royal ? ROYAL_SCRAPS : SCRAPS, 8.5, 0.24);
-      ring(at, 0.4, 3.6, 0.5, ORANGE);
+      const lucky = takes > 1;
+      scraps(at, royal || lucky ? 48 : 34, royal ? ROYAL_SCRAPS : lucky ? LUCKY_SCRAPS : SCRAPS, 8.5, 0.24);
+      ring(at, 0.4, 3.6, 0.5, lucky ? GOLD : ORANGE);
       ring(at, 0.2, 2.2, 0.4, AQUA);
       opened = { x: at.x, z: at.z, age: 0 };
     },
-    /** royal: it is the one of the Rei. */
-    drawParcel(x: number, z: number, age: number, seed: number, royal: boolean, still: boolean): void {
+    /** still: nothing moves by itself. */
+    drawParcel(d: Drop, age: number, still: boolean): void {
+      const { x, z } = d.pos;
+      const [royal, takes, seed] = [d.value > 0, d.takes ?? 1, Math.abs(d.id) % 7];
       const size = royal ? PARCEL_SIZE.rei : PARCEL_SIZE.horde;
       if (royal) royalAt = { x, z };
-      fan(x, z, age, size, royal);
+      fan(x, z, age, size, royal, takes);
+      const gold = royal || takes > 1;
       const flash = age / 0.4;
-      if (flash < 1) over.add(pose(x, 0.9, z, 2.3, 1, 2.3, FACING), LOOK.flash, flash, royal ? GOLD : ORANGE, strong(), seed);
+      if (flash < 1) over.add(pose(x, 0.9, z, 2.3, 1, 2.3, FACING), LOOK.flash, flash, gold ? GOLD : ORANGE, strong(), seed);
       if (!ready || count >= MAX) return;
       const { y, press, hop } = hopping(age, seed, still);
       const grown = size * lerp(0.3, 1, easeOut(clamp01(age / 0.3)));
@@ -314,17 +363,29 @@ export function createCardDrops(scene: THREE.Scene, kit: Kit, upload: (texture: 
       const lean = age < LEAP.time ? (1 - age / LEAP.time) * -1.1 : 0.2 * (hop % 2 ? 1 : -1) * clamp01(y / 0.4);
       put(
         pose(x, 0.05 + y, z, grown * (1 + press * 0.8), grown * (1 - press), 1, -TILT * 0.72, 0, lean),
-        royal ? PARCEL + 1 : PARCEL, royal ? GOLD : ORANGE, ((age + seed) % SHEEN) * 1.9 - 0.4,
+        OTHERS + fetchedOf(d), gold ? GOLD : ORANGE, ((age + seed) % SHEEN) * 1.9 - 0.4,
       );
-      for (let i = 0; i < 4; i++) {
-        const beat = age * 0.9 + i * 0.25 + seed;
-        const side = Math.sin((Math.floor(beat) * 7 + i * 3 + seed) * 12.9898);
-        const spark = 0.26 * size * Math.sin(Math.PI * (beat % 1));
-        over.add(
-          pose(x + side * 0.95 * size, 0.5 + (Math.abs(side * 7) % 1) * 1.5 * size + (beat % 1) * 0.6, z + 0.1, spark, 1, spark, FACING),
-          LOOK.star, 0, i % 2 ? AQUA : royal ? WINE : ORANGE, strong(),
-        );
+      sparks(x, z, age, size, seed, 2 + 2 * takes, [royal ? WINE : gold ? GOLD : ORANGE, AQUA]);
+    },
+    /** The golden magnet, and the lines of its pull on the ground. */
+    drawMagnet(d: Drop, age: number, still: boolean): void {
+      const { x, z } = d.pos;
+      const { size, fall } = MAGNET;
+      const landed = still ? age : age - fall;
+      const grown = easeOut(clamp01(landed / 0.35));
+      if (grown > 0) {
+        const strength = strong() * grown;
+        marks.add(pose(x, 0.06, z, size * 1.5), LOOK.glow, 0, GOLD, 0.8 * strength);
+        marks.add(pose(x, 0.07, z, size * 2 * grown), LOOK.force, 0, GOLD, strength, still ? 0 : age * 0.8);
+        behind.add(pose(x, 3.4, z, 0.8, 1, 3.6, UPRIGHT), LOOK.beam, grown, GOLD, 0.75 * strength, age * 0.6);
+        const flash = landed / 0.42;
+        if (flash < 1) over.add(pose(x, 0.7, z, 2.2, 1, 2.2, FACING), LOOK.flash, flash, GOLD, strong(), 1);
+        sparks(x, z, age, size, d.id % 5, 3, [GOLD, CREAM]);
       }
+      if (!ready || count >= MAX) return;
+      const { y, lean } = rocking(age, still);
+      const wide = size * (still ? grown : 1);
+      put(pose(x, 0.05 + y, z, wide, wide, 1, -TILT * 0.72, 0, lean), OTHERS + fetchedOf(d), GOLD, (age % SHEEN) * 1.9 - 0.4);
     },
     clear(): void {
       opened = royalAt = null;

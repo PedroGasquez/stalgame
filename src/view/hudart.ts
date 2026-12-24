@@ -262,7 +262,8 @@ type Notice = 'sucata' | 'pocao' | 'ima' | 'carta' | 'embrulho';
 const THINGS: Record<Notice, string> = {
   sucata: inked('<path d="M18 4l12.5 7v14L18 32 5.5 25V11zm0 8.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z" fill="#f0b63c" fill-rule="evenodd"/>', 2.6) + line('M9 13l8-4.5', '#fff3c4', 2.4),
   pocao: inked(shape('M14 3h8v5h-8z', '#8a5632') + shape('M14.5 8h7v5c6 2 9 6 9 11 0 6-5 10-12.5 10S5.5 30 5.5 24c0-5 3-9 9-11z', '#ea4c6a'), 2.6) + dot(12, 21, 2.4, 3.6, '#fff', 'opacity=".85"') + dot(22, 27, 1.8, 1.8, '#ffc2cc'),
-  ima: inked(shape('M5 30V17C5 0 31 0 31 17V30H22V17C22 11 14 11 14 17V30z', '#d8432f') + shape('M5 23h9v7H5zM22 23h9v7h-9z', '#f1f5f6'), 2.6) + line('M9 15c0-4 2-6 4-7', '#fff', 2.2, 'opacity=".7"'),
+  ima: line('M8 12L5 4M12 12V3M24 12V3M28 12L31 4', INK, 3.6) + inked(shape('M5 11V20C5 38 31 38 31 20V11H22V20C22 26 14 26 14 20V11z', '#ffcb35') + shape('M5 10h9v7H5zM22 10h9v7h-9z', '#f1f5f6'), 2.6)
+    + inked(dot(5, 4, 2.6, 2.6, '#e0475a') + dot(12, 3, 2.6, 2.6, '#25b9c4') + dot(24, 3, 2.6, 2.6, '#e0475a') + dot(31, 4, 2.6, 2.6, '#25b9c4'), 2) + line('M9 21c0 4 2 7 5 8', '#fffbe0', 2.2, 'opacity=".85"'),
   carta: inked('<rect x="7" y="3.5" width="22" height="29" rx="4" fill="#fff4da"/><rect x="11" y="8" width="14" height="14" rx="2.5" fill="#2f9aa2" stroke-width="2"/>', 2.6) + line('M11.5 27h13', '#d8432f', 2.6, 'stroke-dasharray="3.5 3.5"') + shape('M18 10l1.5 3.5 3.5 1.5-3.5 1.5L18 20l-1.5-3.5L13 15l3.5-1.5z', '#ffd75e'),
   embrulho: inked(shape('M5.5 14.5C3 21 3.5 28 6 32H30C32.5 28 33 21 30.5 14.5z', '#ff9632') + shape('M15 14.5H21V32H15zM18 13C14 3 4 1.5 4.5 7.5C5 12.5 12 14 18 13C22 3 32 1.5 31.5 7.5C31 12.5 24 14 18 13z', '#25b9c4'), 2.6) + dot(10, 21, 2, 2, '#fff4d6') + dot(26, 26, 2, 2, '#fff4d6'),
 };

@@ -1,4 +1,4 @@
-import type { ItemId, ItemPlace } from '../sim/types';
+import type { Drop, ItemId, ItemPlace } from '../sim/types';
 import { at, dot, down, INK, inked, line, shape } from './hudart';
 
 // The 15 items as SVG text, one drawing for every size, from 24 to 96 pixels. Each is told by its
@@ -203,27 +203,66 @@ export const placeArt = (place: ItemPlace): string =>
 const BUNDLE = 'M-38 4C-45 20-46 44-41 58C-30 67 30 67 41 58C46 44 45 20 38 4C26-5-26-5-38 4z';
 /** One half of the bow, on the right. */
 const LOOP = 'M2 0C10-24 30-37 41-28C50-20 44-2 30 3C20 7 8 6 2 0z';
+const PETROL = ['#a6fbf3', '#25b9c4', '#0e7085'];
+const WINE = ['#ff8d7e', '#cf2d45', '#7a1529'];
+/** Cloth, dots, ribbon and the light on it. One that gives more has the cloth of the usual ribbon, and a ribbon of gold. */
+const PARCEL_CLOTHS = {
+  horde: [['#ffd27a', '#ff9632', '#c9571b'], '#fff4d6', PETROL, '#e2fffb'],
+  rei: [['#fff6b8', '#ffd043', '#c98412'], '#fffdf0', WINE, '#ffd0c4'],
+  hordeOfLuck: [PETROL, '#eafffb', ['#fff6b0', '#ffd23c', '#b9720c'], '#fffbe2'],
+  reiOfLuck: [WINE, '#ffe6a8', ['#fff6b0', '#ffd23c', '#b9720c'], '#fffbe2'],
+} as const;
 
 /**
  * The parcel that lies on the field: a soft bundle of dotted cloth with a bow larger than its knot, on a
- * picture as tall as a card. The one of the Rei is of golden cloth, with a crown of pins.
+ * picture as tall as a card. The one of a boss is of golden cloth, with a crown of pins. takes is how many
+ * of its items it gives: with 2 or 3 the bow is of gold and has four loops, and a card says how many.
  */
-export function parcelArt(royal: boolean): string {
+export function parcelArt(royal: boolean, takes = 1): string {
   const id = `item${++drawings}`;
-  const [cloth, dots, ribbon, light] = royal
-    ? [['#fff6b8', '#ffd043', '#c98412'], '#fffdf0', ['#ff8d7e', '#cf2d45', '#7a1529'], '#ffd0c4']
-    : [['#ffd27a', '#ff9632', '#c9571b'], '#fff4d6', ['#a6fbf3', '#25b9c4', '#0e7085'], '#e2fffb'];
+  const lucky = takes > 1;
+  const [cloth, dots, ribbon, light] = PARCEL_CLOTHS[lucky ? (royal ? 'reiOfLuck' : 'hordeOfLuck') : royal ? 'rei' : 'horde'];
   const loop = shape(LOOP, `url(#${id}b)`);
   const inside = shape('M9-3C16-17 28-25 35-21C39-16 33-5 25-2C19 0 13 0 9-3z', ribbon[2]);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -70 100 140"><defs>${down(`${id}a`, cloth)}${down(`${id}b`, ribbon)}</defs>
+  const half = inked(loop, 5) + inked(inside, 3) + line('M12-13C17-22 25-28 32-29', light, 3.4);
+  const bothSides = (drawing: string) => [1, -1].map((side) => `<g transform="scale(${side} 1)">${drawing}</g>`).join('');
+  const pip = (x: number, y: number) => shape(`M${x} ${y - 7}L${x + 5.4} ${y}L${x} ${y + 7}L${x - 5.4} ${y}z`, '#d8324a');
+  const card = () =>
+    at(28, 42, inked('<rect x="-15" y="-18" width="30" height="36" rx="5" fill="#fff8e6"/>', 4) + (takes > 2 ? pip(-6.5, -8) + pip(6.5, -8) + pip(0, 7.5) : pip(-6, -6) + pip(6, 6)), 9);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -70 100 140"><defs>${down(`${id}a`, [...cloth])}${down(`${id}b`, [...ribbon])}</defs>
     ${shape(BUNDLE, `url(#${id}a)`)}
     ${within(`${id}c`, BUNDLE, `${[[-29, 14], [-20, 34], [-33, 50], [22, 13], [33, 30], [18, 50], [36, 53]].map(([x, y]) => dot(x, y, 5.6, 5.4, dots)).join('')}
       ${line('M-46 60C-28 71 28 71 46 60', cloth[2], 9, 'opacity=".7"')}${line('M-36 9C-41 24-41 38-39 48', '#fff', 5, 'opacity=".5"')}
       ${line('M-9 7C-16 5-22 5-27 7M9 7C16 5 22 5 27 7', cloth[2], 3, 'opacity=".8"')}
       ${line('M0-6V72M-48 38C-24 43 24 43 48 38', INK, 19)}${line('M0-6V72M-48 38C-24 43 24 43 48 38', ribbon[1], 11)}${line('M-3 6V33M-3 45V62M-40 36.6C-28 39-18 40-10 40', light, 2.6)}`)}
     ${inked(shape(BUNDLE, 'none'), 5)}
-    ${inked(shape('M-3 2C-16 8-22 18-24 29L-14 24L-9 31C-7 20-2 12 4 5zM3 2C16 8 22 18 24 29L14 24L9 31C7 20 2 12-4 5z', ribbon[1]), 4.6)}
-    ${[1, -1].map((side) => `<g transform="scale(${side} 1)">${inked(loop, 5)}${inked(inside, 3)}${line('M12-13C17-22 25-28 32-29', light, 3.4)}</g>`).join('')}
+    ${inked(shape('M-3 2C-16 8-22 18-24 29L-14 24L-9 31C-7 20-2 12 4 5zM3 2C16 8 22 18 24 29L14 24L9 31C7 20 2 12-4 5z', ribbon[1]), 4.6)}${lucky ? card() : ''}
+    ${lucky ? bothSides(at(1, -3, half, -46, 0.94)) : ''}${bothSides(half)}
     ${inked(shape('M-9-8C-4-11 4-11 9-8C12-3 12 3 9 8C4 11-4 11-9 8C-12 3-12-3-9-8z', `url(#${id}b)`), 5)}${line('M-5-4C-3-6 0-6.6 3-6', light, 3)}
     ${royal ? inked(shape('M-18-17L-23-40L-10-29L0-46L10-29L23-40L18-17Q0-12-18-17z', '#ffc93c'), 4.6) + line('M-14-21Q0-17 14-21', '#fff3b8', 3.4) + [-23, 0, 23].map((x) => dot(x, x ? -42 : -48, 4, 4, '#d8433a', `stroke="${INK}" stroke-width="3"`)).join('') : ''}</svg>`;
 }
+
+const HORSESHOE = 'M-35-13V25A35 35 0 0 0 35 25V-13H13V25A13 13 0 0 1-13 25V-13z';
+
+/** The golden magnet of the sewing box: it stands on its curve, with the pins that it caught on its two ends. */
+export function magnetArt(): string {
+  const id = `item${++drawings}`;
+  const pin = (x: number, turn: number, long: number, color: string) =>
+    at(x, -28, line(`M0 0V${-long}`, INK, 6.4) + line(`M0 0V${-long}`, '#eef3f6', 2.4) + dot(0, -long, 6.4, 6.4, color, `stroke="${INK}" stroke-width="4"`) + dot(-2, -long - 2, 1.8, 1.8, '#fff'), turn);
+  const end = (x: number) => inked(`<rect x="${x}" y="-31" width="22" height="20" rx="3" fill="url(#${id}b)"/>`, 5);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -70 100 140"><defs>${across(`${id}a`, ['#c67f12', '#fff0a0', '#ffd040', '#f0a821', '#ffdc5e', '#a8650c'])}${across(`${id}b`, STEEL)}</defs>
+    ${pin(-31, -26, 20, '#e0475a')}${pin(-17, 15, 24, '#25b9c4')}${pin(-25, -5, 31, '#fff1cf')}${pin(17, -14, 23, '#ff9632')}${pin(31, 24, 21, '#8f62bd')}${pin(25, 6, 31, '#e0475a')}
+    ${shape(HORSESHOE, `url(#${id}a)`)}
+    ${within(`${id}c`, HORSESHOE, `${line('M-24-14V25A24 24 0 0 0-6 48', '#fffbe0', 5, 'opacity=".8"')}${line('M-38 34A38 38 0 0 0 38 34', '#a8620a', 10, 'opacity=".45"')}
+      ${line('M20 4L28 0M21 10L26 7.500M-20 50L-14 53', '#a8620a', 2.6, 'opacity=".75"')}`)}
+    ${inked(shape(HORSESHOE, 'none'), 5)}${end(-35)}${end(13)}</svg>`;
+}
+
+/**
+ * What lies on the field until the hero fetches it, one drawing for each: the parcels, of the horde and of a boss,
+ * that give 1, 2 or 3 items, and the golden magnet.
+ */
+export const FETCHED: (() => string)[] = [...[false, true].flatMap((royal) => [1, 2, 3].map((takes) => () => parcelArt(royal, takes))), magnetArt];
+/** Which of them a drop is. */
+export const fetchedOf = ({ kind, value, takes = 1 }: Pick<Drop, 'kind' | 'value' | 'takes'>): number =>
+  kind === 'imaDourado' ? FETCHED.length - 1 : (value > 0 ? 3 : 0) + takes - 1;

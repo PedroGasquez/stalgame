@@ -67,6 +67,12 @@ export const LOOK = {
   needle: 26,
   /** Stitches that run out of a point and stop at the edge. at: how far they are. extra: turn. */
   stitches: 27,
+  /** A hem of light that runs out over the ground and pulls threads after it. at: from 0 to 1 it opens, from 1 to 2 it goes. extra: turn. */
+  gust: 28,
+  /** The pull of a magnet: loops of stitches that go from one of its ends to the other. extra: how far they have run. */
+  force: 29,
+  /** Threads that wind into the middle. at: how far in they are. extra: turn. */
+  whirl: 30,
 } as const;
 
 /** Where the rim of LOOK.lens is, for a square of 1. */
@@ -581,6 +587,52 @@ const COMMON = /* glsl */ `
     lay(ink, 0.85 * fade * fill(d - 0.018));
     lay(tone, fade * fill(d));
     lay(PALE, fade * fill(d + 0.016));
+  }
+
+  void gust() {
+    float turned = a + extra;
+    float front = 0.96 * easeOut(min(t, 1.0));
+    float shown = 1.0 - max(0.0, t - 1.0);
+    float hem = front - 0.04 + 0.04 * sqrt(abs(cos(turned * 9.0)));
+    float d = r - hem;
+    float behind = smoothstep(front - 0.42, front, r) * fill(d);
+    lay(tone, 0.6 * shown * behind * behind);
+    float id;
+    vec2 q = slice(turned, 18.0, id);
+    float to = front - 0.075;
+    float from = max(0.0, to - 0.09 - 0.17 * hash(id));
+    lay(PALE, 0.9 * shown * step(0.2, front) * fill(length(vec2(q.x, q.y - clamp(q.y, from, to))) - 0.008));
+    lay(ink, 0.6 * shown * line(d, 0.022));
+    lay(tone, shown * line(d + 0.024, 0.026));
+    lay(PALE, shown * line(d + 0.018, 0.013));
+  }
+
+  void force() {
+    // Its ends are ahead and behind. Every loop is told by how far out it goes, and grows like those of iron filings.
+    float s = max(abs(sin(a)), 0.05);
+    float loop = r / (s * s);
+    float id = clamp(floor(loop / 0.31 + 0.5), 1.0, 3.0);
+    float d = abs(loop - id * 0.31) * s * s / sqrt(1.0 + 4.0 * (1.0 - s * s) / (s * s));
+    float stitch = abs(fract(abs(a) * 3.2 - extra + id * 0.37) - 0.5);
+    float dash = 1.0 - smoothstep(0.27, 0.33, stitch);
+    float shown = smoothstep(0.08, 0.2, r) * (1.0 - 0.2 * id);
+    lay(ink, 0.7 * shown * (1.0 - smoothstep(0.33, 0.39, stitch)) * fill(d - 0.026));
+    lay(mix(tone, PALE, 0.35), shown * dash * fill(d - 0.013));
+  }
+
+  void whirl() {
+    float outer = mix(1.0, 0.16, t * t);
+    float inner = outer * mix(0.62, 0.2, t);
+    float s = (a + extra + 2.8 * r) / TURN * 7.0;
+    // Each one has its point ahead, and gets thinner behind it.
+    float behind = clamp((r - inner) / max(outer - inner, 0.001), 0.0, 1.0);
+    float along = 1.0 - behind;
+    float off = abs(fract(s) - 0.5) * TURN / 7.0 * r * 0.36;
+    float shown = step(inner, r) * step(r, outer) * smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.85, 1.0, t));
+    float wide = 0.034 * along * sqrt(min(1.0, behind / 0.3));
+    lay(ink, 0.6 * shown * along * fill(off - wide - 0.012) * smoothstep(0.0, 0.04, behind));
+    lay(tone, shown * along * fill(off - wide));
+    lay(PALE, shown * along * fill(off - wide * 0.45));
   }
 `;
 
