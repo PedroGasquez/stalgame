@@ -82,13 +82,12 @@ describe('andar na vila', () => {
             if (!free(village)) inside++;
             back = Math.min(back, (village.pos.x - before.x) * way.x + (village.pos.z - before.z) * way.z);
           }
-          // Once per walk: an expect in each of the 37 thousand steps took longer than the steps.
           expect(inside).toBe(0);
           expect(back).toBeGreaterThan(-1e-6);
         }
       }
     }
-  });
+  }, 30_000); // 37 thousand steps: about 4 s alone, and more beside other work
 
   it('quem começa dentro de um obstáculo é posto para fora', () => {
     for (const solid of solids) expect(free(createVillage(solid.pos))).toBe(true);
