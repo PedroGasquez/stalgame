@@ -950,7 +950,7 @@ async function deck(browser, url, device, part) {
    * The same picture at the four sizes of the design, standing and lying: what is new must be whole
    * on the screen, narrow or short, and at an edge, never over the middle where the hero is.
    */
-  const atTheEdges = async (what, selector) => {
+  const atTheEdges = async (what, selector, widest) => {
     const home = device.context.viewport;
     const sizes = touch ? [home, { width: home.height, height: home.width }] : [home, { width: 900, height: 640 }];
     for (const size of sizes) {
@@ -962,9 +962,9 @@ async function deck(browser, url, device, part) {
         const b = document.querySelector(s).getBoundingClientRect();
         const { innerWidth: w, innerHeight: h } = window;
         const middle = b.left < w * 0.6 && b.right > w * 0.4 && b.top < h * 0.6 && b.bottom > h * 0.4;
-        return { inside: b.left >= 0 && b.top >= 0 && b.right <= w && b.bottom <= h, middle, size: `${Math.round(b.width)}x${Math.round(b.height)}` };
+        return { inside: b.left >= 0 && b.top >= 0 && b.right <= w && b.bottom <= h, middle, width: b.width, size: `${Math.round(b.width)}x${Math.round(b.height)}` };
       }, selector);
-      check(`${what} fica inteiro na borda em ${size.width}x${size.height}`, seen.inside && !seen.middle, seen.size);
+      check(`${what} fica inteiro na borda em ${size.width}x${size.height}`, seen.inside && !seen.middle && seen.width <= widest, seen.size);
       await shot(`${selector.slice(1)}-${size.width}x${size.height}`);
     }
     await page.setViewportSize(home);
@@ -1026,7 +1026,7 @@ async function baralho(browser, url, device) {
     check('a sequência conta na borda, com o nome do degrau', streak.includes('×') && /[A-Za-z]/.test(streak), streak.trim());
     await shot('3-sequencia');
     await page.evaluate(() => void (window.__jogo.world.streak.left = 1e3));
-    await atTheEdges('o contador da sequência', '.streak');
+    await atTheEdges('o contador da sequência', '.streak', 130);
 
     await page.evaluate(() => {
       const { world } = window.__jogo;
@@ -1095,7 +1095,7 @@ async function fiapo(browser, url, device) {
       world.player.pos = { x: her.pos.x, z: her.pos.z + (her.pos.z > 0 ? -5 : 5) };
     });
     await shot('2-marionete');
-    await atTheEdges('a linha de vida dela', '.king-bar');
+    await atTheEdges('a linha de vida dela', '.king-bar', 440);
 
     // Her attacks are drawn by lot: the others end at once.
     const until = (move, more = 'true') =>
