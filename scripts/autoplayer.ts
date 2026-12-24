@@ -1,7 +1,10 @@
 import { STEP } from '../src/clock';
-import { ARENA_RADIUS, CLASSES, DENSITY_RADIUS, ENEMIES, HERO, ITEMS, KING } from '../src/sim/data';
+import {
+  ARENA_RADIUS, CHAMPION, CLASSES, DENSITY_RADIUS, ENEMIES, HERO, isBoss, ITEMS, KING, LEBRE, PUPPET, radiusOf, VALETE,
+} from '../src/sim/data';
 import { equip } from '../src/sim/items';
 import { choose } from '../src/sim/progression';
+import { onThread } from '../src/sim/puppet';
 import { createRng } from '../src/sim/rng';
 import type { CardId, Choice, ClassId, Enemy, Fighter, Gear, HeldItem, Intent, ItemId, Vec, World } from '../src/sim/types';
 import { createWorld, step } from '../src/sim/world';
@@ -26,8 +29,6 @@ const DISTANCE: Record<ClassId, { flee: number; chase: number }> = {
 const SIGHT = 7;
 /** This close to the edge it also steers back to the centre, so it is not cornered. */
 const EDGE = 8;
-/** How much farther than a creature of the horde the body of the Rei reaches from its centre. */
-const REI_BODY = ENEMIES.rei.radius - ENEMIES.bulim.radius;
 /** It leaves a danger by a little more than its edge. */
 const MARGIN = 0.3;
 /** Directions it looks at to get out of a danger. */
@@ -81,6 +82,13 @@ export type Result = {
   kingBeaten: boolean;
   /** Seconds from the arrival to its defeat, or to the end of the match; null without a fight. */
   kingFight: number | null;
+  /** The same for Dona Fiapo. */
+  puppetMet: boolean;
+  puppetBeaten: boolean;
+  puppetFight: number | null;
+  champions: number;
+  /** HP lost, in all. */
+  hurt: number;
 };
 
 const distance = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -93,37 +101,69 @@ function nearest<T extends { pos: Vec }>(items: T[], from: Vec): T | null {
   return best;
 }
 
-/** How far a creature is, as the hero judges it: the Rei is big. */
-const gapTo = (e: Enemy, from: Vec) => distance(e.pos, from) - (e.kind === 'rei' ? REI_BODY : 0);
+/** How far a creature is, as the hero judges it: the bosses and the champions are big. */
+const gapTo = (e: Enemy, from: Vec) => distance(e.pos, from) - (radiusOf(e) - ENEMIES.bulim.radius);
 
 /**
- * Whether going this way (a unit vector, or zero) gets the hero out of every danger of the Rei in time.
+ * Whether going this way (a unit vector, or zero) gets the hero out of every warned danger in time: the Rei's,
+ * Dona Fiapo's, the lanes of the valetes, the circles of the lebres and, with puddles, the Sopeira's soup.
  * A danger is only seen after it has been on the screen for a reaction.
  */
-function safe({ player, hangers, king, kingFall, enemies }: World, way: Vec): boolean {
+function safe(w: World, way: Vec, puddles = true): boolean {
+  const { player, hangers, king, kingFall, puppet, puppetFall, enemies } = w;
   const { pos } = player;
   const after = (seconds: number) => ({
     x: pos.x + way.x * HERO.speed * seconds,
     z: pos.z + way.z * HERO.speed * seconds,
   });
+  const clearOf = (at: Vec, radius: number, seconds: number) => distance(after(seconds), at) > radius + MARGIN;
   for (const h of hangers) {
-    if (h.time - h.left >= REACTION && distance(after(h.left), h.pos) <= h.radius + MARGIN) return false;
+    if (h.time - h.left >= REACTION && !clearOf(h.pos, h.radius, h.left)) return false;
   }
-  if (kingFall && kingFall.left < 2 && distance(after(kingFall.left), kingFall.pos) <= KING.fall.radius + MARGIN) {
-    return false;
+  if (kingFall && kingFall.left < 2 && !clearOf(kingFall.pos, KING.fall.radius, kingFall.left)) return false;
+  if (puppetFall && puppetFall.left < 2 && !clearOf(puppetFall.pos, PUPPET.fall.radius, puppetFall.left)) return false;
+  if (puppet && puppet.time - puppet.left >= REACTION) {
+    if (puppet.move === 'sobe' && !clearOf(puppet.target, PUPPET.yank.radius, puppet.left)) return false;
+    if (puppet.move === 'fios' && puppet.threads.some((t) => onThread(t, after(puppet.left), MARGIN))) return false;
+  }
+  /** Out of a lane whose blow runs along dir from `from`, when it gets to where the hero will be. */
+  const offLane = (from: Vec, dir: Vec, length: number, width: number, time: number) => {
+    const end = after(time);
+    const t = Math.min(length, Math.max(0, (end.x - from.x) * dir.x + (end.z - from.z) * dir.z));
+    return Math.hypot(end.x - from.x - dir.x * t, end.z - from.z - dir.z * t) > width / 2 + MARGIN;
+  };
+  const along = (p: Vec, from: Vec, dir: Vec, length: number) =>
+    Math.min(length, Math.max(0, (p.x - from.x) * dir.x + (p.z - from.z) * dir.z));
+  for (const e of enemies) {
+    if (e.phase === 'anda' || e.time - e.left < REACTION) continue;
+    if (e.phase === 'salta') {
+      if (!clearOf(e.aim, LEBRE.radius * (e.champion ? CHAMPION.size : 1), e.left)) return false;
+    } else if ((e.phase === 'mira' || e.phase === 'avanca') && !e.struck) {
+      const from = e.phase === 'mira' ? e.from : e.pos;
+      const length = e.phase === 'mira' ? VALETE.length : VALETE.dashSpeed * e.left;
+      const run = along(pos, from, e.aim, length) / VALETE.dashSpeed;
+      const time = e.phase === 'mira' ? e.left + run : run;
+      if (!offLane(from, e.aim, length, VALETE.width, time)) return false;
+    }
   }
   const seen = king && (king.move === 'investe' || (king.move === 'mira' && king.time - king.left >= REACTION));
   if (seen && !king.struck) {
     const { from, dir, length } = king;
-    const along = (p: Vec) => Math.min(length, Math.max(0, (p.x - from.x) * dir.x + (p.z - from.z) * dir.z));
     const rei = enemies.find((e) => e.id === king.enemyId)!;
     // Seconds until it runs past the hero.
     const time =
-      king.move === 'mira' ? king.left + along(pos) / KING.charge.speed : (along(pos) - along(rei.pos)) / KING.charge.speed;
-    if (time < 0) return true;
-    const end = after(time);
-    const t = along(end);
-    if (Math.hypot(end.x - from.x - dir.x * t, end.z - from.z - dir.z * t) <= KING.charge.width / 2 + MARGIN) return false;
+      king.move === 'mira'
+        ? king.left + along(pos, from, dir, length) / KING.charge.speed
+        : (along(pos, from, dir, length) - along(rei.pos, from, dir, length)) / KING.charge.speed;
+    if (time >= 0 && !offLane(from, dir, length, KING.charge.width, time)) return false;
+  }
+  // Out of the soup, or at least on the way out of it.
+  if (puddles) {
+    for (const p of w.puddles) {
+      if (p.time - p.left < REACTION) continue;
+      const now = distance(pos, p.pos);
+      if (distance(after(0.3), p.pos) <= Math.min(p.radius + MARGIN, now + HERO.speed * 0.15)) return false;
+    }
   }
   return true;
 }
@@ -132,34 +172,39 @@ function safe({ player, hangers, king, kingFall, enemies }: World, way: Vec): bo
 function dodge(w: World, wanted: Vec): Vec {
   const length = Math.hypot(wanted.x, wanted.z);
   const aim = length ? { x: wanted.x / length, z: wanted.z / length } : { x: 0, z: 0 };
-  if (safe(w, aim)) return wanted;
-  let best = wanted;
-  let score = -Infinity;
-  for (let i = 0; i < WAYS; i++) {
-    const angle = (i / WAYS) * Math.PI * 2;
-    const way = { x: Math.cos(angle), z: Math.sin(angle) };
-    const fits = way.x * aim.x + way.z * aim.z;
-    const inside = Math.hypot(w.player.pos.x + way.x * 3, w.player.pos.z + way.z * 3) <= ARENA_RADIUS;
-    if (fits > score && inside && safe(w, way)) {
-      best = way;
-      score = fits;
+  // With no way out of everything, the soup is the one it walks through.
+  for (const puddles of [true, false]) {
+    if (safe(w, aim, puddles)) return wanted;
+    let best: Vec | null = null;
+    let score = -Infinity;
+    for (let i = 0; i < WAYS; i++) {
+      const angle = (i / WAYS) * Math.PI * 2;
+      const way = { x: Math.cos(angle), z: Math.sin(angle) };
+      const fits = way.x * aim.x + way.z * aim.z;
+      const inside = Math.hypot(w.player.pos.x + way.x * 3, w.player.pos.z + way.z * 3) <= ARENA_RADIUS;
+      if (fits > score && inside && safe(w, way, puddles)) {
+        best = way;
+        score = fits;
+      }
     }
+    if (best) return best;
   }
-  return best;
+  return wanted;
 }
 
 /**
  * Keeps the distance of its class from the angry creatures. With none close it takes a card, else the nearest
  * item, and with nothing on the ground goes after a calm one.
  */
-function decideMove({ player, enemies, drops, king }: World): Vec {
+function decideMove({ player, enemies, drops, king, puppet }: World): Vec {
   const { pos } = player;
   const { range } = CLASSES[player.classId].attack;
-  const rei = king && enemies.find((e) => e.id === king.enemyId);
+  const fight = king ?? puppet;
+  const boss = fight && enemies.find((e) => e.id === fight.enemyId);
   const towards = (p: Vec) => ({ x: p.x - pos.x, z: p.z - pos.z });
   // Dizzy, it is the time to strike: up to it, whatever else is around.
-  if (rei && king.move === 'tonto') {
-    return distance(rei.pos, pos) - ENEMIES.rei.radius > Math.min(range, 6) - 1 ? towards(rei.pos) : { x: 0, z: 0 };
+  if (boss && (king?.move === 'tonto' || puppet?.move === 'tonta')) {
+    return distance(boss.pos, pos) - radiusOf(boss) > Math.min(range, 6) - 1 ? towards(boss.pos) : { x: 0, z: 0 };
   }
   const angry = enemies.filter((e) => !e.calm);
   let threat: Enemy | null = null;
@@ -167,19 +212,23 @@ function decideMove({ player, enemies, drops, king }: World): Vec {
   const gap = threat ? gapTo(threat, pos) : Infinity;
   const { flee, chase } = DISTANCE[player.classId];
   if (threat && gap > chase && gap < SIGHT) return towards(threat.pos);
-  // The fight is with the Rei: with nothing on top of it, it stays within reach of him.
-  if (rei && gap > flee && distance(rei.pos, pos) - ENEMIES.rei.radius > range - 0.5) return towards(rei.pos);
+  // A boss fight: with nothing on top of it, it stays within reach of the boss.
+  if (boss && gap > flee && distance(boss.pos, pos) - radiusOf(boss) > range - 0.5) return towards(boss.pos);
   if (!threat || gap > flee) {
     // Cards and parcels are what a player goes for first.
     const cards = drops.filter((d) => d.kind === 'carta' || d.kind === 'embrulho');
-    let goal = nearest(cards.length ? cards : drops, pos)?.pos;
+    // The golden magnet is worth the walk when the floor is full of XP.
+    const magnet = drops.find((d) => d.kind === 'imaDourado');
+    const full = drops.length > 25;
+    const beads = drops.filter((d) => d.kind !== 'imaDourado');
+    let goal = nearest(cards.length ? cards : magnet && full ? [magnet] : beads, pos)?.pos;
     if (!goal) {
       const prey = nearest(enemies.filter((e) => e.calm), pos);
       if (prey && distance(prey.pos, pos) > CLASSES[player.classId].attack.range - 1) goal = prey.pos;
     }
     return goal ? { x: goal.x - pos.x, z: goal.z - pos.z } : { x: 0, z: 0 };
   }
-  const group = threat.kind === 'rei' ? [threat] : angry.filter((e) => e.kind !== 'rei' && distance(e.pos, threat.pos) <= DENSITY_RADIUS);
+  const group = isBoss(threat.kind) ? [threat] : angry.filter((e) => !isBoss(e.kind) && distance(e.pos, threat.pos) <= DENSITY_RADIUS);
   const centre = { x: 0, z: 0 };
   for (const e of group) {
     centre.x += e.pos.x / group.length;
@@ -233,6 +282,9 @@ export function playMatch(
   let classFifteenAt: number | null = null;
   let decideAt = 0;
   const found: CardId[] = [];
+  let hurt = 0;
+  let puppetAt: number | null = null;
+  let puppetEnd: number | null = null;
   let arrivedAt: number | null = null;
   let fightEnd: number | null = null;
   while (w.status === 'playing' || w.status === 'choosing') {
@@ -248,6 +300,8 @@ export function playMatch(
     // Left unseen, a match is the same as before there were items.
     if (!parcels) w.drops = w.drops.filter((d) => d.kind !== 'embrulho');
     for (const e of w.events) {
+      if (e.type === 'playerHit') hurt += e.amount;
+      if (e.type === 'puppetDefeated' || e.type === 'puppetLeaves') puppetEnd = w.time;
       if (e.type === 'cardFound') found.push(e.card);
       else if (e.type === 'parcelOpened') opened++;
       else if (e.type === 'parcelDrop' && parcels) {
@@ -256,6 +310,7 @@ export function playMatch(
       }
     }
     if (w.king) arrivedAt ??= w.time;
+    if (w.puppet) puppetAt ??= w.time;
     if (w.kingStage === 'derrotado') fightEnd ??= w.time;
     if (w.player.classLevel >= 10) classTenAt ??= w.time;
     if (w.player.classLevel >= 15) classFifteenAt ??= w.time;
@@ -269,5 +324,10 @@ export function playMatch(
     kingMet: arrivedAt !== null,
     kingBeaten: w.kingStage === 'derrotado',
     kingFight: arrivedAt === null ? null : (fightEnd ?? w.time) - arrivedAt,
+    puppetMet: puppetAt !== null,
+    puppetBeaten: w.puppetStage === 'derrotada',
+    puppetFight: puppetAt === null ? null : (puppetEnd ?? w.time) - puppetAt,
+    champions: w.champions,
+    hurt,
   };
 }

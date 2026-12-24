@@ -143,6 +143,12 @@ describe('a sequência', () => {
     expect(w.streak.count).toBe(0);
   });
 
+  it('para no quinto degrau', () => {
+    const w = quiet();
+    for (let i = 0; i < STREAK.steps.at(-1)! + 50; i++) kill(w);
+    expect(w.streak.tier).toBe(STREAK.steps.length);
+  });
+
   it('cada degrau vale mais 10% de XP', () => {
     const w = quiet();
     w.streak = { count: 60, tier: 2, left: 10, xpRest: 0 };

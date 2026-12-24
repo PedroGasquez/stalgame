@@ -14,7 +14,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 const CLASSES = { espadachim: 'Espadachim', mago: 'Mago', arqueiro: 'Arqueiro' };
 /** Goals of the design. */
 /** Share of wins, by the level of the weapons. */
-const WINS = { 0: [20, 60], 4: [55, 80], 10: [0, 95] };
+const WINS = { 0: [20, 30], 4: [45, 55], 10: [0, 90] };
 const CLASS_TEN = [90, 180];
 /** Of the matches that meet the Rei: share that beats him, and seconds of a won fight. */
 const KING_WINS = [40, 80];
@@ -194,6 +194,28 @@ function printSummary(classes, results, wins) {
     ]);
     return share;
   });
+  console.log('\nDona Fiapo:');
+  row(['classe', 'chegaram a ela', 'a derrotaram', 'luta vencida', 'duração do meio']);
+  for (const classId of classes) {
+    const played = results.filter((r) => r.classId === classId);
+    const met = played.filter((r) => r.puppetMet);
+    const beaten = met.filter((r) => r.puppetBeaten);
+    const fights = beaten.map((r) => r.puppetFight).sort((a, b) => a - b);
+    row([
+      CLASSES[classId],
+      `${met.length}/${played.length}`,
+      `${beaten.length}/${met.length} (${met.length ? Math.round((beaten.length / met.length) * 100) : 0}%)`,
+      fights.length ? [fights[0], fights.at(-1)].map((s) => Math.round(s)).join(' a ') + ' s' : '-',
+      fights.length ? `${Math.round(fights[fights.length >> 1])} s` : '-',
+    ]);
+  }
+
+  console.log('\nDerrotas (menor, do meio, maior):');
+  for (const classId of classes) {
+    const lost = results.filter((r) => r.classId === classId && !r.won).map((r) => r.time);
+    console.log(`  ${CLASSES[classId]}: ${spread(lost)}; antes de 4:00: ${lost.filter((t) => t < 240).length} de ${lost.length}`);
+  }
+
   console.log('\nTempos: menor, do meio e maior. Metas:');
   console.log(`  derrota o Rei entre ${KING_WINS.join('% e ')}% das vezes que o encontra: ${beatenShares.every((s) => s >= KING_WINS[0] && s <= KING_WINS[1]) ? 'sim' : 'NÃO'}`);
   const fights = results.filter((r) => r.kingBeaten).map((r) => r.kingFight).sort((a, b) => a - b);

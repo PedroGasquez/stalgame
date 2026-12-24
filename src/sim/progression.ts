@@ -204,7 +204,7 @@ export function streakKill(w: World): void {
   const { streak } = w;
   streak.count++;
   streak.left = STREAK.window;
-  if (streak.count < STREAK.steps[streak.tier]) return;
+  if (streak.tier >= STREAK.steps.length || streak.count < STREAK.steps[streak.tier]) return;
   streak.tier++;
   w.events.push({ type: 'streakUp', tier: streak.tier, count: streak.count, pos: { ...w.player.pos } });
 }
