@@ -63,7 +63,7 @@ function arrive(w: World, pos: Vec): void {
     throwTimer: 0,
   };
   w.events.push({ type: 'kingArrived', pos: { ...pos } });
-  if (distance(pos, w.player.pos) <= KING.fall.radius) hurtHero(w, KING.fall.damage);
+  if (distance(pos, w.player.pos) <= KING.fall.radius) hurtHero(w, KING.fall.damage, false, 'quedaDoRei');
   startMove(w, e, 'anda');
 }
 
@@ -148,7 +148,7 @@ function rush(w: World, e: Enemy, dt: number): void {
   if (Math.hypot(x - from.x - dir.x * along, z - from.z - dir.z * along) > KING.charge.width / 2) return;
   king.struck = true;
   e.contactTimer = CONTACT_COOLDOWN;
-  hurtHero(w, KING.charge.damage);
+  hurtHero(w, KING.charge.damage, false, 'investida');
 }
 
 /**
@@ -201,7 +201,7 @@ function updateHangers(w: World, dt: number): void {
     hanger.left -= dt;
     if (hanger.left > EPSILON) return true;
     w.events.push({ type: 'hangerFell', pos: { ...hanger.pos }, radius: hanger.radius });
-    if (distance(hanger.pos, w.player.pos) <= hanger.radius) hurtHero(w, KING.hangers.damage);
+    if (distance(hanger.pos, w.player.pos) <= hanger.radius) hurtHero(w, KING.hangers.damage, false, 'cabide');
     return false;
   });
 }
@@ -257,7 +257,7 @@ function touch(w: World, e: Enemy, dt: number): void {
   if (move === 'investe' || move === 'tonto' || e.contactTimer > 0) return;
   if (distance(e.pos, w.player.pos) > RADIUS + HERO_RADIUS + 0.05) return;
   e.contactTimer = CONTACT_COOLDOWN;
-  hurtHero(w, ENEMIES.rei.damage, true);
+  hurtHero(w, ENEMIES.rei.damage, true, 'toque:rei');
 }
 
 /** Runs the warning, the fall and the fight, on every step. */

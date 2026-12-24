@@ -31,8 +31,8 @@ export const ENEMIES = {
   sopeira: { hp: 200, speed: 1.1, damage: 12, xp: 30, radius: 0.95, unlockAt: 240, rest: 0, dash: 0 },
   // Its hp does not grow with time, and it never comes with the horde. The rest of it is in KING.
   rei: { hp: 125000, speed: 2.2, damage: 12, xp: 400, radius: 1.7, unlockAt: Infinity, rest: 0, dash: 0 },
-  // The same for Dona Fiapo; the rest of her is in PUPPET.
-  marionete: { hp: 88000, speed: 2.6, damage: 38, xp: 200, radius: 1.3, unlockAt: Infinity, rest: 0, dash: 0 },
+  // The same for Dona Fiapo; the rest of her is in PUPPET, her blows too.
+  marionete: { hp: 83000, speed: 2.6, damage: 0, xp: 200, radius: 1.3, unlockAt: Infinity, rest: 0, dash: 0 },
 };
 
 /** Valete Rasgado: a row of them marches together, stops, aims (the lane is on the floor) and dashes. */
@@ -106,21 +106,29 @@ export const LEVEL_PUSH = { radius: 5, distance: 3, time: 0.4 };
 
 /** Dona Fiapo. Times in seconds, distances in units. */
 export const PUPPET = {
+  /**
+   * Her blows take a share of the maximum life, the same for every class; only the Muralha and the guard of cards and
+   * items soften them. After one lands, no other of hers does for `grace` seconds.
+   */
+  touch: 0.08,
+  grace: 0.8,
+  /** Share of the damage of a class that reaches her: arrows go half through porcelain and straw. */
+  resist: { aprendiz: 1, espadachim: 1, mago: 0.88, arqueiro: 0.55 },
   warnAt: 290,
   arriveAt: 300,
   /** Not beaten by then, the threads take her back. */
   leaveAt: 450,
-  fall: { distance: 8, radius: 3, damage: 18 },
+  fall: { distance: 8, radius: 3, share: 0.15 },
   spawnShare: 0.5,
   far: { distance: 11, speed: 2 },
-  pause: { calm: 1.1, rage: 0.6 },
+  pause: { calm: 0.4, rage: 0.2 },
   /** Crossing pairs, laid so that few ways out are left: `patterns` are tried, and a person starts to run after `notice`. */
-  threads: { aim: 1, cut: 0.35, pairs: 2, pairsRage: 3, length: 22, width: 1.2, spread: 3, damage: 140, patterns: 16, notice: 0.35 },
+  threads: { aim: 1, cut: 0.35, pairs: 4, pairsRage: 5, length: 22, width: 1.3, spread: 3, share: 0.28, patterns: 16, notice: 0.35 },
   /** chase: the second fall of the rage follows the hero, and its shadow stops `lock` seconds before it lands. */
-  yank: { time: 1.1, radius: 3, damage: 170, chase: { time: 1.5, lock: 0.8, radius: 2.6 } },
+  yank: { time: 1.1, radius: 3.4, share: 0.38, chase: { time: 1.5, lock: 0.8, radius: 2.9 } },
   dizzy: { time: 2, damageTaken: 1.5 },
   /** The bound aim and charge like a row of valetes (same lane), then run faster until they are let go. */
-  bind: { count: 6, range: 14, time: 5, speed: 1.6, casting: 1.6, aim: 0.8, damage: 90 },
+  bind: { count: 6, range: 14, time: 5, speed: 1.6, casting: 1.6, aim: 0.8, share: 0.18 },
   rage: { at: 0.5, time: 1.4 },
   reward: { sucata: 30, piles: 8, cardChance: 0.2, after: 1.3, cardAt: 3, cardWait: 0.6 },
 };
@@ -148,7 +156,7 @@ export const KING = {
 };
 
 /** The blows of the horde grow by this share every minute from `from` on: the start stays gentle. */
-export const HORDE_DAMAGE_GROWTH = { from: 240, perMinute: 0.26 };
+export const HORDE_DAMAGE_GROWTH = { from: 240, perMinute: 0.31 };
 
 /** Creature HP is multiplied by this every minute. */
 export const ENEMY_HP_GROWTH_PER_MINUTE = 1.41;
@@ -201,7 +209,7 @@ export const CLASSES: Record<ClassId, ClassData> = {
   espadachim: {
     stat: 'forca',
     attack: { range: 3, mult: 1.4, arc: 2.4 },
-    damageTaken: 0.41,
+    damageTaken: 0.4,
     autos: ['redemoinho', 'corteDeVento'],
     buttons: ['pancada', 'muralha'],
   },
@@ -215,7 +223,7 @@ export const CLASSES: Record<ClassId, ClassData> = {
   arqueiro: {
     stat: 'agilidade',
     attack: { range: 10, mult: 1.5, arc: 0 },
-    damageTaken: 0.84,
+    damageTaken: 0.75,
     autos: ['flechaPerfurante', 'lequeDeFlechas'],
     buttons: ['tempestadeDeFlechas', 'ventoAFavor'],
   },

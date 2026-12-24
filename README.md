@@ -298,14 +298,15 @@ Todos os números ficam em `src/sim/data.ts`. Valores finais desta etapa:
 | Sopeira de Garfos (desde 4 min) | 200 de vida, 30 de XP; toque 12, poça 11 a cada 0,5 s; a cada 24 s no começo e até 10 s |
 | Campeão | a cada 60 a 80 s desde 1:00: 8x a vida, 1,45x o tamanho, 1,4x o dano |
 | Vida das criaturas | x1,41 por minuto |
-| Golpes da horda (toque, avanço, salto e poça) | crescem 26% do valor por minuto depois de 4:00 |
+| Golpes da horda (toque, avanço, salto e poça) | crescem 31% do valor por minuto depois de 4:00 |
 | Criaturas por segundo | 0,4 no início, +1,2 por minuto, até 300 vivas |
 | Dano do herói | 12, x1,2 por nível de base e +10% por ponto do atributo |
 | Crítico | 5% +1% por Sorte, dano em dobro |
 | XP para subir | base: 25, x1,35 por nível; classe: 12, x1,34 por nível |
-| Dano recebido | Espadachim 41%, Arqueiro 84%, Mago e Aprendiz 100% |
-| Dona Fiapo (de 5:00 a 7:30) | 88.000 de vida, 200 de XP; toque 38, queda 18, fios 140, puxão 170, avanço das criaturas presas 90 (antes da defesa da classe) |
-| Golpes dela | fios em pares cruzados (4, ou 6 na fúria) com poucas saídas; na fúria, uma segunda queda que persegue e para 0,8 s antes; criaturas presas miram 0,8 s e avançam |
+| Dano recebido | Espadachim 40%, Arqueiro 75%, Mago e Aprendiz 100% |
+| Dona Fiapo (de 5:00 a 7:30) | 83.000 de vida, 200 de XP; o Arqueiro causa 55% do dano nela e o Mago 88% |
+| Golpes dela, em parte da vida máxima (igual para toda classe; só a Muralha e a proteção de cartas e itens reduzem) | toque 8%, queda 15%, fios 28%, puxão 38%, avanço das presas 18%; depois de um golpe, 0,8 s sem outro dela |
+| Como ela luta | fios em pares cruzados (8, ou 10 na fúria) com poucas saídas; na fúria, uma segunda queda que persegue e para 0,8 s antes; criaturas presas miram 0,8 s e avançam; 0,4 s entre um golpe e outro (0,2 na fúria) |
 | Rei Guarda-Roupa (às 8:00) | 125.000 de vida, 400 de XP; toque 12, queda 20, investida 30, cabide 18 |
 | Sequência | 2,5 s entre derrotas; degraus em 25, 50, 100, 200 e 400, +10% de XP cada |
 | Ímã dourado | cai a cada 60 a 120 s |
@@ -314,29 +315,24 @@ Todos os números ficam em `src/sim/data.ts`. Valores finais desta etapa:
 
 O jogador automático mantém distância das criaturas (o Espadachim chega perto o bastante para cortar), recolhe itens quando está livre, vai atrás de cartas, embrulhos e, com o chão cheio, do ímã dourado, e usa as skills assim que ficam prontas. Do que é avisado (faixas, círculos, sombras, fios e poças) ele sai depois de um tempo de reação (0,2 a 0,4 s): como uma pessoa razoável, não perfeita.
 
-Sem cartas nem forja, em 48 partidas por classe com sementes que não serviram ao ajuste (91001 a 91048):
+Sem cartas nem forja, em 192 partidas por classe com sementes novas (161001 a 161048, e o mesmo a partir de 171001, 181001 e 191001):
 
-| Classe | Vitórias (meta 20% a 30%) | Venceram Dona Fiapo (meta 55% a 75%) | Luta vencida contra ela, a do meio (meta 45 a 80 s) | Venceram o Rei |
-|---|---|---|---|---|
-| Espadachim | 11 de 48 (23%) | 34 de 48 (71%) | 77 s | 20 de 29 (69%) |
-| Mago | 13 de 48 (27%) | 29 de 40 (73%) | 76 s | 20 de 24 (83%) |
-| Arqueiro | 12 de 48 (25%) | 36 de 48 (75%) | 52 s | 24 de 29 (83%) |
+| Classe | Vitórias (meta 20% a 30%) | Venceram Dona Fiapo (teto 85%) |
+|---|---|---|
+| Espadachim | 24% | 75% |
+| Mago | 24% | 80% |
+| Arqueiro | 31% | 74% |
 
-Com compras na vila, nas mesmas sementes:
+Nas mesmas sementes, com a arma +4 e sem cartas (meta 45% a 55%): Espadachim 57%, Mago 48%, Arqueiro 44%.
 
-| Condição | Espadachim | Mago | Arqueiro | Meta |
-|---|---|---|---|---|
-| +4, sem cartas | 50% | 50% | 48% | 45% a 55% |
-| +10, Bulim Dourado, Novelo Dourado, Relojim Dourado e Rei | **100%** | 73% | 73% | até 90% |
-
-- A primeira derrota típica vem depois de 4:00 (a do meio fica entre 6:20 e 7:55): cumprida.
-- Quase todas as derrotas para Dona Fiapo são a morte do herói. Ela nunca chegou a ser recolhida aos 7:30 nestas partidas: a meta de metade das falhas ser por isso **não se cumpre**, porque exigiria lutas de mais de 150 s.
-- O Espadachim com +10 e as quatro melhores cartas **sempre vence**. Menos dano da classe, outro golpe básico e um teto de 0,4 de vida por segundo pela carta que cura não mudaram isso.
-- O Rei é vencido um pouco mais que a meta antiga de 80% por Mago e Arqueiro.
-- Com 48 partidas, a margem é de uns 12 pontos: entre um conjunto de sementes e outro as classes variaram isso.
+- Nenhuma derrota veio de um golpe só com mais de 50% da vida, de fonte nenhuma (`npm run balance` mostra a conta). O maior golpe dela tira 38%, e da vida cheia são precisos pelo menos três erros.
+- A luta vencida contra ela dura, a do meio, de 70 a 90 s: passa um pouco da meta de 45 a 80 s no Mago e no Arqueiro.
+- Ela quase nunca é recolhida aos 7:30: quase todas as derrotas para ela são a morte do herói.
+- Com a arma +10 e as quatro melhores cartas o Espadachim vence quase sempre (acima da meta de 90%), e isso foi aceito. Esses números de +10 não foram medidos de novo depois das regras dos golpes dela.
+- Entre um conjunto de 48 sementes e outro as taxas variam uns 12 pontos.
 - As cartas novas e os itens, um a um, não foram medidos com estas criaturas.
 
-Para repetir: `npm run balance -- 91001 91048`, `npm run balance -- 91001 91048 armas=4`, ou com cartas, `npm run balance -- 91001 91048 armas=10 espacos=4 cartas=bulimDourado,noveloDourado,relojimDourado,rei`.
+Para repetir: `npm run balance -- 161001 161048`, `npm run balance -- 161001 161048 armas=4`, ou com cartas, `npm run balance -- 161001 161048 armas=10 espacos=4 cartas=bulimDourado,noveloDourado,relojimDourado,rei`.
 
 Uma pessoa joga diferente do jogador automático, então a dificuldade ainda precisa ser sentida jogando.
 

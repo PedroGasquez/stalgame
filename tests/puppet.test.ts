@@ -1,11 +1,11 @@
 // Dona Fiapo.
 import { describe, expect, it } from 'vitest';
 import { STEP } from '../src/clock';
-import { hitEnemy } from '../src/sim/combat';
+import { hitEnemy, hurtByHer, hurtHero } from '../src/sim/combat';
 import { HERO, PUPPET, VALETE } from '../src/sim/data';
 import { spawnEnemy } from '../src/sim/enemies';
 import { onThread, waysOut } from '../src/sim/puppet';
-import type { GameEvent, Intent, World } from '../src/sim/types';
+import type { ClassId, GameEvent, Intent, World } from '../src/sim/types';
 import { createWorld, step } from '../src/sim/world';
 
 const still: Intent = { move: { x: 0, z: 0 }, cast: [false, false] };
@@ -132,7 +132,7 @@ describe('os golpes novos da Dona Fiapo', () => {
     expect(events.filter((e) => e.type === 'lanceAim')).toHaveLength(6);
     const before = w.player.hp;
     expect(run(w, PUPPET.bind.aim + 0.8).filter((e) => e.type === 'lanceDash')).toHaveLength(6);
-    expect(w.player.hp).toBe(before - PUPPET.bind.damage * 1);
+    expect(w.player.hp).toBeCloseTo(before - PUPPET.bind.share * w.player.maxHp, -1);
   });
 
   it('na fúria a segunda queda persegue o herói e para antes de cair', () => {
@@ -192,7 +192,7 @@ function perfectDodge(w: World): { x: number; z: number } {
 }
 
 describe('quem se mexe bem', () => {
-  it.each([[1, false], [2, false], [3, true], [4, true], [5, true], [6, false]])(
+  it.each([[1, false], [2, false], [3, true], [4, true], [5, true], [6, false], [8, true], [9, false], [10, true], [11, true], [12, true]])(
     'semente %i (fúria: %s): 30 s sem levar nada dela',
     (seed, rage) => {
       const { w, body } = fight(seed);
@@ -210,4 +210,70 @@ describe('quem se mexe bem', () => {
     },
     60_000,
   );
+});
+
+describe('os golpes dela são justos', () => {
+  const at = (classId: ClassId) => {
+    const w = createWorld(1);
+    w.player.classId = classId;
+    w.player.hp = w.player.maxHp = 200;
+    return w;
+  };
+  const blows = [PUPPET.touch, PUPPET.fall.share, PUPPET.threads.share, PUPPET.yank.share, PUPPET.bind.share];
+
+  it.each(['aprendiz', 'espadachim', 'mago', 'arqueiro'] as const)('um golpe tira no máximo 40%% da vida: %s', (classId) => {
+    for (const share of blows) {
+      const w = at(classId);
+      hurtByHer(w, share, 'x');
+      expect(200 - w.player.hp).toBeCloseTo(share * 200);
+      expect(200 - w.player.hp).toBeLessThanOrEqual(0.4 * 200);
+    }
+  });
+
+  it('com a vida cheia, são precisos pelo menos três erros', () => {
+    const [worst, second] = [...blows].sort((a, b) => b - a);
+    expect(worst + Math.max(worst, second)).toBeLessThan(1);
+  });
+
+  it('depois de um golpe, 0,8 s sem outro dela; a horda continua ferindo', () => {
+    const { w, body } = fight();
+    const max = w.player.maxHp;
+    // Two threads crossing where the hero stands, then a fall on top of it at once.
+    w.puppet!.move = 'fios';
+    w.puppet!.left = STEP;
+    const { x, z } = w.player.pos;
+    w.puppet!.threads = [
+      { from: { x: x - 9, z }, to: { x: x + 9, z }, width: 1.2 },
+      { from: { x, z: z - 9 }, to: { x, z: z + 9 }, width: 1.2 },
+    ];
+    run(w, STEP);
+    expect(max - w.player.hp).toBeCloseTo(PUPPET.threads.share * max, -1);
+    const after = w.player.hp;
+    w.puppet!.move = 'sobe';
+    w.puppet!.left = STEP;
+    w.puppet!.time = PUPPET.yank.time;
+    w.puppet!.target = { ...w.player.pos };
+    run(w, STEP);
+    expect(w.player.hp).toBe(after);
+    hurtHero(w, 10);
+    expect(w.player.hp).toBeLessThan(after);
+    body.pos = { x: 30, z: 0 };
+    run(w, PUPPET.grace);
+    const before = w.player.hp;
+    hurtByHer(w, PUPPET.yank.share, 'puxao');
+    expect(w.player.hp).toBeLessThan(before);
+  });
+});
+
+describe('o que atravessa a porcelana', () => {
+  it('as flechas do Arqueiro e, um pouco, a magia chegam menos a ela', () => {
+    const dealt = (classId: ClassId) => {
+      const { w, body } = fight();
+      w.player.classId = classId;
+      w.rng = () => 0.5;
+      return hitEnemy(w, body, 20, 'forca');
+    };
+    const full = dealt('espadachim');
+    for (const classId of ['mago', 'arqueiro'] as const) expect(dealt(classId) / full).toBeCloseTo(PUPPET.resist[classId], 2);
+  });
 });

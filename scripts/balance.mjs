@@ -134,6 +134,23 @@ function printMatches(results) {
   console.log();
 }
 
+/** No source should kill from more than half of the life in one blow. */
+function printBlows(results) {
+  const deaths = results.filter((r) => r.lastBlow);
+  const big = deaths.filter((r) => r.lastBlow.share > 0.5);
+  console.log(`\nDerrotas por um golpe só de mais de 50% da vida: ${big.length} de ${deaths.length}`);
+  const sources = [...new Set(results.flatMap((r) => Object.keys(r.blows)))].sort();
+  row(['fonte', 'maior golpe', 'derrotas', 'por golpe > 50%']);
+  for (const source of sources) {
+    row([
+      source,
+      `${Math.round(Math.max(...results.map((r) => r.blows[source] ?? 0)) * 100)}%`,
+      deaths.filter((r) => r.lastBlow.source === source).length,
+      big.filter((r) => r.lastBlow.source === source).length,
+    ]);
+  }
+}
+
 /** What a match leaves for the village: the economy is set by these. */
 function printGains(classes, results) {
   console.log('\nO que cada partida rende:');
@@ -215,6 +232,8 @@ function printSummary(classes, results, wins) {
     const lost = results.filter((r) => r.classId === classId && !r.won).map((r) => r.time);
     console.log(`  ${CLASSES[classId]}: ${spread(lost)}; antes de 4:00: ${lost.filter((t) => t < 240).length} de ${lost.length}`);
   }
+
+  printBlows(results);
 
   console.log('\nTempos: menor, do meio e maior. Metas:');
   console.log(`  derrota o Rei entre ${KING_WINS.join('% e ')}% das vezes que o encontra: ${beatenShares.every((s) => s >= KING_WINS[0] && s <= KING_WINS[1]) ? 'sim' : 'NÃO'}`);

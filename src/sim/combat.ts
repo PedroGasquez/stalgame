@@ -41,7 +41,9 @@ export function hitEnemy(w: World, e: Enemy, mult: number, stat: Stat, total?: n
   const roll = damageRoll(w, mult, stat);
   const dizzy =
     (e.kind === 'rei' && w.king?.move === 'tonto') || (e.kind === 'marionete' && w.puppet?.move === 'tonta');
-  const amount = dizzy ? Math.round(roll.amount * (e.kind === 'rei' ? KING : PUPPET).dizzy.damageTaken) : roll.amount;
+  const share = (dizzy ? (e.kind === 'rei' ? KING : PUPPET).dizzy.damageTaken : 1) *
+    (e.kind === 'marionete' ? PUPPET.resist[w.player.classId] : 1);
+  const amount = share === 1 ? roll.amount : Math.round(roll.amount * share);
   wound(w, e, amount, roll.crit, total);
   if (roll.crit) splash(w, e, amount);
   return amount;
@@ -124,12 +126,24 @@ export function damageTaken(w: World): number {
 }
 
 /** One blow on the hero, after every defence. contact: the touch of a creature, that the socks soften. */
-export function hurtHero(w: World, damage: number, contact = false): void {
+export function hurtHero(w: World, damage: number, contact = false, source = '?'): void {
   const { player } = w;
   if (player.hp <= 0) return;
   const amount = damage * damageTaken(w) * (contact ? 1 - bonus(player, 'contactGuard') : 1);
   player.hp = Math.max(0, player.hp - amount);
-  w.events.push({ type: 'playerHit', amount });
+  w.events.push({ type: 'playerHit', amount, source });
+}
+
+/**
+ * A blow of Dona Fiapo: a share of the maximum life, whatever the class. None lands right after another, so a
+ * moment of being caught is one mistake.
+ */
+export function hurtByHer(w: World, share: number, source: string): void {
+  if (w.herGrace > 1e-9) return;
+  const { maxHp, classId } = w.player;
+  w.herGrace = PUPPET.grace;
+  // hurtHero takes the class's defence off again.
+  hurtHero(w, (share * maxHp) / CLASSES[classId].damageTaken, false, source);
 }
 
 /** Multiplies the pace of the basic attack. */

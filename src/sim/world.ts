@@ -67,6 +67,7 @@ export function createWorld(seed: number, cards: CardId[] = [], gear?: Gear): Wo
     next: { valete: ENEMIES.valete.unlockAt, lebre: ENEMIES.lebre.unlockAt, sopeira: ENEMIES.sopeira.unlockAt, champion: CHAMPION.first, magnet: MAGNET.gap.from },
     champions: 0,
     push: null,
+    herGrace: 0,
     puppetStage: 'esperando',
     puppetFall: null,
     puppet: null,

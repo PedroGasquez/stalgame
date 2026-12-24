@@ -1,4 +1,4 @@
-import { hurtHero } from './combat';
+import { hurtByHer, hurtHero } from './combat';
 import {
   ARENA_RADIUS,
   CALM,
@@ -222,7 +222,8 @@ function lunge(w: World, e: Enemy, row: Enemy[], dt: number): void {
   if (off > (VALETE.width / 2) * (e.champion ? CHAMPION.size : 1)) return;
   for (const other of row) other.struck = true;
   e.contactTimer = CONTACT_COOLDOWN;
-  hurtHero(w, e.kind === 'valete' ? blow(w, e, VALETE.damage) : PUPPET.bind.damage);
+  if (e.kind === 'valete') hurtHero(w, blow(w, e, VALETE.damage), false, 'avanco');
+  else hurtByHer(w, PUPPET.bind.share, 'presas');
 }
 
 function updateRows(w: World, horde: Enemy[], dt: number): void {
@@ -296,7 +297,7 @@ function leap(w: World, e: Enemy, move: Vec, dt: number): void {
   if (e.left > EPSILON) return;
   setPhase(e, 'descansa', LEBRE.rest);
   w.events.push({ type: 'leapLand', enemyId: e.id, pos: { ...e.pos }, radius });
-  if (gapTo(e.pos, hero) <= radius) hurtHero(w, blow(w, e, LEBRE.damage));
+  if (gapTo(e.pos, hero) <= radius) hurtHero(w, blow(w, e, LEBRE.damage), false, 'salto');
 }
 
 /** Slow, and every so often it leaves a puddle where it is. */
@@ -323,7 +324,7 @@ function updatePuddles(w: World, dt: number): void {
   const hero = w.player.pos;
   if (!w.puddles.some((p) => p.left <= p.time - PUDDLE.arm && gapTo(p.pos, hero) <= p.radius)) return;
   w.puddleTimer = PUDDLE.every;
-  hurtHero(w, PUDDLE.damage * grown(w));
+  hurtHero(w, PUDDLE.damage * grown(w), false, 'poca');
 }
 
 /** In the air or on its lane, a creature is moved by nobody else. */
@@ -437,7 +438,7 @@ function touch(w: World, e: Enemy, dt: number): void {
   const distance = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
   if (distance > radiusOf(e) + HERO_RADIUS + CONTACT_SLACK) return;
   e.contactTimer = CONTACT_COOLDOWN;
-  hurtHero(w, blow(w, e, ENEMIES[e.kind].damage), true);
+  hurtHero(w, blow(w, e, ENEMIES[e.kind].damage), true, `toque:${e.kind}`);
 }
 
 /** Spawns, moves and separates the creatures, then applies contact damage. The bosses are left to their files. */

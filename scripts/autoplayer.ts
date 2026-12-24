@@ -89,6 +89,10 @@ export type Result = {
   champions: number;
   /** HP lost, in all. */
   hurt: number;
+  /** The biggest single blow of each source, as a share of the maximum life of that moment. */
+  blows: Record<string, number>;
+  /** The blow that killed, the same way, or null when it did not die. */
+  lastBlow: { source: string; share: number } | null;
 };
 
 const distance = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -288,6 +292,8 @@ export function playMatch(
   let decideAt = 0;
   const found: CardId[] = [];
   let hurt = 0;
+  const blows: Record<string, number> = {};
+  let lastBlow: Result['lastBlow'] = null;
   let puppetAt: number | null = null;
   let puppetEnd: number | null = null;
   let arrivedAt: number | null = null;
@@ -305,7 +311,14 @@ export function playMatch(
     // Left unseen, a match is the same as before there were items.
     if (!parcels) w.drops = w.drops.filter((d) => d.kind !== 'embrulho');
     for (const e of w.events) {
-      if (e.type === 'playerHit') hurt += e.amount;
+      if (e.type === 'playerHit') {
+        hurt += e.amount;
+        const source = e.source ?? '?';
+        const share = e.amount / w.player.maxHp;
+        blows[source] = Math.max(blows[source] ?? 0, share);
+        // The first that leaves no life is the one that killed.
+        if (w.player.hp <= 0) lastBlow ??= { source, share };
+      }
       if (e.type === 'puppetDefeated' || e.type === 'puppetLeaves') puppetEnd = w.time;
       if (e.type === 'cardFound') found.push(e.card);
       else if (e.type === 'parcelOpened') opened++;
@@ -334,5 +347,7 @@ export function playMatch(
     puppetFight: puppetAt === null ? null : (puppetEnd ?? w.time) - puppetAt,
     champions: w.champions,
     hurt,
+    blows,
+    lastBlow,
   };
 }

@@ -1,6 +1,6 @@
 // Dona Fiapo: the first boss, a creature of World.enemies moved by these rules instead of the horde's.
 import { cardOf } from './cards';
-import { hurtHero } from './combat';
+import { hurtByHer } from './combat';
 import { ARENA_RADIUS, CONTACT_COOLDOWN, DROPS, ENEMIES, HERO, HERO_RADIUS, PARCELS, PUPPET, SPAWN } from './data';
 import { dropItem } from './drops';
 import { aimLane, spawnEnemy } from './enemies';
@@ -47,7 +47,7 @@ function arrive(w: World, pos: Vec): void {
     boundLeft: 0,
   };
   w.events.push({ type: 'puppetArrive', pos: { ...pos } });
-  if (distance(pos, w.player.pos) <= PUPPET.fall.radius) hurtHero(w, PUPPET.fall.damage);
+  if (distance(pos, w.player.pos) <= PUPPET.fall.radius) hurtByHer(w, PUPPET.fall.share, 'quedaDela');
   start(w, e, 'anda');
 }
 
@@ -73,7 +73,7 @@ export function waysOut(threads: Thread[], hero: Vec): number {
     const angle = (i / WAYS) * Math.PI * 2;
     for (let far = 0.5; far <= reach; far += 0.25) {
       const p = { x: hero.x + Math.cos(angle) * far, z: hero.z + Math.sin(angle) * far };
-      if (Math.hypot(p.x, p.z) > ARENA_RADIUS || threads.some((thread) => onThread(thread, p, 0.15))) continue;
+      if (Math.hypot(p.x, p.z) > ARENA_RADIUS || threads.some((thread) => onThread(thread, p, 0.3))) continue;
       open++;
       break;
     }
@@ -187,7 +187,7 @@ function start(w: World, e: Enemy, move: PuppetMove, chase = false): void {
     w.events.push({ type: 'puppetThreads', phase: 'aim', lines: puppet.threads, time: puppet.time });
   } else if (move === 'corta') {
     w.events.push({ type: 'puppetThreads', phase: 'cut', lines: puppet.threads, time: puppet.time });
-    if (puppet.threads.some((thread) => onThread(thread, w.player.pos))) hurtHero(w, PUPPET.threads.damage);
+    if (puppet.threads.some((thread) => onThread(thread, w.player.pos))) hurtByHer(w, PUPPET.threads.share, 'fios');
   } else if (move === 'sobe') {
     const { radius, chase: again } = PUPPET.yank;
     puppet.lock = 0;
@@ -243,7 +243,7 @@ function finish(w: World, e: Enemy): void {
       e.pos = { ...puppet.target };
       w.events.push({ type: 'puppetFall', pos: { ...e.pos }, radius });
       e.contactTimer = CONTACT_COOLDOWN;
-      if (distance(e.pos, w.player.pos) <= radius) hurtHero(w, PUPPET.yank.damage);
+      if (distance(e.pos, w.player.pos) <= radius) hurtByHer(w, PUPPET.yank.share, 'puxao');
       if (puppet.again-- > 0) return start(w, e, 'sobe', true);
       return start(w, e, 'tonta');
     }
@@ -271,7 +271,7 @@ function touch(w: World, e: Enemy, dt: number): void {
   if (move === 'sobe' || move === 'tonta' || e.contactTimer > 0) return;
   if (distance(e.pos, w.player.pos) > RADIUS + HERO_RADIUS + 0.05) return;
   e.contactTimer = CONTACT_COOLDOWN;
-  hurtHero(w, ENEMIES.marionete.damage, true);
+  hurtByHer(w, PUPPET.touch, 'toqueDela');
 }
 
 /** Not beaten in time: her threads take her back, and there is no reward. */
@@ -311,6 +311,7 @@ function dropReward(w: World, at: Vec): void {
 
 /** Runs the warning, the fall and the fight, on every step. */
 export function updatePuppet(w: World, dt: number): void {
+  w.herGrace = Math.max(0, w.herGrace - dt);
   if (w.puppetStage === 'esperando') {
     // A clock that jumped past her time (tests) does not bring her.
     if (w.time < PUPPET.warnAt - EPSILON || w.time >= PUPPET.leaveAt) return;

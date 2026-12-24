@@ -371,7 +371,8 @@ export type GameEvent =
   /** Damage of one cast so far, each time it grows. castId tells casts apart. */
   | { type: 'castTotal'; castId: number; skill: ButtonSkillId; pos: Vec; total: number }
   | { type: 'pickup'; kind: Drop['kind']; value: number }
-  | { type: 'playerHit'; amount: number }
+  /** source: what hurt, for the measures of the balance. */
+  | { type: 'playerHit'; amount: number; source?: string }
   /** The Rei falls at pos in time seconds. */
   | { type: 'kingWarning'; pos: Vec; time: number }
   | { type: 'kingArrived'; pos: Vec }
@@ -443,6 +444,8 @@ export type World = {
   /** The push of a level up in progress, or about to start. */
   push: { left: number; started: boolean } | null;
   /** esperando, aviso, luta while puppet is set, then derrotada or recolhida (taken back by the threads). */
+  /** Seconds in which no blow of hers hurts, after one that landed. */
+  herGrace: number;
   puppetStage: 'esperando' | 'aviso' | 'luta' | 'derrotada' | 'recolhida';
   puppetFall: { pos: Vec; left: number } | null;
   puppet: Puppet | null;
