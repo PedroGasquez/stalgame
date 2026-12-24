@@ -1,0 +1,414 @@
+/*
+ * What is written over Vila Retalho: the purse, who is near, the windows of the services and the
+ * curtain between the places. Cloth, stitches and buttons come from hud.css, which is read first.
+ */
+
+/* What a notch takes from each side, for the badges that are drawn with the square. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+/* No z-index here: the curtain has to pass over #hud, and the panels of #hud over everything else. */
+#village { position: absolute; inset: 0; pointer-events: none; }
+#village :is(button, .v-layer) { pointer-events: auto; }
+
+/* The match is not there, only the panels that the village borrows. */
+.in-village :is(.vignette, .top, .skills, .king-bar, .hint, .notices, .toast, .found-card, .test-panel output) { display: none; }
+#app:has(> .in-village) > canvas.numbers { visibility: hidden; }
+/* The buttons of ?teste would cover the windows. */
+#app:has(.v-layer:not([hidden])) .test-panel { visibility: hidden; }
+
+/* ---- over the square: the purse, the keys and who is near ---- */
+
+.v-top {
+  position: absolute;
+  top: calc(var(--edge) + env(safe-area-inset-top));
+  right: calc(var(--edge) + env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.v-purse {
+  display: flex;
+  gap: 14px;
+  padding: 4px 14px 5px 9px;
+  border: 2px solid var(--ink);
+  border-radius: 13px;
+  background: var(--weave), var(--linen);
+  box-shadow: 0 3px 0 rgb(69 34 15 / 55%);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.v-purse > span { display: flex; align-items: center; gap: 6px; }
+.v-purse svg { width: 23px; height: 23px; }
+.patch { fill: #e0607c; stroke: var(--ink); stroke-width: 2.4; paint-order: stroke; overflow: visible; }
+
+.v-hint {
+  position: absolute;
+  bottom: 9%;
+  left: 50%;
+  width: max-content;
+  max-width: min(86vw, 560px);
+  margin: 0;
+  padding: 9px 18px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--weave), var(--linen);
+  box-shadow: 0 3px 0 rgb(69 34 15 / 45%);
+  text-align: center;
+  text-wrap: balance;
+  translate: -50%;
+  animation: v-hint 12s both;
+}
+.v-hint kbd { margin-right: 3px; }
+@keyframes v-hint {
+  0% { opacity: 0; }
+  4%, 94% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
+}
+/* It gives way to whoever is near, and to the windows. */
+.v-ui:has(:is(.v-prompt, .v-layer):not([hidden])) .v-hint { display: none; }
+
+.v-prompt {
+  position: absolute;
+  bottom: 11%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  translate: -50%;
+  animation: v-prompt 0.22s both;
+}
+/* A ribbon with the name, sewn to the button. */
+.v-name {
+  position: relative;
+  z-index: 1;
+  margin-bottom: -9px;
+  padding: 3px 22px 5px;
+  background: linear-gradient(#a8344b, #7c2136);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 50%, 100% 100%, 0 100%, 9px 50%);
+  color: #fff;
+  font-size: 16px;
+  line-height: 1.2;
+  text-shadow: 0 1px 1px #45101d;
+}
+.v-talk {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 156px;
+  min-height: 56px;
+  padding: 11px 26px 9px;
+  border: 3px solid var(--ink);
+  border-radius: 20px;
+  background: linear-gradient(#ffe07a, var(--sun) 60%, #f5ab25);
+  box-shadow: inset 0 3px 0 rgb(255 255 255 / 60%), 0 5px 0 var(--ink);
+  font-size: 21px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.v-talk:active { transform: translateY(5px); box-shadow: none; }
+@keyframes v-prompt { from { opacity: 0; transform: translateY(14px) scale(0.9); } }
+
+/* ---- windows ---- */
+
+.v-layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
+    calc(16px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  background: rgb(52 26 48 / 34%);
+}
+.v-window { width: min(100%, 450px); padding-bottom: 20px; animation: enter 0.26s both; }
+.v-window.wide { width: min(100%, 520px); }
+.v-window p { margin: 0 0 12px; text-wrap: balance; }
+.v-title { padding-inline: 58px; }
+.v-close {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 46px;
+  height: 46px;
+  padding: 0 0 4px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: #fff;
+  font-size: 32px;
+  line-height: 1;
+  text-shadow: 0 2px 0 rgb(0 20 30 / 55%);
+  cursor: pointer;
+}
+.v-close:hover { background: rgb(255 255 255 / 16%); }
+.v-close:focus-visible { outline-color: #fff; outline-offset: -4px; }
+.v-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 14px; margin-top: 16px; padding-bottom: 5px; }
+[data-window='menu'] .v-actions { display: grid; width: min(100%, 270px); margin-inline: auto; }
+:is(.v-main, .v-second):disabled { background: #dccba6; color: #6b4a2c; box-shadow: 0 3px 0 #8d6c48; filter: none; cursor: default; }
+
+/* Each service has the colour of its cloth on the ground. */
+[data-window='forja'] { --bar: #b5481f; --bar-deep: #7b2a12; }
+[data-window='atelie'] { --bar: #a83f68; --bar-deep: #6e2145; }
+[data-window='banca'] { --bar: #2c7d52; --bar-deep: #17523a; }
+[data-window='menu'], [data-window='conversa'] { --bar: #1c7a84; --bar-deep: #12525e; }
+
+/* On wide screens the services stand at the right: whoever attends is seen at the left. */
+@media (min-width: 900px) {
+  .v-layer:is([data-window='forja'], [data-window='atelie'], [data-window='banca']) { place-items: center end; padding-right: max(5vw, 24px); }
+}
+
+/* ---- conversation: low, so that the square is still seen ---- */
+
+.v-layer[data-window='conversa'] { place-items: end center; background: linear-gradient(transparent 52%, rgb(52 26 48 / 52%)); }
+[data-window='conversa'] .v-window { width: min(100%, 700px); padding-top: 12px; overflow: visible; }
+/* The name is a label pinned to the edge of the cloth. */
+[data-window='conversa'] .v-title {
+  width: max-content;
+  max-width: calc(100% - 70px);
+  margin: -34px 0 8px 2px;
+  padding: 6px 20px 7px;
+  border: 3px solid var(--ink);
+  border-radius: 13px;
+  font-size: 21px;
+}
+[data-window='conversa'] .v-close { color: var(--ink); text-shadow: none; }
+[data-window='conversa'] .v-close:hover { background: rgb(69 34 15 / 10%); }
+[data-window='conversa'] .v-close:focus-visible { outline-color: var(--teal); }
+.v-speech { display: flex; align-items: center; gap: 18px; min-height: 84px; text-align: left; }
+.v-face {
+  --hoop: 5px;
+  flex: none;
+  position: relative;
+  width: 104px;
+  height: 104px;
+  border: var(--hoop) solid #dda25a;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 6deg at 50% 78%, rgb(255 255 255 / 18%) 0 10deg, transparent 0 24deg) padding-box, linear-gradient(165deg, #ffdf9a, #e08a4a) padding-box;
+  box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 2px var(--ink), inset 0 5px 6px rgb(40 10 0 / 30%);
+}
+.v-face:empty { display: none; }
+.v-face :is(svg, img, canvas) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; clip-path: inset(-18px 0 0 round 0 0 50% 50%); }
+.v-window .v-line { flex: 1; margin: 0; padding-right: 34px; font-size: 19px; line-height: 1.36; text-wrap: pretty; }
+[data-window='conversa'] .v-actions { justify-content: flex-end; margin-top: 8px; }
+
+/* ---- forge: what there is, what comes, what it costs and what can go wrong, in this order ---- */
+
+.v-tabs { display: flex; justify-content: center; gap: 7px; margin-bottom: 10px; }
+.v-tabs button {
+  flex: 1 1 0;
+  max-width: 150px;
+  min-height: 46px;
+  padding: 3px 8px 4px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--linen-deep);
+  font-size: 15px;
+  cursor: pointer;
+}
+.v-tabs [aria-pressed='true'] { background: linear-gradient(#a8344b, #862238); color: #fff; text-shadow: 0 1px 1px #45101d; box-shadow: 0 3px 0 var(--ink); }
+.v-window .v-weapon { margin-bottom: 6px; font-size: 20px; }
+.v-levels { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 6px; font-size: 26px; }
+.v-now, .v-next {
+  display: grid;
+  place-items: center;
+  min-width: 84px;
+  height: 60px;
+  padding: 0 12px;
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  background: var(--linen-deep);
+  font-size: 30px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.v-next { background: linear-gradient(#ffe88f, #ffc02e); box-shadow: 0 0 0 4px #fff3bf, 0 0 18px 6px rgb(255 190 50 / 65%); }
+.v-window .v-gain { margin-bottom: 12px; font-size: 16px; }
+.v-price { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
+.v-price div { padding: 7px 8px 9px; border: 2px dashed #b98b4a; border-radius: 14px; background: var(--linen-deep); }
+.v-price dt { font-size: 13px; color: var(--faded); }
+.v-price dd { margin: 0; font-size: 17px; line-height: 1.2; font-variant-numeric: tabular-nums; text-wrap: balance; }
+/* The share of the band that is filled is the chance. */
+.v-window .v-chance {
+  margin-bottom: 8px;
+  padding: 7px 12px 8px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: linear-gradient(90deg, #b7d976 var(--chance, 100%), #f3b8a2 0);
+  font-size: 17px;
+}
+.v-window .v-risk { margin-bottom: 0; font-size: 14px; line-height: 1.3; }
+.v-window .v-missing { margin: 10px 0 0; padding: 6px 12px 7px; border: 2px dashed var(--poppy); border-radius: 12px; background: #ffe6d8; color: #8c2214; font-size: 15px; }
+
+/* The blows and what they gave: the window goes down and leaves the anvil in sight. */
+.v-layer.striking, .v-layer:has(.v-outcome) { place-items: end center; padding-right: calc(12px + env(safe-area-inset-right)); background: none; }
+.striking .v-window { width: min(100%, 330px); padding: 14px 20px 13px; animation: none; }
+.v-strikes { display: flex; justify-content: center; gap: 16px; }
+.v-strikes i { width: 30px; height: 30px; border: 3px solid var(--ink); border-radius: 50%; background: var(--linen-deep); }
+.v-strikes .on { background: radial-gradient(circle at 40% 34%, #fff2b0, #ff9a2e 62%, #e4551b); animation: v-strike 0.3s; }
+@keyframes v-strike { from { transform: scale(1.45); } }
+.v-window .v-skip { margin: 11px 0 0; font-size: 14px; color: var(--faded); }
+.v-window .v-outcome { margin-bottom: 0; font-size: 20px; line-height: 1.25; }
+.v-outcome.success { color: #2f5f17; }
+.v-outcome.failure { color: #8c2214; }
+[data-window='forja']:has(.success) { --bar: #a5680a; --bar-deep: #7c4a06; }
+[data-window='forja']:has(.failure) { --bar: #5d62a6; --bar-deep: #343a74; }
+
+/* ---- atelier: four pockets, two of them to be sewn ---- */
+
+.v-places { display: flex; justify-content: center; gap: 12px; margin: 2px 0 14px; }
+.v-place {
+  display: grid;
+  place-items: center;
+  width: 74px;
+  height: 80px;
+  border: 3px solid var(--ink);
+  border-radius: 9px 9px 26px 26px;
+  outline: 2px dashed rgb(255 244 218 / 80%);
+  outline-offset: -9px;
+  background: linear-gradient(rgb(255 244 218 / 40%) 0 3px, transparent 3px) #1c7a84;
+  color: #fff;
+  font-size: 25px;
+  text-shadow: 0 1px 2px var(--teal-deep), 0 0 3px var(--teal-deep);
+}
+.v-place.unsewn { border-style: dashed; border-color: #96703f; outline: 0; background: var(--linen-deep); color: var(--faded); text-shadow: none; }
+
+/* ---- stall: the spare cards, one by one or all of them ---- */
+
+.v-window .v-have { font-size: 16px; }
+/* The list rolls. What all of it is worth, and the button, stay in sight. */
+.v-window:has(.v-cards) { display: flex; flex-direction: column; overflow: hidden; }
+.v-window:has(.v-cards) > * { flex: none; }
+.v-window > .v-cards { flex: 0 1 auto; }
+.v-cards { display: grid; gap: 8px; min-height: 0; margin: 0 -10px 12px; padding: 0 10px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #b98b4a transparent; list-style: none; }
+.v-card {
+  display: grid;
+  grid-template: 'art name one' auto 'art count one' auto / 54px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 12px;
+  padding: 7px 10px 7px 8px;
+  border: 2px dashed #b98b4a;
+  border-radius: 14px;
+  background: var(--linen-deep);
+  text-align: left;
+}
+.v-card .art { grid-area: art; }
+.v-card strong { grid-area: name; align-self: end; font-size: 16px; line-height: 1.15; }
+.v-count { grid-area: count; align-self: start; font-size: 13px; line-height: 1.25; color: var(--faded); text-wrap: balance; }
+.v-one {
+  grid-area: one;
+  min-width: 84px;
+  min-height: 46px;
+  padding: 4px 12px 6px;
+  border: 2px solid var(--ink);
+  border-radius: 13px;
+  background: #1c7a84;
+  color: #fff;
+  font-size: 14px;
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+}
+.v-one:active { transform: translateY(3px); box-shadow: none; }
+.v-window .v-total { margin-bottom: 0; font-size: 16px; }
+.v-window.confirming .v-total { padding: 10px 12px; border: 2px dashed var(--poppy); border-radius: 14px; background: #ffe6d8; font-size: 17px; }
+
+/* ---- the curtain: two halves of dark cloth that meet in the middle of the screen ---- */
+
+.v-curtain { position: absolute; inset: 0; z-index: 5; overflow: hidden; visibility: hidden; transition: visibility 0s 0.32s; }
+.v-curtain::before, .v-curtain::after {
+  content: '';
+  position: absolute;
+  inset: -2px 50% -2px -2px;
+  border-right: 3px solid #1c0d18;
+  background:
+    repeating-linear-gradient(transparent 0 12px, #e9b665 12px 26px) calc(100% - 11px) 0 / 3px 100% no-repeat,
+    repeating-linear-gradient(90deg, rgb(0 0 0 / 26%) 0 1px, transparent 26px 60px),
+    linear-gradient(#5a2a4c, #351a36);
+  transform: translateX(-102%);
+  transition: transform 0.32s cubic-bezier(0.5, 0, 0.3, 1);
+}
+.v-curtain::after { transform: translateX(102%) scaleX(-1); inset: -2px -2px -2px 50%; }
+.v-curtain.closed { visibility: visible; pointer-events: auto; transition: none; }
+.v-curtain.closed::before { transform: none; }
+.v-curtain.closed::after { transform: scaleX(-1); }
+
+/* ---- touch devices and narrow screens ---- */
+
+@media (pointer: coarse) {
+  .v-talk kbd { display: none; }
+  /* Where the thumb already rests, on the side of the skills. */
+  .v-prompt { right: calc(18px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); left: auto; translate: none; }
+  .v-talk { min-width: 172px; min-height: 74px; font-size: 24px; }
+  .v-name { font-size: 18px; }
+  .v-hint { bottom: calc(20px + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 700px) {
+  .v-purse { gap: 10px; padding: 3px 11px 4px 7px; font-size: 17px; }
+  .v-window .v-line { padding-right: 0; font-size: 17px; }
+  .v-speech { gap: 13px; }
+  .v-face { width: 84px; height: 84px; }
+  .v-place { width: 64px; }
+  .v-title { padding-inline: 54px; }
+  [data-window='conversa'] .v-title { margin-left: 0; font-size: 19px; }
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+  /* The window comes from below and whoever attends stays in sight. */
+  .v-layer:not([data-window='menu']) { place-items: end center; }
+  .v-actions > * { flex: 1 1 auto; padding-inline: 16px; }
+  .v-price dd { font-size: 15px; }
+  /* Seu Retrós stays in sight over his cards. */
+  .v-window:has(.v-cards) { max-height: 61dvh; }
+}
+
+@media (max-height: 480px) {
+  .v-layer { padding-block: calc(8px + env(safe-area-inset-top)) calc(11px + env(safe-area-inset-bottom)); }
+  .v-window { padding-bottom: 12px; }
+  .v-window p { margin-bottom: 7px; }
+  .v-close { top: 0; height: 44px; }
+  .v-actions { margin-top: 9px; }
+  [data-window='menu'] .v-window { width: min(100%, 540px); }
+  [data-window='menu'] .v-actions { grid-auto-flow: column; grid-auto-columns: 1fr; width: auto; }
+  [data-window='menu'] .v-actions > * { padding-inline: 8px; white-space: nowrap; }
+  .v-talk { min-height: 64px; }
+  /* The weapon and the levels at the left, the price and the risk at the right. */
+  .v-window.wide:has(:is(.v-price, .v-cards)) { width: min(100%, 660px); }
+  .v-price dd { font-size: 14px; }
+  [data-window='forja'] .v-window:has(.v-price) { display: grid; grid-template-columns: 1fr 1.25fr; align-items: center; column-gap: 18px; }
+  [data-window='forja'] .v-window:has(.v-price) > :is(.v-title, .v-tabs, .v-missing) { grid-column: 1 / -1; }
+  [data-window='forja'] .v-window:has(.v-price) > :is(.v-weapon, .v-levels, .v-gain) { grid-column: 1; }
+  [data-window='forja'] .v-window:has(.v-price) > .v-price { grid-area: 3 / 2; margin: 0; }
+  [data-window='forja'] .v-window:has(.v-price) > .v-chance { grid-area: 4 / 2; margin: 0; }
+  [data-window='forja'] .v-window:has(.v-price) > .v-risk { grid-area: 5 / 2; }
+  [data-window='forja'] .v-window:has(.v-price) > .v-actions { grid-column: 1 / -1; margin-top: 4px; }
+  .v-tabs { margin-bottom: 6px; }
+  .v-tabs button { min-height: 44px; }
+  .v-now, .v-next { height: 48px; font-size: 26px; }
+  .v-window .v-missing { margin-top: 4px; padding-block: 3px 4px; }
+  .v-place { height: 64px; }
+  .v-places { margin-bottom: 8px; }
+  .v-cards { grid-template-columns: 1fr 1fr; }
+  .v-card { grid-template-columns: 42px minmax(0, 1fr) auto; gap: 0 8px; padding: 5px 7px; }
+  .v-one { min-width: 74px; padding-inline: 6px; }
+  .v-speech { min-height: 64px; }
+  .v-face { width: 72px; height: 72px; }
+}
+
+/* ---- less light and less movement ---- */
+
+#app:has(> .less-glow) .v-next { box-shadow: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .v-window, .v-prompt { animation: fade-in 0.2s both; }
+  .v-strikes .on { animation: none; }
+  .v-curtain { visibility: visible; opacity: 0; transition: opacity 0.3s; }
+  .v-curtain.closed { opacity: 1; transition: opacity 0.3s; }
+  .v-curtain::before, .v-curtain::after { transform: none; transition: none; }
+  .v-curtain::after { transform: scaleX(-1); }
+}

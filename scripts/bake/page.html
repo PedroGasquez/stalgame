@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Fotografia de sprites</title>
+<script type="module">
+  // The bake itself, opened by ../bake-sprites.mjs in a hidden Chromium.
+  import { inRows } from './layout.mjs';
+  import { RECIPES } from './recipes.mjs';
+  import { Studio } from './studio.mjs';
+  import { encodeWebp } from './webp.mjs';
+
+  const QUALITY = 0.9;
+
+  const toBase64 = (bytes) =>
+    new Promise((done) => {
+      const reader = new FileReader();
+      reader.onload = () => done(reader.result.slice(reader.result.indexOf(',') + 1));
+      reader.readAsDataURL(new Blob([bytes]));
+    });
+
+  /** The sheets of one character, one at a time: only one is in memory. */
+  window.bake = async (name) => {
+    const studio = new Studio();
+    const sheets = await RECIPES[name]();
+    let next = 0;
+    window.nextSheet = async () => {
+      if (next === sheets.length) return null;
+      const { name: file, subject, quality = QUALITY, columns, alone, ...options } = sheets[next++];
+      let { sheet, pixels, width, height } = studio.photograph(await subject(), options);
+      if (columns) {
+        const { size } = options;
+        const { rows, pixels: wrapped } = inRows(pixels, size, sheet.frames, columns);
+        [pixels, width, height] = [wrapped, columns * size, rows * size];
+        Object.assign(sheet, { frames: columns, directions: rows });
+      }
+      // A picture for the page needs nobody to say how to read it.
+      return { file, sheet: alone ? null : sheet, width, height, webp: await toBase64(await encodeWebp(pixels, width, height, quality)) };
+    };
+  };
+  window.characters = Object.keys(RECIPES);
+</script>
