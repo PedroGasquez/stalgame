@@ -288,7 +288,7 @@ export const ITEMS: Record<ItemId, { place: ItemPlace; levels: [ItemEffect, Item
       { critChance: 0.04, lupa: { radius: 1.8, share: 0.3, most: 3 } },
     ],
   },
-  coleteAcolchoado: { place: 'corpo', levels: [{ maxHp: 20 }, { maxHp: 35 }, { maxHp: 50 }] },
+  coleteAcolchoado: { place: 'corpo', levels: [{ maxHp: 15 }, { maxHp: 27 }, { maxHp: 40 }] },
   capaDeCortina: { place: 'corpo', levels: [{ moveSpeed: 0.06 }, { moveSpeed: 0.09 }, { moveSpeed: 0.12 }] },
   aventalDeBolsos: { place: 'corpo', levels: [{ recharge: 0.3 }, { recharge: 0.45 }, { recharge: 0.6 }] },
   luvasDeForno: { place: 'maos', levels: [{ damage: 0.05 }, { damage: 0.08 }, { damage: 0.11 }] },
@@ -305,13 +305,13 @@ export const ITEMS: Record<ItemId, { place: ItemPlace; levels: [ItemEffect, Item
     ],
   },
   botaoDaSorte: { place: 'amuleto', levels: [{ critChance: 0.05 }, { critChance: 0.08 }, { critChance: 0.11 }] },
-  relogioDeBolso: { place: 'amuleto', levels: [{ haste: 0.06 }, { haste: 0.1 }, { haste: 0.14 }] },
+  relogioDeBolso: { place: 'amuleto', levels: [{ haste: 0.05 }, { haste: 0.09 }, { haste: 0.13 }] },
   agulhaDourada: {
     place: 'amuleto',
     levels: [
-      { needle: { kills: 10, radius: 2, mult: 0.5 } },
-      { needle: { kills: 10, radius: 2.3, mult: 0.65 } },
-      { needle: { kills: 10, radius: 2.6, mult: 0.8 } },
+      { needle: { kills: 10, radius: 1.6, mult: 0.18 } },
+      { needle: { kills: 10, radius: 1.8, mult: 0.23 } },
+      { needle: { kills: 10, radius: 2, mult: 0.28 } },
     ],
   },
 };
