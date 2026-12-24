@@ -165,7 +165,7 @@ Depois de cair sobre a sombra ela fica 2 s **tonta** e leva 50% a mais de dano. 
 
 ### O Rei Guarda-Roupa
 
-Aos 7:50 o campo escurece um pouco e batem na madeira: o Rei Guarda-Roupa está chegando. Aos 8:00 ele cai do céu perto do herói, em cima da marca que aparece no chão. A barra dele fica no alto, com uma marca na metade, e uma seta na borda mostra para onde ele está quando sai da tela. Enquanto ele vive chegam menos criaturas.
+Aos 7:50 o campo escurece um pouco e batem na madeira: o Rei Guarda-Roupa está chegando. Aos 8:00 ele cai do céu perto do herói, em cima da marca que aparece no chão. A vida dele aparece numa linha fina no pé da tela, com o rosto dele e uma marca na metade, e uma seta na borda mostra para onde ele está quando sai da tela. Enquanto ele vive chegam menos criaturas.
 
 | Golpe | Aviso | Como escapar |
 |---|---|---|
