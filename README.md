@@ -251,10 +251,10 @@ Todos os números ficam em `src/sim/data.ts`. Valores finais desta etapa:
 | | Valor |
 |---|---|
 | Herói | 110 de vida, velocidade 5,1 |
-| Bulim (desde o início) | 10 de vida, 4 de dano, 3 de XP |
-| Novelo (desde 1 min) | 10 de vida, 4 de dano, 3 de XP |
-| Relojim (desde 3 min) | 45 de vida, 10 de dano, 8 de XP |
-| Vida das criaturas | x1,38 por minuto |
+| Bulim (desde o início) | 10 de vida, 4,5 de dano, 3 de XP |
+| Novelo (desde 1 min) | 10 de vida, 4,5 de dano, 3 de XP |
+| Relojim (desde 3 min) | 45 de vida, 11 de dano, 8 de XP |
+| Vida das criaturas | x1,39 por minuto |
 | Criaturas por segundo | 0,4 no início, +1,2 por minuto, até 300 vivas |
 | Dano do herói | 12, x1,2 por nível de base e +10% por ponto do atributo |
 | Crítico | 5% +1% por Sorte, dano em dobro |
@@ -262,64 +262,67 @@ Todos os números ficam em `src/sim/data.ts`. Valores finais desta etapa:
 | Ímã de itens | 3 un |
 | Vagalumes | alcançam 1,4 un além do corpo da criatura |
 | Círculo de Velas | empurra 0,4 un por golpe |
-| Rei Guarda-Roupa (às 8:00) | 65.000 de vida, 400 de XP; toque 12, queda 20, investida 30, cabide 18 |
+| Rei Guarda-Roupa (às 8:00) | 100.000 de vida, 400 de XP; toque 12, queda 20, investida 30, cabide 18 |
 | Invocação do Rei | 6 Novelos, 9 na fúria |
 | Carta Rei Guarda-Roupa | 12% menos dano; cai em 20% das derrotas dele |
+| Espadachim | recebe 55% do dano de contato |
+| Embrulhos | o primeiro entre 1:00 e 2:10, os outros de 105 a 150 s depois do anterior, até 5 da horda, mais 1 do Rei |
 
-O jogador automático mantém distância das criaturas (o Espadachim chega perto o bastante para cortar), recolhe itens quando está livre, escolhe os reforços ao acaso e usa as skills assim que ficam prontas. Do Rei, ele sai da faixa e dos círculos depois de um tempo de reação (0,2 a 0,4 s), bate quando ele está tonto e não se afasta além do alcance.
+O jogador automático mantém distância das criaturas (o Espadachim chega perto o bastante para cortar), recolhe itens quando está livre, vai atrás de cartas e embrulhos, escolhe o item que mais serve à classe (melhorar o que tem conta), escolhe os reforços ao acaso e usa as skills assim que ficam prontas. Do Rei, ele sai da faixa e dos círculos depois de um tempo de reação (0,2 a 0,4 s), bate quando ele está tonto e não se afasta além do alcance.
 
-Sem cartas encaixadas, em 80 partidas por classe com sementes que não serviram ao ajuste (2001 a 2080):
+Os itens deixam o herói bem mais forte, então as criaturas ficaram mais duras para compensar. Sem cartas nem forja, com os embrulhos, em 48 partidas por classe com sementes que não serviram ao ajuste (12001 a 12048):
 
-| Classe | Vitórias | Chegaram ao Rei | Derrotaram o Rei | Luta vencida (a do meio de cada grupo de 16) |
+| Classe | Vitórias | Chegaram ao Rei | Derrotaram o Rei | Luta vencida (a do meio) |
 |---|---|---|---|---|
-| Espadachim | 32 de 80 (40%) | 66 | 40 de 66 (61%) | 53 a 60 s |
-| Mago | 31 de 80 (39%) | 49 | 37 de 49 (76%) | 57 a 77 s |
-| Arqueiro | 27 de 80 (34%) | 60 | 49 de 60 (82%) | 39 a 48 s |
+| Espadachim | 17 de 48 (35%) | 41 | 19 de 41 (46%) | 77 s |
+| Mago | 26 de 48 (54%) | 38 | 25 de 38 (66%) | 81 s |
+| Arqueiro | 26 de 48 (54%) | 37 | 29 de 37 (78%) | 57 s |
 
-As metas são:
+- 20% a 60% de vitórias em cada classe, com no máximo 20 pontos entre elas: cumprida (19 pontos, no limite).
+- derrotar o Rei em 40% a 80% das vezes que o encontra: cumprida.
+- luta de 30 a 80 s: **não se cumpre por inteiro**. Só 48 das 73 lutas vencidas ficam nesse intervalo, a do meio dura 74 s e a mais longa, 114 s. O Rei ganhou vida para não cair sempre diante de um herói com itens.
+- embrulhos: 4,4 caem por partida (5 ou 6 nas vitórias), o primeiro entre 1:00 e 2:10, e nenhuma partida ficou sem.
 
-- 20% a 60% de vitórias em cada classe, sem cartas, com no máximo 20 pontos entre elas: cumprida no conjunto (6 pontos). Em grupos de 16 partidas a diferença passa de 20 pontos em três dos cinco.
-- derrotar o Rei em 40% a 80% das vezes que o encontra: cumprida com o Espadachim e o Mago; o **Arqueiro passa do teto (82%)**, porque o jogador automático nunca é acertado pela investida e quase nunca pelos cabides, e à distância quase só a horda o ameaça.
-- luta de 30 a 80 s: 111 das 126 lutas vencidas, com a do meio em uns 54 s.
+O nível de classe 10 chega entre 1:58 e 2:59, e o 15, por volta de 4:10.
 
-O nível de classe 10 chega entre 1:55 e 2:51, e o 15, por volta de 4:10.
+**Cada item sozinho.** A meta é nenhum somar mais de cerca de 15 pontos de vitórias. Cada um foi posto no herói no nível 2 desde o começo, sem embrulhos e com armas +6 (para a base não ficar perto de zero), em 30 partidas por classe (14001 a 14030). Base sem item: 49%.
 
-Com 2 cartas já encaixadas, nenhuma classe deve passar de cerca de 80% de vitórias. Os pares com a Carta Rei Guarda-Roupa, em 12 partidas por classe (sementes 1101 a 1112, uma amostra pequena):
-
-| Carta Rei com | Espadachim | Mago | Arqueiro |
+| Item | Pontos a mais | Item | Pontos a mais |
 |---|---|---|---|
-| Bulim | 58% | 58% | 50% |
-| Bulim Dourado | 58% | 58% | 58% |
-| Novelo | 58% | 67% | 17% |
-| Novelo Dourado | 50% | 50% | 50% |
-| Relojim | 50% | 33% | 33% |
-| Relojim Dourado | 33% | 58% | 33% |
+| Chapéu de Dedal | +10 | Dedeiras | +7 |
+| Touca de Dormir | +11 | Luva de Ímã | +17 |
+| Óculos de Lupa | +11 | Botas de Feltro | +7 |
+| Colete Acolchoado | +17 | Meias Grossas | +17 |
+| Capa de Cortina | +5 | Patins de Carretel | +14 |
+| Avental de Bolsos | +13 | Botão da Sorte | +2 |
+| Luvas de Forno | +7 | Relógio de Bolso | +17 |
+| | | Agulha Dourada | +10 |
 
-Os outros pares foram medidos antes de o Rei existir. Os dois mais fortes, medidos de novo com ele em 32 partidas por classe (1101 a 1132), ficaram em 56%, 50% e 50% (Bulim Dourado e Novelo Dourado) e em 56%, 50% e 44% (Bulim e Novelo Dourado). Os 11 mais fortes, então, em 80 partidas por classe (sementes 1101 a 1180):
+Com 90 partidas de cada lado, a margem é de uns 10 pontos. O nível 3 não foi medido sozinho.
+
+Com 2 cartas já encaixadas, nenhuma classe deve passar de cerca de 80% de vitórias. Os pares mais fortes de antes, medidos de novo com os itens em 30 partidas por classe (15001 a 15030):
 
 | Cartas | Espadachim | Mago | Arqueiro |
 |---|---|---|---|
-| Bulim Dourado e Novelo Dourado | 79% | 44% | 53% |
-| Bulim e Novelo Dourado | 74% | 43% | 51% |
-| Bulim Dourado e Relojim | 71% | 53% | 49% |
-| Novelo Dourado e Relojim | 71% | 53% | 53% |
-| Bulim e Relojim | 70% | 51% | 53% |
-| Bulim Dourado e Novelo | 61% | 45% | 38% |
-| Bulim e Bulim | 60% | 44% | 53% |
-| Bulim Dourado e Relojim Dourado | 59% | 44% | 49% |
-| Novelo Dourado e Novelo Dourado | 55% | 53% | 55% |
-| Novelo Dourado e Relojim Dourado | 46% | 40% | 35% |
-| Relojim e Relojim | 43% | 46% | 36% |
+| Bulim Dourado e Novelo Dourado | 60% | 50% | 77% |
+| Bulim e Novelo Dourado | 57% | 50% | 73% |
+| Bulim Dourado e Relojim | 47% | 40% | 57% |
+| Novelo Dourado e Relojim | 40% | 60% | 57% |
+| Bulim e Relojim | 43% | 40% | 50% |
+| Rei e Bulim | 70% | 43% | 73% |
+| Rei e Bulim Dourado | 70% | 43% | 73% |
 
-Bulim Dourado repetido, em outras 80 partidas das mesmas sementes: 73%, 45% e 55%. Os outros pares foram vistos só em uma busca curta (8 partidas por classe), sem sinal de passar do limite. O Relojim Dourado é a dourada mais fraca: o par com o Novelo Dourado fica abaixo de vários pares comuns.
+Os outros pares não foram medidos de novo.
 
-Para repetir: `npm run balance -- 801 840`, ou com cartas, `npm run balance -- 1101 1120 cartas=bulim,relojim`.
+O custo: com 300 criaturas vivas, os cinco itens especiais ao mesmo tempo (um em cada lugar) levam o passo da simulação de cerca de 0,31 para 0,37 ms, em média, numa máquina sem placa de vídeo.
+
+Para repetir: `npm run balance -- 12001 12048`, com um item só `npm run balance -- 14001 14030 armas=6 itens=meiasGrossas:2`, sem embrulhos `embrulhos=nao`, ou com cartas, `npm run balance -- 15001 15030 cartas=bulim,relojim`.
 
 Uma pessoa joga diferente do jogador automático, então a dificuldade ainda precisa ser sentida jogando.
 
 ### A vila: preços e força
 
-Sem nada comprado a partida é a mesma de antes da vila, passo a passo (`tests/gear.test.ts` compara com números tirados antes dela).
+Sem nada comprado e sem pegar embrulho, os itens não mudam a partida: isso foi conferido passo a passo com os números de antes deles, e `tests/gear.test.ts` guarda agora os das criaturas atuais.
 
 Cada nível de arma dá 5% a mais de dano. Uma partida rende ao jogador automático entre 500 e 1.000 de sucata (mais com arma melhor; o Mago é o que menos junta) e, em cartas repetidas, uns 4 a 7 retalhos.
 
@@ -336,21 +339,20 @@ Cada nível de arma dá 5% a mais de dano. Uma partida rende ao jogador automát
 | +9 | 45% | 900 | 3 | 8 | 7.090 | 17 | 18.290 | 34 |
 | +10 | 40% | 900 | 4 | 15 | 12.885 | 36 | 31.174 | 70 |
 
-"Esperado" conta as falhas: o preço é pago do mesmo jeito e o nível perdido precisa ser refeito. Com os dois lugares de carta (2.400 de sucata e 25 retalhos), uma classe completa sai em média por 33.600 de sucata e 95 retalhos, o que dá de 34 a 42 partidas conforme a classe. A primeira melhoria cabe na primeira partida e o +4 leva 3 ou 4. Os retalhos sobram antes da sucata. A sorte pesa: em cada dez jogadores, um chega ao +10 gastando até 10.400 de sucata, a metade com até 24.200 e nove com até 61.450 (mais de 70 partidas), sem contar os lugares.
+"Esperado" conta as falhas: o preço é pago do mesmo jeito e o nível perdido precisa ser refeito. Com os dois lugares de carta (2.400 de sucata e 25 retalhos), uma classe completa sai em média por 33.600 de sucata e 95 retalhos, o que dá de 35 a 47 partidas conforme a classe e a arma. A primeira melhoria cabe na primeira partida e o +4 leva 3 ou 4. Os retalhos sobram antes da sucata. A sorte pesa: em cada dez jogadores, um chega ao +10 gastando até 10.400 de sucata, a metade com até 24.200 e nove com até 61.450 (mais de 70 partidas), sem contar os lugares.
 
-Vitórias medidas com sementes que não serviram ao ajuste:
+Vitórias medidas com os itens, em 40 partidas por classe com sementes que não serviram ao ajuste (13001 a 13040):
 
 | Condição | Espadachim | Mago | Arqueiro | Meta |
 |---|---|---|---|---|
-| +0, sem cartas (3001 a 3024) | 33% | 29% | 25% | 20% a 60% |
-| +4, sem cartas (2001 a 2024 e 3101 a 3124) | 60% | 67% | 69% | 55% a 80% |
-| +4, com Bulim e Relojim (3301 a 3320) | **90%** | 60% | 55% | 55% a 80% |
-| +10, Bulim Dourado, Novelo Dourado, Relojim Dourado e Rei (2101 a 2120 e 3201 a 3224) | **98%** | 84% | 93% | até uns 95% |
-| +10, Bulim, Novelo, Relojim e Relojim Dourado (3401 a 3420) | 90% | 75% | 85% | até uns 95% |
+| +4, sem cartas | 60% | 57% | 65% | 55% a 80% |
+| +4, com Bulim e Relojim | 70% | 60% | **83%** | 55% a 80% |
+| +0, Bulim Dourado, Novelo Dourado, Relojim Dourado e Rei | 78% | 55% | 75% | até uns 90% |
+| +10, as mesmas quatro cartas | **98%** | 68% | 88% | até uns 95% |
 
-O que não se cumpre: o **Espadachim passa das metas com cartas de defesa**. Ele já vence 95% com +0 e as quatro melhores cartas (20 partidas), então não é o nível da arma que o leva lá; mudar as cartas mudaria também o jogo sem a vila. E com arma melhor o jogador automático derrota o Rei quase sempre (de 80% a 100%).
+O que não se cumpre: o Espadachim com +10 e as quatro melhores cartas quase sempre vence (39 de 40), e o Arqueiro com +4 e duas cartas passa um pouco do teto.
 
-Para repetir: `npm run balance -- 3101 3124 armas=4`, ou `npm run balance -- 3201 3224 armas=10 espacos=4 cartas=bulimDourado,noveloDourado,relojimDourado,rei`.
+Para repetir: `npm run balance -- 13001 13040 armas=4`, ou `npm run balance -- 13001 13040 armas=10 espacos=4 cartas=bulimDourado,noveloDourado,relojimDourado,rei`.
 
 ## Créditos
 
