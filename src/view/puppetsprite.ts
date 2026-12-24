@@ -25,10 +25,10 @@ const NAMES = Object.keys(PICTURES) as PuppetSheet[];
 export const PUPPET_SHEETS = { anda: walkSheet, manca: limpSheet, cena: sceneSheet } as unknown as Record<PuppetSheet, PuppetTold>;
 
 /** The lowest point of her pictures, and how high they are over it. */
-const FLOOR = -0.6;
-const HEIGHT = 4.4;
+const FLOOR = -0.78;
+const HEIGHT = 5.7;
 /** Of the picture, over her ground: around here she swings, as her threads are so long. */
-const PIVOT = 8.5;
+const PIVOT = 10;
 /** Her hips and what is above them move as one; from there to the ground, less and less. */
 const HIPS = 0.55;
 const BODY: Bend<Record<string, THREE.IUniform>> = { floor: FLOOR, height: HEIGHT, weigh: `min(1.0, high / ${HIPS.toFixed(2)})`, rows: 8 };

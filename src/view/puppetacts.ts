@@ -58,19 +58,19 @@ export type PuppetAct = {
 };
 
 /** Her height, and the ground she covers with two steps: STRIDE in scripts/bake/marionete.mjs, for that height. */
-export const PUPPET_TALL = 4.3;
+export const PUPPET_TALL = 5.6;
 export const PUPPET_STRIDE = 0.68 * PUPPET_TALL;
 const STEPS = 8;
-/** Height at which she is out of the picture, wherever she is. */
-export const UNSEEN = 14;
+/** Height at which she is out of the picture, wherever she is, also on a phone held upright. */
+export const UNSEEN = 22;
 /** Seconds that she takes to fall from there. */
-export const PLUNGE = 0.34;
+export const PLUNGE = 0.42;
 /** Seconds that she takes to come down before the fight, and at which of them she wakes up and is let go. */
 export const DESCENT = 3.4;
 const WAKES = DESCENT - 0.62;
 const DROPPED = DESCENT - 0.2;
 /** How high she hangs before that. */
-const HUNG = 1.7;
+const HUNG = 2.1;
 /** Seconds folded where she fell, before she is pulled up or gets tangled. */
 export const FOLDED = 0.2;
 /** Seconds that her defeat takes, when each of her threads snaps, and when she is a heap on the ground. */
@@ -90,7 +90,7 @@ const ease = (t: number) => t * t * (3 - 2 * t);
 const either = <T>(age: number, beat: number, ...pictures: T[]): T => pictures[Math.floor(Math.max(0, age) / beat) % pictures.length];
 
 /** Pulled up: at once, and faster and faster. */
-const risen = (age: number) => 0.25 * clamp01(age / 0.05) + 44 * Math.max(0, age) ** 2;
+const risen = (age: number) => 0.3 * clamp01(age / 0.05) + 72 * Math.max(0, age) ** 2;
 /** Height from which she still falls, that many seconds before the ground. */
 export const falls = (left: number) => UNSEEN * (1 - (1 - clamp01(left / PLUNGE)) ** 2);
 /** What is left of the spring of something that was just stopped, going from 1 through 0 and back. */
@@ -134,7 +134,7 @@ export function puppetAct(pose: PuppetPose): PuppetAct {
       if (left < PLUNGE) return blow('cai', { high: falls(left), tall: 1.05, threads: held.map((thread) => thread && 0.35) });
       const since = fallen < age + FOLDED ? fallen - FOLDED * 0.6 : age;
       const high = Math.min(UNSEEN, risen(since));
-      return blow(high < 3 ? 'puxada' : 'pende', { high, swing: 0.05 * Math.sin(since * 16), tall: 1 + 0.07 * clamp01(1 - since / 0.2) });
+      return blow(high < 4 ? 'puxada' : 'pende', { high, swing: 0.05 * Math.sin(since * 16), tall: 1 + 0.07 * clamp01(1 - since / 0.2) });
     }
     case 'tonta': {
       if (fallen < FOLDED) return crashed();

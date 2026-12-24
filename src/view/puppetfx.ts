@@ -40,7 +40,7 @@ const PIECES: Scatter[] = [
 const CHIPS: Scatter[] = [{ ...PIECES[0], count: 5, speed: 5, up: 5, size: [0.14, 0.26], high: 0.4 }];
 
 /** Units over where it is tied that a thread is seen, and how much it goes to the middle on its way. */
-const REACH = 5.6;
+const REACH = 6.6;
 const GATHER = 0.3;
 /** Seconds that a snapped thread flies, that the thread of a creature takes to reach it, and to fall when it is let go. */
 const WHIP = 0.5;
@@ -181,8 +181,14 @@ export function createPuppetFx(kit: Kit, danger: MarkBatch, puppet: ReturnType<t
   const handFor = (e: Enemy, i: number) => (mad ? THREADS.leftWrist : e.pos.x < now.x || (e.pos.x === now.x && i % 2) ? THREADS.leftWrist : THREADS.rightWrist);
 
   function drawTies(w: World, at: PuppetPose | null, dt: number): void {
-    const held = new Set(w.puppet?.bound);
-    if (held.size) for (const e of w.enemies) if (held.has(e.id) && !tied.has(e.id)) tied.set(e.id, { e, age: 0 });
+    const held = new Set<number>();
+    if (w.puppet?.bound.length) {
+      for (const e of w.enemies) {
+        if (e.bound <= 0) continue;
+        held.add(e.id);
+        if (!tied.has(e.id)) tied.set(e.id, { e, age: 0 });
+      }
+    }
     let i = 0;
     for (const [id, tie] of tied) {
       const { e } = tie;
@@ -190,7 +196,7 @@ export function createPuppetFx(kit: Kit, danger: MarkBatch, puppet: ReturnType<t
       hand.y += FRONT * SIN * 0.6;
       hand.z += FRONT * COS * 0.6;
       holdOf(e, end);
-      if (!at || !held.has(id) || e.hp <= 0) {
+      if (!at || !held.has(id)) {
         const last = Object.assign(loosened.take(), { life: LOOSE, side: i % 2 ? 1 : -1 });
         last.from.copy(hand);
         last.to.copy(end);
@@ -231,16 +237,19 @@ export function createPuppetFx(kit: Kit, danger: MarkBatch, puppet: ReturnType<t
     const { move, threads, target, left, time, lock } = w.puppet;
     if (move === 'fios' || move === 'corta') {
       const t = progressOf(w.puppet, alpha);
-      for (const { from, to, width } of threads) {
-        const half = Math.hypot(to.x - from.x, to.z - from.z) / 2;
-        const wide = (width / 2) * SNARE_RIM;
-        const long = half + wide - width / 2;
-        danger.add(
-          pose((from.x + to.x) / 2, 0.055, (from.z + to.z) / 2, wide, 1, long, 0, Math.atan2(to.x - from.x, to.z - from.z)),
-          PUPPET_LOOK.snare, move === 'fios' ? t : 1 + t, DANGER, move === 'fios' ? Math.min(1, t * 8) : 1, long / wide,
-        );
-        dangers++;
+      // The hems of all of them go under the cloth of all of them.
+      for (const look of [PUPPET_LOOK.hem, PUPPET_LOOK.snare]) {
+        for (const { from, to, width } of threads) {
+          const half = Math.hypot(to.x - from.x, to.z - from.z) / 2;
+          const wide = (width / 2) * SNARE_RIM;
+          const long = half + wide - width / 2;
+          danger.add(
+            pose((from.x + to.x) / 2, 0.055, (from.z + to.z) / 2, wide, 1, long, 0, Math.atan2(to.x - from.x, to.z - from.z)),
+            look, move === 'fios' ? t : 1 + t, DANGER, move === 'fios' ? Math.min(1, t * 8) : 1, long / wide,
+          );
+        }
       }
+      dangers += threads.length;
     }
     if (move !== 'sobe') return;
     const { yank } = PUPPET;
@@ -308,6 +317,9 @@ export function createPuppetFx(kit: Kit, danger: MarkBatch, puppet: ReturnType<t
         case 'puppetDizzy':
           dizzy = 0;
           break;
+        case 'puppetBind':
+          for (const at of e.targets) burst(at, 0.9, 3, [TIED, CREAM], 3.5, 0.1);
+          break;
         case 'puppetRage':
           mad = true;
           screamed = false;
@@ -373,7 +385,7 @@ export function createPuppetFx(kit: Kit, danger: MarkBatch, puppet: ReturnType<t
     if (act.high >= UNSEEN || act.picture === 'monte2') return;
     const [right, up] = puppet.ember;
     const loud = act.picture === 'grita' || act.picture === 'grita2';
-    const size = (loud ? 1.7 : mad ? 1.25 : 0.95) * (act.picture === 'monte' ? 0.7 : 1);
+    const size = (loud ? 2.1 : mad ? 1.6 : 1.2) * (act.picture === 'monte' ? 0.7 : 1);
     puppet.place(at, puppet.ember, spot);
     danger.add(pose(spot.x, spot.y, spot.z, size, 1 + up * SIN + FRONT, size, FACING), PUPPET_LOOK.ember, 0, AMBER, shine() * act.shown, clock + right);
   }
@@ -419,7 +431,7 @@ export function createPuppetFx(kit: Kit, danger: MarkBatch, puppet: ReturnType<t
   /** Golden arrows around her: this is the time to hit her. */
   function drawChance(w: World, alpha: number, dt: number): void {
     dizzy += dt;
-    const size = ENEMIES.marionete.radius + 1.7;
+    const size = ENEMIES.marionete.radius + 2;
     danger.add(pose(now.x, 0.065, now.z, size), KING_LOOK.dizzy, progressOf(w.puppet!, alpha), GOLD, 1, dizzy * 2.6);
     marks.add(pose(now.x, 0.05, now.z, size * 1.25), LOOK.glow, 0, GOLD, 0.45 * shine());
   }
@@ -475,7 +487,7 @@ export function createPuppetFx(kit: Kit, danger: MarkBatch, puppet: ReturnType<t
     /** What is said about her over the world. Null while she has no part in the match. */
     signs(w: World, alpha: number): KingSigns | null {
       const said = (of: keyof typeof NEWS, age: number) => (age > 0 && age < NEWS[of] ? { of, age, left: NEWS[of] - age } : null);
-      const news = said('derrota', beaten - PUPPET_HEAP) ?? said('partida', taken) ?? said('chegada', warned);
+      const news = said('derrota', beaten - PUPPET_HEAP) ?? said('partida', taken - TAKEN) ?? said('chegada', warned);
       const here = !!w.puppet && !!bodyOf(w);
       if (!news && !here && !w.puppetFall) return null;
       const signs: KingSigns = { boss: 'marionete', place: w.puppetFall?.pos ?? now, news, chance: null, mood: null };

@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import { clamp, dye, Figure, grime, joint, lerp, retake, smoothstep, supple, swing, vec } from './figure.mjs';
 import { ball, box, cord, fuse, piece, place, ring, strip, tack, TAU, turned, warp } from './kit.mjs';
 
-/** Height in the game, before her head and her legs grow. */
-const TALL = 4.3;
+/** Height in the game, before her head and her legs grow: she looks the Rei in the eye. */
+const TALL = 5.6;
 
 const PORCELAIN = [dye(0x7f8ea6), dye(0xf4f8fc)];
 const WOOD = [dye(0x25110d), dye(0x9a5a34)];
@@ -622,11 +622,25 @@ function watching(direction) {
   return -away * (Math.abs(away) < 2 ? 0.62 : 0.74);
 }
 
-const acts = ({ root, take, holds }, poses, names) => ({
+/**
+ * Her body is turned a little to who watches the game, but that is not where she goes: from her waist
+ * down she is turned by that angle, so that a foot on the ground stays where it is.
+ */
+function astray({ hips: [pitch, yaw, roll], torso: [lean, twist, tip], legs, ...pose }, angle) {
+  const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+  const go = ([x, y, z]) => [x * cos + z * sin, y, z * cos - x * sin];
+  return {
+    ...pose, hips: [pitch, yaw + 0.6 * angle, roll], torso: [lean, twist - 0.6 * angle, tip],
+    legs: legs.map(({ ankle, knee, out, ...leg }) => ({ ...leg, ankle: go(ankle), knee: go(knee), out: out + angle })),
+  };
+}
+
+/** stage: the headings her pictures are taken at, in the order of the 8 ways she can go. */
+const acts = ({ root, take, holds }, poses, { names, stage } = {}) => ({
   root, frames: poses.length, turns: true, ...(names && { about: { names } }),
   strings: () => [...holds.strings, holds.ember].flatMap((p) => p.clone().multiplyScalar(TALL).toArray()),
   pose(frame, direction = 0) {
-    const pose = poses[frame];
+    const pose = stage ? astray(poses[frame], ((stage.indexOf(direction) - direction) * TAU) / stage.length) : poses[frame];
     const [pitch, yaw, roll] = pose.head;
     take({ ...pose, head: [pitch, yaw + watching(direction), roll] });
   },
@@ -776,6 +790,6 @@ const SCENES = {
 
 const WALK = 8;
 const steps = (move) => Array.from({ length: WALK }, (_, i) => move(i / WALK));
-export const fiapoAnda = async (url) => acts(await doll(url), steps(walk));
-export const fiapoManca = async (url) => acts(await doll(url), steps(limp));
-export const fiapoCena = async (url) => acts(await doll(url), Object.values(SCENES), Object.keys(SCENES));
+export const fiapoAnda = async (url, stage) => acts(await doll(url), steps(walk), { stage });
+export const fiapoManca = async (url, stage) => acts(await doll(url), steps(limp), { stage });
+export const fiapoCena = async (url) => acts(await doll(url), Object.values(SCENES), { names: Object.keys(SCENES) });

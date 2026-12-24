@@ -13,10 +13,12 @@ export const THREAD_ROOM = 0.6;
 
 export const PUPPET_LOOK = {
   /**
-   * The lane of a thread that will cut. at: from 0 to 1 it tightens while the cloth fills from its middle, and from
-   * 1 to 2 the cloth opens in two. extra: how long it is, in times its width.
+   * The lane of a thread that will cut. at: from 0 to 1 the thread tightens while the cloth gets darker, and from 1 to
+   * 2 it has cut. extra: how long it is, in times its width. Many of them cross, so the hems of all go first, under
+   * the cloth of all: what is seen is the edge of the whole web, and the grass where nobody is cut.
    */
   snare: 28,
+  hem: 34,
   /**
    * Where she will fall. at: how much of the wait is over; below 0, the shadow still goes after somebody, and the
    * number only turns its stitches. extra: its reach, in units.
@@ -33,24 +35,38 @@ export const PUPPET_LOOK = {
 } as const;
 
 const PAINTERS = /* glsl */ `
-  void snare() {
-    // In this scale the lane is 1.36 wide, whatever its size in the world.
-    vec2 p = vAt * vec2(0.8, 0.8 * extra);
-    float end = 0.8 * extra - 0.13;
-    float s = abs(p.x);
+  /** How far a point of a lane is from its edge, negative inside. In this scale it is 1.36 wide, whatever its size in the world. */
+  float laneAt(out vec2 p, out float end) {
+    p = vAt * vec2(0.8, 0.8 * extra);
+    end = 0.8 * extra - 0.13;
     px = 0.7 * fwidth(p.x);
+    return max(abs(p.x) - 0.68, abs(p.y) - end);
+  }
+
+  void hem() {
+    vec2 p;
+    float end;
+    float d = laneAt(p, end);
+    float left = 1.0 - max(0.0, t - 1.0);
+    lay(ink, 0.95 * left * fill(d - 0.11));
+    lay(PALE, left * fill(d));
+  }
+
+  void snare() {
+    vec2 p;
+    float end;
+    float d = laneAt(p, end);
     float go = min(t, 1.0);
-    float cut = max(0.0, t - 1.0);
-    float gap = 0.68 * easeOut(cut) * step(0.001, cut);
-    float d = max(max(s - 0.68, abs(p.y) - end), gap - s);
-    hemmed = 0.5;
-    danger(p, d, p.y / 0.42, s - 0.68 * go);
+    float left = 1.0 - max(0.0, t - 1.0);
+    float tooth = 1.0 - abs(fract(p.y / 0.4) - 0.5) * 2.0;
+    vec3 cloth = mix(mix(tone, vec3(0.84, 0.76, 1.0), 0.42), mix(ink, tone, 0.8), go * go);
+    lay(mix(cloth, vec3(1.0), 0.5 * step(1.0, t) * left * left), 0.95 * left * fill(d + 0.09 + 0.09 * tooth));
     // The thread lies there in waves, and is straight by the time it cuts.
     float loose = (1.0 - go) * (1.0 - go);
-    float way = 0.26 * loose * sin(p.y * 1.7 + extra * 5.0) + 0.1 * loose * sin(p.y * 4.1 - go * 5.0 + extra);
-    float thread = max(abs(p.x - way) - mix(0.07, 0.1, go) * (1.0 - cut), abs(p.y) - end);
-    symbol(thread, 1.0 - cut);
-    lay(vec3(1.0), 0.9 * (1.0 - cut) * step(0.001, cut) * fill(thread + 0.03));
+    float way = 0.24 * loose * sin(p.y * 1.7 + extra * 5.0) + 0.1 * loose * sin(p.y * 4.1 - go * 5.0 + extra);
+    float thread = max(abs(p.x - way) - mix(0.045, 0.085, go) * left, abs(p.y) - end);
+    lay(ink, 0.8 * left * fill(thread - 0.055));
+    lay(mix(PALE, vec3(1.0), step(1.0, t)), left * fill(thread));
   }
 
   /** Her, with her arms up and a thread on each hand: head, bun, skirt and legs. */
@@ -129,11 +145,11 @@ const PAINTERS = /* glsl */ `
   }
 `;
 
-const { snare, doll, string, whip } = PUPPET_LOOK;
+const { snare, hem, doll, string, whip } = PUPPET_LOOK;
 /** Everything that is painted where a creature or a boss is about to hit, for one batch. */
 export const FIGHT_PICTURES: Pictures = {
   painters: DANGER_PICTURES.painters + PAINTERS,
-  looks: { ...DANGER_PICTURES.looks, snare, doll, string_: string, tie: PUPPET_LOOK.tie, whip, ember: PUPPET_LOOK.ember },
-  wading: [...DANGER_PICTURES.wading!, snare, doll],
+  looks: { ...DANGER_PICTURES.looks, snare, hem, doll, string_: string, tie: PUPPET_LOOK.tie, whip, ember: PUPPET_LOOK.ember },
+  wading: [...DANGER_PICTURES.wading!, snare, hem, doll],
   standing: [...DANGER_PICTURES.standing!, string, whip, PUPPET_LOOK.ember],
 };

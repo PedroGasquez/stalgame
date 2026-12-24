@@ -97,9 +97,9 @@ const boss = async () => [
  * Her blows are given to who watches the game.
  */
 const puppet = async () => [
-  { name: 'fiapo-anda', size: 232, directions: STAGE, subject: () => fiapoAnda(`${MODELS}/marionete.glb`) },
-  { name: 'fiapo-manca', size: 248, directions: STAGE, subject: () => fiapoManca(`${MODELS}/marionete.glb`) },
-  { name: 'fiapo-cena', size: 256, directions: [0], columns: 6, subject: () => fiapoCena(`${MODELS}/marionete.glb`) },
+  { name: 'fiapo-anda', size: 272, directions: STAGE, subject: () => fiapoAnda(`${MODELS}/marionete.glb`, STAGE) },
+  { name: 'fiapo-manca', size: 288, directions: STAGE, subject: () => fiapoManca(`${MODELS}/marionete.glb`, STAGE) },
+  { name: 'fiapo-cena', size: 304, directions: [0], columns: 6, subject: () => fiapoCena(`${MODELS}/marionete.glb`) },
 ].map((sheet) => ({ ...sheet, quality: TORN }));
 
 /** Who lives in Vila Retalho. They stay where they are, so their sheets have acts and not directions. */

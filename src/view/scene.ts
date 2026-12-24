@@ -90,7 +90,7 @@ const TOP_BARS = 64;
 /** Of the Rei, above the ground, and how many pixels inside the screen it has to be for him to be in sight. */
 const KING_MIDDLE = 2;
 const KING_HALF = 2.1;
-const PUPPET_HALF = 1.3;
+const PUPPET_HALF = 1.6;
 const IN_SIGHT = { sides: 14, top: 44 };
 /** Of a parcel, above the ground. */
 const PARCEL_MIDDLE = 0.8;

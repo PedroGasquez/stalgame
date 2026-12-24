@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Vec } from '../sim/types';
-import { type PuppetAct, puppetAct, type PuppetPose, UNSEEN } from './puppetacts';
+import { PUPPET_TALL, type PuppetAct, puppetAct, type PuppetPose, UNSEEN } from './puppetacts';
 import { onPicture, PuppetSprite } from './puppetsprite';
 import { box, COLORS, part, tube } from './shapes';
 
@@ -9,9 +9,11 @@ import { box, COLORS, part, tube } from './shapes';
 // they arrive there is a shape here: a doll of wood and porcelain on her threads.
 
 /** Height of the top of her head as she walks, and as she sits on the ground, tangled. */
-export const PUPPET_TOP = { up: 4.6, down: 3 };
+export const PUPPET_TOP = { up: 5.9, down: 3.9 };
 const PORCELAIN = 0xdfe6ee;
 
+/** Units of the shape below for each one of the game. */
+const SCALE = PUPPET_TALL / 4.3;
 /** She faces +z, with her arms half open. */
 const bodyShape = () =>
   mergeGeometries([
@@ -32,11 +34,12 @@ const bodyShape = () =>
       part(tube(0.12, 0.1, 1, 8), PORCELAIN, [side * 0.34, 0.65, 0.05]),
       part(new THREE.SphereGeometry(0.2, 10, 8), 0x241c22, [side * 0.34, 0.14, 0.16], [0.9, 0.7, 1.4]),
     ]),
-  ]);
+  ]).scale(SCALE, SCALE, SCALE);
 
 /** Where her threads are tied on the shape, in the order of THREADS, and her ember: to the right and up on the screen. */
-const SHAPE_TIES: [number, number][] = [[-1.35, 1.2], [1.35, 1.2], [-0.34, 0.8], [0.34, 0.8], [0, 2.95], [-0.4, 1.9], [0.4, 1.9]];
-const SHAPE_EMBER: [number, number] = [0.24, 1.75];
+const scaled = ([right, up]: [number, number]): [number, number] => [right * SCALE, up * SCALE];
+const SHAPE_TIES = ([[-1.35, 1.2], [1.35, 1.2], [-0.34, 0.8], [0.34, 0.8], [0, 2.95], [-0.4, 1.9], [0.4, 1.9]] as [number, number][]).map(scaled);
+const SHAPE_EMBER = scaled([0.24, 1.75]);
 const SITTING = new Set(['tonta', 'tonta2', 'tonta3', 'tonta4', 'bate', 'desaba', 'monte', 'monte2']);
 
 /** Draws Dona Fiapo. draw(null) hides her. */
