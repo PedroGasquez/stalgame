@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { CARDS, KING, LEVELING } from '../src/sim/data';
+import { CARDS, KING, LEVELING, PUPPET } from '../src/sim/data';
 import { SAVE_KEY } from '../src/save';
 import type { CardId } from '../src/sim/types';
 import { createWorld, step } from '../src/sim/world';
 import { SpriteSource } from '../src/view/sprites';
-import { createSwitchableSave, createTestPanel, jumpToKing } from '../src/view/testpanel';
+import { createSwitchableSave, createTestPanel, jumpToKing, jumpToPuppet } from '../src/view/testpanel';
 
 it('mostra fps e criaturas, e o botão pede mais', () => {
   const root = document.createElement('div');
@@ -142,4 +142,30 @@ it('o botão "Embrulho" pede um embrulho ao lado do herói, e some na vila', () 
   village = true;
   panel.update(0);
   expect(button.hidden).toBe(true);
+});
+
+it('"Novidades" abre os botões do que é novo, que ficam guardados até lá', () => {
+  const root = document.createElement('div');
+  const press = { callPuppet: vi.fn(), champion: vi.fn(), row: vi.fn(), magnet: vi.fn(), lucky: vi.fn() };
+  const sprites = { heroi: new SpriteSource(() => Promise.resolve()), bulim: new SpriteSource(() => Promise.resolve()) };
+  const panel = createTestPanel(root, { read: () => ({ fps: 60, creatures: 0 }), addCrowd: () => {}, callKing: () => {}, ...press, sprites });
+  const button = (name: string) => [...root.querySelectorAll('button')].find((b) => b.textContent === name)!;
+  panel.update(0);
+  expect(button('Campeão').hidden).toBe(true);
+  button('Novidades').click();
+  panel.update(1);
+  for (const name of ['Dona Fiapo', 'Campeão', 'Valetes', 'Ímã', 'Sorte']) {
+    expect(button(name).hidden).toBe(false);
+    button(name).click();
+  }
+  for (const handler of Object.values(press)) expect(handler).toHaveBeenCalledOnce();
+});
+
+it('salta para antes do aviso de Dona Fiapo, com um herói que a enfrenta', () => {
+  const w = createWorld(1);
+  jumpToPuppet(w, 'arqueiro');
+  expect([w.player.classId, w.status, w.player.hp]).toEqual(['arqueiro', 'playing', w.player.maxHp]);
+  expect(w.time).toBeLessThan(PUPPET.warnAt);
+  for (let i = 0; i < 90; i++) step(w, { move: { x: 0, z: 0 }, cast: [false, false] }, 1 / 60);
+  expect(w.puppetStage).toBe('aviso');
 });

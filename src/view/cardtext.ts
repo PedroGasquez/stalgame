@@ -1,5 +1,5 @@
 import { CARDS, CLASSES, DAMAGE, ENEMIES, HERO, KING, PUPPET, SKILLS } from '../sim/data';
-import { CARD_NAMES, KING_NAME, PUPPET_NAME, STAT_NAMES } from '../sim/names';
+import { CREATURE_NAMES, KING_NAME, PUPPET_NAME, STAT_NAMES } from '../sim/names';
 import type { CardEffect, CardId, Choice, ClassId, SkillId, Stat, World } from '../sim/types';
 
 // What each card says, built from the numbers in data.ts.
@@ -109,9 +109,9 @@ const CARD_TEXTS: Record<keyof CardEffect, (value: number) => string> = {
     `O golpe crítico vale ${times(DAMAGE.critMultiplier + value)} em vez ${times(DAMAGE.critMultiplier).replace(/^o /, 'do ')}`,
   critChance: (value) => `+${percent(value)} de chance de golpe crítico`,
   regen: (value) => `Recupera ${decimal(value)} de vida por segundo`,
-  contactGuard: (value) => `Recebe ${percent(value)} menos dano de toque`,
-  haste: (value) => `Skills recarregam ${percent(value)} mais rápido`,
-  xpGain: (value) => `+${percent(value)} de experiência`,
+  contactGuard: (value) => `Recebe ${percent(value)} menos dano de quem encosta`,
+  haste: (value) => `Skills esperam ${percent(value)} menos`,
+  xpGain: (value) => `+${percent(value)} de XP`,
 };
 
 /** What a card does while equipped. */
@@ -126,9 +126,9 @@ export function hintCard(card: CardId): string {
   const { from, golden } = CARDS[card];
   if (from === 'rei') return `Às vezes cai do ${KING_NAME}, que chega aos ${KING.arriveAt / 60} min.`;
   if (from === 'marionete') return `Às vezes cai da ${PUPPET_NAME}, que chega aos ${PUPPET.arriveAt / 60} min.`;
-  const creature = CARD_NAMES[(Object.keys(CARDS) as CardId[]).find((id) => CARDS[id].from === from && !CARDS[id].golden)!];
-  const name = creature.replace('Carta ', '');
+  // Lebre and Sopeira are "ela".
+  const article = from === 'lebre' || from === 'sopeira' ? 'uma' : 'um';
   const minute = ENEMIES[from].unlockAt / 60;
   const when = minute ? `, que aparece depois de ${decimal(minute)} min` : '';
-  return `${golden ? 'Muito raramente' : 'Às vezes'} cai de um ${name}${when}.`;
+  return `${golden ? 'Muito raramente' : 'Às vezes'} cai de ${article} ${CREATURE_NAMES[from]}${when}.`;
 }

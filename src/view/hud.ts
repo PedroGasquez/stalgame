@@ -1,11 +1,14 @@
 import { createSave, type Placing, type Run, type Save } from '../save';
-import { CARDS, CLASSES, ITEMS, KING, LEVELING, MATCH_DURATION, MAX_CARD_SLOTS, SKILLS } from '../sim/data';
-import { CARD_NAMES, CLASS_NAMES, ITEM_NAMES, KING_NAME, PLACE_NAMES, SKILL_NAMES, WEAPON_NAMES } from '../sim/names';
+import { CARDS, CLASSES, ITEMS, KING, LEVELING, MATCH_DURATION, MAX_CARD_SLOTS, PUPPET, SKILLS, STREAK } from '../sim/data';
+import {
+  CARD_NAMES, CHAMPION_NAME, CLASS_NAMES, ITEM_NAMES, KING_NAME, PLACE_NAMES, PUPPET_NAME, SKILL_NAMES, STREAK_NAMES,
+  WEAPON_NAMES,
+} from '../sim/names';
 import { cooldownOf } from '../sim/items';
 import { baseXpToNext, classXpToNext } from '../sim/progression';
 import type { ButtonSkillId, CardId, Choice, ClassId, Fighter, GameEvent, ItemId, ItemPlace, World } from '../sim/types';
 import { cardArt, cardFace } from './cardart';
-import { classFace, classPortrait, crownIcon, kingFace, noticeIcon } from './hudart';
+import { classFace, classPortrait, crownIcon, kingFace, noticeIcon, puppetFace } from './hudart';
 import { describe, describeCard, describeClass, describePoints, hintCard, type Path } from './cardtext';
 import { LOCK_ICON, NUT_ICON, PAUSE_ICON, SKILL_ICONS, svg } from './icons';
 import { itemArt, placeArt } from './itemart';
@@ -73,6 +76,12 @@ const MAX_NOTICES = 4;
 /** How long a bar stays lit after its level goes up. */
 const LEVEL_LIGHT = 1000;
 const PARCEL_HINT = 'Um embrulho! Chegue perto para abrir.';
+/** The counter of the streak appears from this many defeats. */
+const STREAK_SHOWN = 5;
+/** Milliseconds the bow of a lucky parcel trembles before its cards show. A tap or a key skips it. */
+export const OPENING_TIME = 900;
+/** Milliseconds the numbers of the end screen take to count up. */
+export const COUNT_TIME = 1400;
 const PLACES = Object.keys(PLACE_NAMES) as ItemPlace[];
 const ALL_CARDS = Object.keys(CARDS) as CardId[];
 const ALL_CLASSES = Object.keys(CLASSES) as ClassId[];
@@ -113,10 +122,11 @@ const MARKUP = `
     </div>
   </div>
   <div class="king-bar" hidden>
-    <span class="king-face" aria-hidden="true">${kingFace()}</span>
-    <p class="king-title"><strong>${KING_NAME}</strong><span class="king-state"></span></p>
-    <div class="king-life" role="meter" aria-label="Vida do ${KING_NAME}" aria-valuemin="0" aria-valuemax="100"><i></i><em class="king-half"></em></div>
+    <span class="king-face" aria-hidden="true"></span>
+    <p class="king-title"><strong></strong><span class="king-state"></span></p>
+    <div class="king-life" role="meter" aria-valuemin="0" aria-valuemax="100"><i></i><em class="king-half"></em></div>
   </div>
+  <div class="streak" aria-hidden="true" hidden><b></b><span></span><i></i></div>
   <div class="toast" role="status"></div>
   <ul class="notices" role="log"></ul>
   <p class="hint">
@@ -148,11 +158,12 @@ const CARD_TAGS: Record<Choice['kind'], string> = {
   item: 'Item',
 };
 
-/** How far a bar is, never showing 100% before the level comes. */
-const percentOf = (value: number, max: number) => `${Math.max(0, Math.min(99, Math.floor((value / max) * 100)))}%`;
-
 const formatTime = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+const END_FORMATS = { time: formatTime, number: formatNumber };
+
+/** How far a bar is, never showing 100% before the level comes. */
+const percentOf = (value: number, max: number) => `${Math.max(0, Math.min(99, Math.floor((value / max) * 100)))}%`;
 
 function loadOptions(): Options {
   const noShake = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -407,10 +418,21 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
       .join('')}</ul>`;
   }
 
+  /** The parcel on the screen has a golden ribbon: it gives more than one pick. */
+  let ribbon = false;
+  /** More picks to come, or the cards left after the first ones of a golden ribbon. */
+  function isLucky(w: World): boolean {
+    if (w.pendingKinds[0] !== 'item') return (ribbon = false);
+    ribbon = w.parcelTakes[0] > 1 || (ribbon && w.pending[0].length < 3);
+    return ribbon;
+  }
+
   function cardsPanel(w: World): string {
     const { baseLevel, classId, classLevel } = w.player;
     const kind = w.pendingKinds[0];
-    const [title, subtitle] = {
+    const takes = w.parcelTakes[0] ?? 1;
+    const lucky = isLucky(w);
+    let [title, subtitle] = {
       attribute: [`Base ${baseLevel}!`, 'Ganhe 1 ponto de atributo'],
       class: ['Escolha o seu caminho', 'Ele vale até o fim da partida'],
       classSkill: [`Agora você é ${CLASS_NAMES[classId]}!`, 'Escolha a primeira skill automática'],
@@ -419,6 +441,13 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
         ? ['Você abriu o embrulho do Rei!', 'Escolha 1 item, um nível acima']
         : ['Você abriu um embrulho!', 'Escolha 1 item'],
     }[kind];
+    if (lucky) {
+      title = 'Embrulho de sorte!';
+      subtitle =
+        takes >= w.pending[0].length && takes === 3 ? 'Fita dourada: os 3 são seus, um de cada vez'
+        : takes > 1 ? `Fita dourada: leve ${takes} dos ${w.pending[0].length}`
+        : 'Fita dourada: leve mais 1';
+    }
     const more = w.pending.length - 1;
     const waiting = more > 0 ? `<p class="more">Depois desta: mais ${more}</p>` : '';
     const items = w.pending[0].map((choice, i) =>
@@ -428,7 +457,8 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
         <strong>${choice.label}</strong><span>${describe(w, choice)}</span>
       </button>`,
     );
-    return `<h2 id="panel-title">${title}</h2><p>${subtitle}</p>
+    const bow = lucky ? '<span class="bow" aria-hidden="true"><i></i><i></i><b></b></span>' : '';
+    return `${bow}<h2 id="panel-title">${title}</h2><p>${subtitle}</p>
       <div class="${kind === 'class' ? 'paths' : 'cards'}">${items.join('')}</div>${waiting}`;
   }
 
@@ -453,24 +483,101 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     <button type="button" class="main" data-action="back">Voltar</button>`;
 
   /** The line under the title: the Rei changes it, if the match met him. */
-  function endLine({ status, kingStage }: World): string {
+  function endLine({ status, kingStage, puppetStage }: World): string {
+    if (kingStage !== 'derrotado' && puppetStage === 'derrotada') return `<p class="king-end beaten">Você derrotou ${PUPPET_NAME}!</p>`;
     if (kingStage === 'derrotado') return `<p class="king-end beaten">Você derrotou o ${KING_NAME}!</p>`;
     if (status === 'lost') return '<p>O vale guarda o que você descobriu</p>';
     if (kingStage === 'luta') return '<p class="king-end">O Rei voltou para o sótão.</p>';
     return '<p>O Vale do Sótão dorme em paz esta noite</p>';
   }
 
+  /** The three numbers of the match, with those that beat every match kept before marked. */
+  function endNumbers(w: World): string {
+    const others = result ? save.ranking().filter((run) => run !== result!.run) : [];
+    const beat = (value: number, of: (run: Run) => number) => others.length > 0 && value > Math.max(...others.map(of));
+    const rows: [string, number, keyof typeof END_FORMATS, boolean][] = [
+      ['Tempo', w.time, 'time', !!result && beat(result.run.time, (run) => run.time)],
+      ['Mortes', w.stats.kills, 'number', !!result && beat(w.stats.kills, (run) => run.kills)],
+      ['Maior golpe', w.stats.maxHit, 'number', !!result && beat(w.stats.maxHit, (run) => run.maxHit)],
+    ];
+    return `<dl>${rows
+      .map(
+        ([label, value, format, record]) => `
+      <div${record ? ' class="beaten"' : ''}><dt>${label}</dt><dd data-count="${value}" data-format="${format}">${END_FORMATS[format](value)}</dd>${record ? '<dd class="beat">Recorde!</dd>' : ''}</div>`,
+      )
+      .join('')}
+    </dl>`;
+  }
+
   const endPanel = (w: World) => `
     <h2 id="panel-title">${w.status === 'won' ? 'Você resistiu!' : 'A lanterna se apagou'}</h2>
     ${endLine(w)}
-    <dl>
-      <div><dt>Tempo</dt><dd>${formatTime(w.time)}</dd></div>
-      <div><dt>Mortes</dt><dd>${formatNumber(w.stats.kills)}</dd></div>
-      <div><dt>Maior golpe</dt><dd>${formatNumber(w.stats.maxHit)}</dd></div>
-    </dl>${endItems(w)}${resultPart()}
+    ${endNumbers(w)}${endItems(w)}${resultPart()}
     <button type="button" class="main" data-action="restart">Jogar de novo</button>
     <button type="button" class="second" data-action="village">Voltar para a vila</button>
     <button type="button" class="second" data-action="album">Álbum</button>`;
+
+  // ------------------------------------------------------------- what is counted and opened
+
+  /** When the count of the end screen started, and when the bow of a lucky parcel gives in. */
+  let countingFrom: number | null = null;
+  let openUntil: number | null = null;
+  /** The count runs once for each match: coming back from the album shows the numbers. */
+  let counted = false;
+
+  function writeCount(share: number): void {
+    const eased = 1 - (1 - share) ** 3;
+    for (const number of panel.querySelectorAll<HTMLElement>('[data-count]')) {
+      const value = Number(number.dataset.count);
+      const format = END_FORMATS[number.dataset.format as keyof typeof END_FORMATS];
+      number.textContent = format(share < 1 ? Math.floor(value * eased) : value);
+    }
+  }
+
+  function endCount(): void {
+    writeCount(1);
+    countingFrom = null;
+    panel.classList.remove('counting');
+  }
+
+  function openBow(): void {
+    openUntil = null;
+    panel.classList.remove('opening');
+    // Hidden cards take no focus: with a keyboard it is given now.
+    if (!window.matchMedia?.('(pointer: coarse)').matches) panel.querySelector('button')?.focus({ preventScroll: true });
+  }
+
+  function updateShows(): void {
+    const now = performance.now();
+    if (countingFrom !== null) {
+      const share = (now - countingFrom) / COUNT_TIME;
+      if (share >= 1) endCount();
+      else writeCount(share);
+    }
+    if (openUntil !== null && now >= openUntil) openBow();
+  }
+
+  /** True when a tap or a key only hurried what was on the screen. */
+  function hurry(): boolean {
+    if (openUntil !== null) {
+      openBow();
+      armedAt = performance.now() + GUARD_MS; // the same tap must not pick a card
+      return true;
+    }
+    if (countingFrom === null) return false;
+    endCount();
+    return true;
+  }
+  overlay.addEventListener('pointerdown', (e) => {
+    // A button of the end screen does what it says, and the count ends with it.
+    const onButton = screen === 'end' && (e.target as Element).closest('button');
+    if (hurry() && !onButton) e.preventDefault();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.code === 'Tab') return;
+    // The focus may be on "Jogar de novo": this key is only for skipping.
+    if (hurry()) e.preventDefault();
+  });
 
   const soundRow = (name: 'sound' | 'music', label: string, level: 'volume' | 'musicVolume') => `
       <label><input type="checkbox" name="${name}" ${options[name] ? 'checked' : ''} /><span><strong>${label}</strong></span></label>
@@ -628,24 +735,63 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
 
   const kingBar = find('.king-bar');
   const kingLife = find('.king-life');
+  const kingFaceBox = find('.king-face');
+  const kingName = find('.king-title strong');
   const kingState = text('.king-state');
   let kingShare = -1;
-  kingBar.style.setProperty('--half', String(KING.rage.at));
+  /** Whose life the line shows: the Rei or Dona Fiapo, who are never on the field together. */
+  let kingOf = '';
+  const BOSSES = {
+    rei: { name: KING_NAME, face: kingFace, half: KING.rage.at },
+    marionete: { name: PUPPET_NAME, face: puppetFace, half: PUPPET.rage.at },
+  };
 
   function updateKing(w: World): void {
+    const puppet = w.puppetStage === 'luta' ? w.puppet : null;
     const king = w.kingStage === 'luta' ? w.king : null;
-    const body = king && w.enemies.find((e) => e.id === king.enemyId);
+    const boss = puppet ?? king;
+    const body = boss && w.enemies.find((e) => e.id === boss.enemyId);
     kingBar.hidden = !body;
     root.classList.toggle('king-fight', !!body);
-    kingBar.classList.toggle('rage', !!body && king.rage);
-    kingBar.classList.toggle('dizzy', !!body && king.move === 'tonto');
+    const dizzy = puppet ? puppet.move === 'tonta' : king?.move === 'tonto';
+    kingBar.classList.toggle('rage', !!body && boss.rage);
+    kingBar.classList.toggle('dizzy', !!body && dizzy);
     if (!body) return;
-    kingState(king.move === 'tonto' ? 'Tonto!' : king.rage ? 'Em fúria' : '');
+    const who = puppet ? 'marionete' : 'rei';
+    if (who !== kingOf) {
+      kingOf = who;
+      kingShare = -1;
+      const { name, face, half } = BOSSES[who];
+      kingBar.classList.toggle('puppet', who === 'marionete');
+      kingFaceBox.innerHTML = face();
+      kingName.textContent = name;
+      kingLife.setAttribute('aria-label', `Vida ${who === 'rei' ? 'do' : 'de'} ${name}`);
+      kingBar.style.setProperty('--half', String(half));
+    }
+    kingState(dizzy ? (puppet ? 'Tonta!' : 'Tonto!') : boss.rage ? 'Em fúria' : '');
     const share = Math.round(Math.max(0, Math.min(1, body.hp / body.maxHp)) * 500) / 500;
     if (share === kingShare) return;
     kingShare = share;
     kingBar.style.setProperty('--share', String(share));
     kingLife.setAttribute('aria-valuenow', String(Math.ceil(share * 100)));
+  }
+
+  // -------------------------------------------------------------- the streak
+
+  const streakBox = find('.streak');
+  const streakCount = text('.streak b');
+  const streakName = text('.streak span');
+  let streakShare = -1;
+
+  function updateStreak({ streak: { count, tier, left }, status }: World): void {
+    const shown = count >= STREAK_SHOWN && left > 0 && (status === 'playing' || status === 'choosing');
+    streakBox.hidden = !shown;
+    if (!shown) return;
+    streakCount(`×${formatNumber(count)}`);
+    streakName(tier ? STREAK_NAMES[tier - 1] : '');
+    if (streakBox.dataset.tier !== String(tier)) streakBox.dataset.tier = String(tier);
+    const share = Math.round(Math.max(0, Math.min(1, left / STREAK.window)) * 40) / 40;
+    if (share !== streakShare) streakBox.style.setProperty('--left', String((streakShare = share)));
   }
 
   // -------------------------------------------------------------- the card found
@@ -711,6 +857,9 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     overlay.dataset.screen = next === 'end' ? w.status : next;
     overlay.classList.toggle('big', next === 'cards' && w.pendingKinds[0] === 'class');
     overlay.classList.toggle('parcel', next === 'cards' && w.pendingKinds[0] === 'item');
+    overlay.classList.toggle('lucky', next === 'cards' && isLucky(w));
+    countingFrom = openUntil = null;
+    panel.classList.remove('counting', 'opening');
     if (next === 'none') {
       (document.activeElement as HTMLElement | null)?.blur();
       panel.replaceChildren();
@@ -731,6 +880,17 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     void panel.offsetWidth;
     panel.classList.add('enter');
     panel.scrollTop = 0;
+    if (next === 'cards' && overlay.classList.contains('lucky') && w.pending[0].length === 3) {
+      openUntil = performance.now() + OPENING_TIME;
+      armedAt = openUntil + GUARD_MS;
+      panel.classList.add('opening');
+    }
+    if (next === 'end' && !counted) {
+      counted = true;
+      countingFrom = performance.now();
+      panel.classList.add('counting');
+      writeCount(0);
+    }
     // On touch a focused card would look already picked.
     const touch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
     const target = touch ? panel : panel.querySelector<HTMLElement>('button');
@@ -837,7 +997,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
 
   /** A short line about what was picked up, the newest first. Lines of the same kind add up. */
   function notice(
-    kind: 'sucata' | 'pocao' | 'carta' | 'embrulho',
+    kind: 'sucata' | 'pocao' | 'ima' | 'carta' | 'embrulho',
     key: string,
     amount: number,
     write: (total: number) => string,
@@ -906,6 +1066,7 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
       fillFound();
       clearStatus();
       result = null;
+      counted = false;
     }
     if (player.hp < lastHp) flashHit((lastHp - player.hp) / player.maxHp);
     if (player.sucata > lastSucata) {
@@ -929,8 +1090,10 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
     if (root.dataset.class !== player.classId) root.dataset.class = player.classId;
     buttons.forEach((button, i) => updateSkill(w, button, i, fresh));
     updateKing(w);
+    updateStreak(w);
     hint.classList.toggle('gone', w.time > HINT_TIME);
     updateScreen(w, paused);
+    updateShows();
     showNews();
     updateFound();
   }
@@ -974,6 +1137,27 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
         } else if (e.type === 'parcelDrop' && !parcelTold) {
           parcelTold = true;
           notice('embrulho', 'embrulho', 1, () => PARCEL_HINT, PARCEL_HINT_TIME);
+        } else if (e.type === 'luckyParcel') {
+          notice('embrulho', 'sorte', 0, () => '<b>Fita dourada!</b> Embrulho de sorte');
+        } else if (e.type === 'magnetGold') {
+          notice('ima', 'ima', 0, () => '<b>Ímã dourado!</b>');
+        } else if (e.type === 'streakUp') {
+          replay(streakBox, 'step');
+          announce.textContent = `${STREAK_NAMES[e.tier - 1]}: ${e.count} seguidas`;
+        } else if (e.type === 'championSpawn') {
+          announce.textContent = `Um ${CHAMPION_NAME} apareceu`;
+        } else if (e.type === 'championDown') {
+          announce.textContent = `${CHAMPION_NAME} derrotado!`;
+        } else if (e.type === 'puppetWarn') {
+          announce.textContent = `${PUPPET_NAME} está chegando`;
+        } else if (e.type === 'puppetArrive') {
+          announce.textContent = `${PUPPET_NAME} chegou`;
+        } else if (e.type === 'puppetRage') {
+          announce.textContent = `${PUPPET_NAME} está em fúria`;
+        } else if (e.type === 'puppetDefeated') {
+          announce.textContent = `${PUPPET_NAME} foi derrotada!`;
+        } else if (e.type === 'puppetLeaves') {
+          announce.textContent = `Os fios recolheram ${PUPPET_NAME}`;
         } else if (e.type === 'kingWarning') {
           announce.textContent = `O ${KING_NAME} está chegando`;
         } else if (e.type === 'kingArrived') {

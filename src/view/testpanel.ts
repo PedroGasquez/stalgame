@@ -1,5 +1,6 @@
 import { createSave, SAVE_KEY, type Save } from '../save';
 import { CARDS, CLASSES, KING } from '../sim/data';
+import { toPuppet } from '../sim/puppet';
 import { baseXpToNext, choose, classXpToNext, gainXp } from '../sim/progression';
 import type { ClassId, World } from '../sim/types';
 import type { SpriteSource } from './sprites';
@@ -16,6 +17,8 @@ const DRAWN: Record<SpriteSource<unknown>['state'], string> = {
 
 /** About what a match that survives has when the Rei comes. */
 const KING_LEVEL = 20;
+/** About what a match has when Dona Fiapo comes. */
+const PUPPET_LEVEL = 16;
 /** Seconds before the warning where the jump lands. */
 const LEAD = 1;
 
@@ -57,11 +60,13 @@ const xpBetween = (from: number, to: number, next: (level: number) => number) =>
   return xp;
 };
 
-/** Levels the hero, takes the cards for the player and puts the match just before the warning. */
-export function jumpToKing(w: World, classId: Exclude<ClassId, 'aprendiz'>): void {
+type Path = Exclude<ClassId, 'aprendiz'>;
+
+/** Levels the hero and takes the cards for the player, to where a match would be. */
+function levelUpTo(w: World, classId: Path, level: number): void {
   const { player } = w;
-  player.baseXp = xpBetween(player.baseLevel, KING_LEVEL, baseXpToNext);
-  player.classXp = xpBetween(player.classLevel, KING_LEVEL, classXpToNext);
+  player.baseXp = xpBetween(player.baseLevel, level, baseXpToNext);
+  player.classXp = xpBetween(player.classLevel, level, classXpToNext);
   gainXp(w, 0);
   const points = [CLASSES[classId].stat, 'vigor', 'agilidade'];
   let taken = 0;
@@ -75,8 +80,20 @@ export function jumpToKing(w: World, classId: Exclude<ClassId, 'aprendiz'>): voi
   }
   w.events.length = 0;
   player.hp = player.maxHp;
+}
+
+/** Puts the match just before the warning of the Rei, with a hero that can face him. */
+export function jumpToKing(w: World, classId: Path): void {
+  levelUpTo(w, classId, KING_LEVEL);
   w.time = KING.warnAt - LEAD;
   // Or the minutes jumped over would count as waited, and the next creature would leave a parcel.
+  w.parcels.lastAt = w.time;
+}
+
+/** The same for Dona Fiapo. */
+export function jumpToPuppet(w: World, classId: Path): void {
+  levelUpTo(w, classId, PUPPET_LEVEL);
+  toPuppet(w, LEAD);
   w.parcels.lastAt = w.time;
 }
 
@@ -90,6 +107,12 @@ export function createTestPanel(
     read(): { fps: number; creatures: number };
     addCrowd(): void;
     callKing(): void;
+    callPuppet?(): void;
+    /** A crowned creature, a row of Valetes, a golden magnet and a parcel with a golden ribbon. */
+    champion?(): void;
+    row?(): void;
+    magnet?(): void;
+    lucky?(): void;
     /** Drops a parcel beside the hero. */
     parcel?(): void;
     richVillage?(): void;
@@ -135,6 +158,36 @@ export function createTestPanel(
     button.textContent = 'Embrulho';
     row.append(king, button);
   }
+  // The newest, behind one button: all of them open would reach the foot of a phone lying down.
+  const extra = new Set<HTMLButtonElement>();
+  let open = false;
+  const news = ([
+    ['Dona Fiapo', on.callPuppet], ['Campeão', on.champion], ['Valetes', on.row],
+    ['Ímã', on.magnet], ['Sorte', on.lucky],
+  ] as const).filter(([, press]) => press);
+  if (news.length) {
+    const more = addButton(() => {
+      open = !open;
+      more.setAttribute('aria-expanded', String(open));
+      for (const button of extra) button.hidden = !open;
+    });
+    more.textContent = 'Novidades';
+    more.setAttribute('aria-expanded', 'false');
+    let row: HTMLDivElement | undefined;
+    news.forEach(([name, press], i) => {
+      if (i % 2 === 0) {
+        row = document.createElement('div');
+        row.className = 'test-row';
+        row.style.cssText = 'display: flex; gap: 6px';
+        panel.append(row);
+      }
+      const button = addButton(() => press!());
+      button.textContent = name;
+      button.hidden = true;
+      extra.add(button);
+      row!.append(button);
+    });
+  }
   let rich: HTMLButtonElement | undefined;
   if (on.richVillage) {
     const button = addButton(() => {
@@ -154,7 +207,7 @@ export function createTestPanel(
   return {
     update(now) {
       const village = on.inVillage?.() ?? false;
-      for (const button of buttons) button.hidden = (button === rich) !== village;
+      for (const button of buttons) button.hidden = (button === rich) !== village || (!open && extra.has(button));
       for (const tell of switches) tell();
       if (now - shownAt < REFRESH) return;
       shownAt = now;

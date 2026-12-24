@@ -1,5 +1,5 @@
-import { KING } from './sim/data';
-import type { ButtonSkillId, ClassId, GameEvent, KingMove } from './sim/types';
+import { KING, PUPPET } from './sim/data';
+import type { ButtonSkillId, ClassId, EnemyKind, GameEvent, KingMove } from './sim/types';
 import { KING_BURST, knocks } from './view/knocks';
 
 // Every effect of the game, synthesised: music box, felt, wood and little bells.
@@ -11,6 +11,10 @@ export type SoundName =
   | 'reiInvoca' | 'reiFuria' | 'reiDerrota'
   | 'embrulhoCaiu' | 'embrulhoAberto' | 'vestir' | 'lupa' | 'agulha' | 'bolsos'
   | 'martelo' | 'sucesso' | 'falha' | 'costura' | 'troca' | 'fala' | 'portao'
+  | 'valeteMira' | 'valeteAvanca' | 'valeteCai' | 'lebreSalto' | 'lebreCai' | 'lebreFim' | 'sopeiraPoca' | 'sopeiraQuebra'
+  | 'campeao' | 'campeaoCai'
+  | 'fiapoAviso' | 'fiapoChega' | 'fiapoFios' | 'fiapoCorta' | 'fiapoPuxa' | 'fiapoCai' | 'fiapoPrende' | 'fiapoTonta'
+  | 'fiapoFuria' | 'fiapoFim' | 'fiapoLeva' | 'degrau' | 'degrauFim' | 'imaDourado' | 'sorte' | 'empurrao'
   | ButtonSkillId;
 
 /** Sounds playing at once, whatever the size of the crowd. */
@@ -359,6 +363,230 @@ export const SOUNDS: Record<SoundName, Sound> = {
     },
   },
 
+  // ---- the torn deck: paper, needle, stuffing and china. Each creature warns and falls its own way.
+
+  // The needle drawn: a thin scrape that rises.
+  valeteMira: {
+    length: 0.7, gap: 0.5, max: 1, important: true,
+    play: (k) => {
+      k.noise({ freq: 2400, to: 6500, q: 8, attack: 0.5, decay: 0.15, gain: 0.3 });
+      k.tone({ freq: hz(88), to: hz(95), attack: 0.45, decay: 0.2, gain: 0.05 });
+      k.wood(86, 0, 0.1, 0.05);
+    },
+  },
+  valeteAvanca: {
+    length: 0.45, gap: 0.4, max: 1,
+    play: (k) => {
+      k.noise({ freq: 900, to: 3800, q: 1.4, attack: 0.08, decay: 0.3, gain: 0.28 });
+      [0, 0.07, 0.14].forEach((at) => k.wood(55, at, 0.1, 0.06));
+    },
+  },
+  // A card torn in two.
+  valeteCai: {
+    length: 0.3, gap: 0.12, max: 2,
+    play: (k) => {
+      for (let i = 0; i < 5; i++) k.noise({ filter: 'highpass', freq: 2000 + i * 500, at: i * 0.035, decay: 0.04, gain: 0.16 });
+      k.wood(79, 0, 0.06, 0.05);
+    },
+  },
+  // A spring that winds, and wobbles.
+  lebreSalto: {
+    length: 0.55, gap: 0.3, max: 2, important: true,
+    play: (k) => {
+      [0, 0.12, 0.23, 0.32].forEach((at, i) => k.tone({ freq: 190 + i * 90, to: 300 + i * 120, type: 'triangle', at, decay: 0.12, gain: 0.15 }));
+    },
+  },
+  lebreCai: {
+    length: 0.3, gap: 0.15, max: 2,
+    play: (k) => {
+      k.tone({ freq: 160, to: 55, decay: 0.18, gain: 0.3 });
+      k.noise({ filter: 'lowpass', freq: 900, to: 250, decay: 0.2, gain: 0.18 });
+    },
+  },
+  // The seam gives and the stuffing puffs out.
+  lebreFim: {
+    length: 0.5, gap: 0.15, max: 2,
+    play: (k) => {
+      k.tone({ freq: 620, to: 180, type: 'triangle', decay: 0.2, gain: 0.13 });
+      k.noise({ filter: 'lowpass', freq: 2200, to: 400, at: 0.05, attack: 0.05, decay: 0.35, gain: 0.14 });
+    },
+  },
+  // Something boils over and the lid rattles.
+  sopeiraPoca: {
+    length: 0.8, gap: 0.6, max: 1, important: true,
+    play: (k) => {
+      for (let i = 0; i < 6; i++) k.tone({ freq: 140 + ((i * 97) % 160), to: 320 + ((i * 131) % 200), at: i * 0.09, decay: 0.07, gain: 0.13 });
+      k.bell(91, 0.02, 0.2, 0.05);
+      k.noise({ filter: 'lowpass', freq: 700, attack: 0.1, decay: 0.5, gain: 0.1 });
+    },
+  },
+  // China breaking, and the forks.
+  sopeiraQuebra: {
+    length: 0.9, gap: 0.3, max: 1,
+    play: (k) => {
+      k.noise({ filter: 'highpass', freq: 3000, decay: 0.12, gain: 0.3 });
+      [96, 91, 99, 89, 94].forEach((note, i) => k.bell(note, i * 0.06, 0.35, 0.07));
+      k.tone({ freq: 150, to: 60, decay: 0.25, gain: 0.25 });
+    },
+  },
+  // A toy trumpet: the crowned one is here.
+  campeao: {
+    length: 0.8, gap: 1, max: 1, important: true,
+    play: (k) => {
+      [67, 67, 74].forEach((note, i) => {
+        k.tone({ freq: hz(note), type: 'sawtooth', at: i * 0.14, attack: 0.02, decay: i === 2 ? 0.4 : 0.09, gain: 0.07 });
+        k.tone({ freq: hz(note + 12), type: 'triangle', at: i * 0.14, decay: i === 2 ? 0.4 : 0.09, gain: 0.07 });
+      });
+    },
+  },
+  campeaoCai: {
+    length: 1.2, gap: 0.6, max: 1, important: true,
+    play: (k) => {
+      k.wood(48, 0, 0.22, 0.3);
+      [72, 79, 84, 88].forEach((note, i) => k.bell(note, i * 0.07, 0.6, 0.09));
+      for (let i = 0; i < 6; i++) k.wood(91 + ((i * 5) % 9), 0.3 + i * 0.07, 0.06, 0.06);
+    },
+  },
+
+  // ---- Dona Fiapo: old wood that creaks, thread that snaps and a music box out of tune
+
+  // Her warning: the box is wound and gives three notes, one of them flat. See warning().
+  fiapoAviso: {
+    length: 1.1, gap: 0.6, max: 1, important: true,
+    play: (k) => {
+      [0, 0.07, 0.14].forEach((at) => k.wood(76, at, 0.09, 0.04));
+      [81, 84, 80].forEach((note, i) => k.bell(note, 0.25 + i * 0.17, 0.5, 0.12));
+      k.tone({ freq: 118, to: 176, type: 'sawtooth', at: 0.2, attack: 0.25, decay: 0.35, gain: 0.07 });
+    },
+  },
+  // She comes down: the threads whine, the wood clatters.
+  fiapoChega: {
+    length: 1.5, gap: 1, max: 1, important: true,
+    play: (k) => {
+      k.tone({ freq: 1500, to: 300, type: 'triangle', attack: 0.05, decay: 0.3, gain: 0.1 });
+      [57, 52, 60, 48, 55].forEach((note, i) => k.wood(note, 0.3 + i * 0.07, 0.24, 0.18));
+      k.tone({ freq: 110, to: 40, at: 0.3, decay: 0.6, gain: 0.35 });
+      [80, 75, 72].forEach((note, i) => k.bell(note, 0.65 + i * 0.16, 0.45, 0.09));
+    },
+  },
+  // The lines on the floor: strings tightened, higher and higher.
+  fiapoFios: {
+    length: 1.1, gap: 0.5, max: 1, important: true,
+    play: (k) => {
+      k.tone({ freq: 220, to: 880, type: 'sawtooth', attack: 0.85, decay: 0.15, gain: 0.07 });
+      k.tone({ freq: 223, to: 902, type: 'triangle', attack: 0.85, decay: 0.15, gain: 0.1 });
+      [0, 0.35, 0.6, 0.8].forEach((at, i) => k.wood(69 + i * 4, at, 0.11, 0.06));
+    },
+  },
+  fiapoCorta: {
+    length: 0.5, gap: 0.3, max: 1, important: true,
+    play: (k) => {
+      k.noise({ filter: 'highpass', freq: 3500, decay: 0.06, gain: 0.35 });
+      k.tone({ freq: 700, to: 160, type: 'sawtooth', decay: 0.3, gain: 0.12 });
+      k.tone({ freq: 930, to: 240, type: 'triangle', at: 0.04, decay: 0.3, gain: 0.12 });
+    },
+  },
+  // She is yanked up: a creak that climbs.
+  fiapoPuxa: {
+    length: 1.1, gap: 0.5, max: 1, important: true,
+    play: (k) => {
+      k.tone({ freq: 90, to: 420, type: 'sawtooth', attack: 0.75, decay: 0.3, gain: 0.09 });
+      [0, 0.22, 0.4, 0.55, 0.68, 0.8].forEach((at, i) => k.wood(50 + i * 3, at, 0.15, 0.06));
+    },
+  },
+  fiapoCai: {
+    length: 0.7, gap: 0.5, max: 1, important: true,
+    play: (k) => {
+      k.tone({ freq: 130, to: 42, decay: 0.45, gain: 0.4 });
+      k.noise({ filter: 'lowpass', freq: 900, to: 150, decay: 0.3, gain: 0.25 });
+      [62, 55, 66, 59].forEach((note, i) => k.wood(note, i * 0.05, 0.16, 0.12));
+    },
+  },
+  // Threads tied to the creatures: plucks, one after the other.
+  fiapoPrende: {
+    length: 0.9, gap: 0.5, max: 1, important: true,
+    play: (k) => {
+      [69, 72, 76, 68, 74, 80].forEach((note, i) => k.tone({ freq: hz(note) * 1.06, to: hz(note), type: 'triangle', at: i * 0.09, decay: 0.3, gain: 0.15 }));
+    },
+  },
+  // The box runs down.
+  fiapoTonta: {
+    length: 1.6, gap: 1, max: 1,
+    play: (k) => {
+      let at = 0;
+      [84, 81, 80, 76, 75, 72].forEach((note, i) => {
+        k.bell(note, at, 0.4, 0.1);
+        at += 0.12 + i * 0.035;
+      });
+    },
+  },
+  // A thread snaps, and the box screams.
+  fiapoFuria: {
+    length: 1.6, gap: 1, max: 1, important: true,
+    play: (k) => {
+      k.noise({ filter: 'highpass', freq: 4000, decay: 0.08, gain: 0.35 });
+      k.tone({ freq: 1100, to: 200, type: 'sawtooth', decay: 0.4, gain: 0.1 });
+      [93, 92, 87, 86, 81, 80].forEach((note, i) => k.bell(note, 0.3 + i * 0.08, 0.6, 0.11));
+      k.tone({ freq: 98, to: 147, type: 'sawtooth', at: 0.2, attack: 0.4, decay: 0.8, gain: 0.11 });
+    },
+  },
+  // Every joint comes apart, and the last notes of the box, slower and slower.
+  fiapoFim: {
+    length: 2.6, gap: 1, max: 1, important: true,
+    play: (k) => {
+      [67, 62, 65, 58, 60, 53, 50].forEach((note, i) => k.wood(note, i * 0.1, 0.2, 0.15));
+      [84, 80, 76, 72, 69].forEach((note, i) => k.bell(note, 0.8 + i * 0.2 + i * i * 0.025, 0.55, 0.12));
+    },
+  },
+  fiapoLeva: {
+    length: 1.6, gap: 1, max: 1, important: true,
+    play: (k) => {
+      k.tone({ freq: 200, to: 1200, type: 'triangle', attack: 0.9, decay: 0.5, gain: 0.09 });
+      [72, 76, 80, 84].forEach((note, i) => k.bell(note, i * 0.22, 0.5, 0.08));
+    },
+  },
+
+  // ---- the rewards
+
+  // A step of the streak. Played a tone higher at each one: see events().
+  degrau: {
+    length: 0.8, gap: 0.3, max: 1, important: true,
+    play: (k) => {
+      [72, 76, 79].forEach((note, i) => k.bell(note, i * 0.06, 0.55, 0.12));
+      k.wood(60, 0, 0.16, 0.2);
+    },
+  },
+  degrauFim: {
+    length: 0.4, gap: 0.5, max: 1,
+    play: (k) => {
+      k.wood(67, 0, 0.08, 0.1);
+      k.wood(62, 0.12, 0.08, 0.2);
+    },
+  },
+  // The golden magnet: a run up the scale as the crystals come spiralling in.
+  imaDourado: {
+    length: 1.6, gap: 0.8, max: 1, important: true,
+    play: (k) => {
+      [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24].forEach((step, i) => k.bell(72 + step, i * 0.07, 0.6, 0.08));
+      k.noise({ freq: 500, to: 4000, q: 2, attack: 0.6, decay: 0.4, gain: 0.07 });
+    },
+  },
+  // The golden ribbon: it shines before anything is opened.
+  sorte: {
+    length: 1.4, gap: 0.6, max: 1, important: true,
+    play: (k) => {
+      [88, 95, 92, 100, 97].forEach((note, i) => k.bell(note, 0.1 + i * 0.09, 0.7, 0.09));
+      k.tone({ freq: hz(64), to: hz(76), type: 'triangle', attack: 0.3, decay: 0.3, gain: 0.1 });
+    },
+  },
+  // The ring that pushes at a new level.
+  empurrao: {
+    length: 0.45, gap: 0.3, max: 1,
+    play: (k) => {
+      k.noise({ filter: 'lowpass', freq: 200, to: 1800, attack: 0.1, decay: 0.3, gain: 0.14 });
+    },
+  },
+
   // ---- the village: the anvil, needle and thread, buttons and hinges
 
   martelo: {
@@ -573,6 +801,9 @@ const KING_SOUNDS: Partial<Record<KingMove, SoundName>> = {
   furia: 'reiFuria',
 };
 
+/** How each creature of the torn deck falls; the old ones fall without a sound. */
+const FALLS: Partial<Record<EnemyKind, SoundName>> = { valete: 'valeteCai', lebre: 'lebreFim', sopeira: 'sopeiraQuebra' };
+
 /** What one event of the match sounds like, if anything. */
 export function soundOf(e: GameEvent): SoundName | undefined {
   switch (e.type) {
@@ -604,6 +835,51 @@ export function soundOf(e: GameEvent): SoundName | undefined {
       return 'reiCabide';
     case 'kingDefeated':
       return 'reiDerrota';
+    case 'kill':
+      return FALLS[e.kind];
+    case 'lanceAim':
+      return 'valeteMira';
+    case 'lanceDash':
+      return 'valeteAvanca';
+    case 'leapAim':
+      return 'lebreSalto';
+    case 'leapLand':
+      return 'lebreCai';
+    case 'puddle':
+      return 'sopeiraPoca';
+    case 'championSpawn':
+      return 'campeao';
+    case 'championDown':
+      return 'campeaoCai';
+    // Her warning goes by the clock: see warning().
+    case 'puppetArrive':
+      return 'fiapoChega';
+    case 'puppetThreads':
+      return e.phase === 'aim' ? 'fiapoFios' : 'fiapoCorta';
+    case 'puppetLift':
+      return 'fiapoPuxa';
+    case 'puppetFall':
+      return 'fiapoCai';
+    case 'puppetBind':
+      return e.ids.length ? 'fiapoPrende' : undefined;
+    case 'puppetDizzy':
+      return 'fiapoTonta';
+    case 'puppetRage':
+      return 'fiapoFuria';
+    case 'puppetDefeated':
+      return 'fiapoFim';
+    case 'puppetLeaves':
+      return 'fiapoLeva';
+    case 'streakUp':
+      return 'degrau';
+    case 'streakEnd':
+      return e.tier ? 'degrauFim' : undefined;
+    case 'magnetGold':
+      return 'imaDourado';
+    case 'luckyParcel':
+      return 'sorte';
+    case 'levelPush':
+      return 'empurrao';
     case 'parcelDrop':
       return 'embrulhoCaiu';
     case 'parcelOpened':
@@ -618,6 +894,11 @@ export function soundOf(e: GameEvent): SoundName | undefined {
       return undefined;
   }
 }
+
+/** Seconds into the warning of Dona Fiapo at which her box is heard, closer and closer. */
+export const PUPPET_TICKS = [0, 2.6, 4.9, 6.8, 8.3, 9.3];
+/** Each step of the streak sounds a tone above the one before. */
+export const stepTune = (tier: number) => 2 ** ((2 * (tier - 1)) / 12);
 
 /** Each class strikes on its own pitch. */
 const BLOW_PITCH: Record<ClassId, number> = { aprendiz: 1, espadachim: 0.8, mago: 1.15, arqueiro: 1.35 };
@@ -661,9 +942,19 @@ export function createSound(make: () => AudioContext = () => new AudioContext())
     });
   }
 
-  /** The knocks of the warning, and how many were played. */
-  const marks = knocks(KING.arriveAt - KING.warnAt);
-  let knocked = 0;
+  /** The knocks of a warning, in seconds from its start, played as the clock of the match reaches them. */
+  function ticking(total: number, marks: number[], name: SoundName) {
+    let played = 0;
+    return (left: number | null) => {
+      if (left === null) played = 0;
+      else if (played < marks.length && total - left >= marks[played]) {
+        played++;
+        play(name);
+      }
+    };
+  }
+  const king = ticking(KING.arriveAt - KING.warnAt, knocks(KING.arriveAt - KING.warnAt), 'reiAviso');
+  const puppet = ticking(PUPPET.arriveAt - PUPPET.warnAt, PUPPET_TICKS, 'fiapoAviso');
 
   return {
     /** Browsers only let sound start from a key or a touch: call this on each. */
@@ -688,22 +979,16 @@ export function createSound(make: () => AudioContext = () => new AudioContext())
       for (const e of events) {
         if (e.type === 'attack') pitch = BLOW_PITCH[e.classId];
         const name = soundOf(e);
-        if (name) play(name);
+        if (name) play(name, e.type === 'streakUp' ? stepTune(e.tier) : 1);
       }
     },
     /**
-     * After each step: the seconds until the Rei falls, or null out of the warning. The knocks go by
+     * After each step: the seconds until the Rei and Dona Fiapo fall, or null out of each warning. The knocks go by
      * the clock of the match, as the shakes of the screen do, so that a pause keeps them together.
      */
-    warning(left: number | null): void {
-      if (left === null) {
-        knocked = 0;
-        return;
-      }
-      if (knocked < marks.length && KING.arriveAt - KING.warnAt - left >= marks[knocked]) {
-        knocked++;
-        play('reiAviso');
-      }
+    warning(kingLeft: number | null, puppetLeft: number | null = null): void {
+      king(kingLeft);
+      puppet(puppetLeft);
     },
     setOptions(on: boolean, level: number): void {
       const changed = on !== enabled;

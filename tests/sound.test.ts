@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { KING } from '../src/sim/data';
+import { KING, PUPPET } from '../src/sim/data';
 import type { KingMove } from '../src/sim/types';
-import { createSound, createVoices, MAX_VOICES, soundOf, SOUNDS, type Kit, type SoundName } from '../src/sound';
+import { createSound, createVoices, MAX_VOICES, PUPPET_TICKS, soundOf, SOUNDS, stepTune, type Kit, type SoundName } from '../src/sound';
 import { knocks } from '../src/view/knocks';
 
 const names = Object.keys(SOUNDS) as SoundName[];
@@ -276,5 +276,73 @@ describe('os sons dos itens', () => {
       expect(SOUNDS[name].gap).toBeGreaterThanOrEqual(0.5);
       expect(SOUNDS[name].length).toBeLessThanOrEqual(0.6);
     }
+  });
+});
+
+describe('os sons do baralho e da marionete', () => {
+  const pos = { x: 0, z: 0 };
+
+  it('cada criatura nova avisa e cai com o seu som, e a marionete tem um para cada momento', () => {
+    const aimed = { enemyId: 1, pos, dir: pos, from: pos, radius: 1, time: 1, length: 1, width: 1, row: 1 };
+    const heard = [
+      soundOf({ type: 'lanceAim', ...aimed }),
+      soundOf({ type: 'lanceDash', ...aimed }),
+      soundOf({ type: 'leapAim', ...aimed }),
+      soundOf({ type: 'leapLand', ...aimed }),
+      soundOf({ type: 'puddle', id: 1, pos, radius: 1, time: 1 }),
+      ...(['valete', 'lebre', 'sopeira'] as const).map((kind) => soundOf({ type: 'kill', kind, pos })),
+      soundOf({ type: 'championSpawn', enemyId: 1, kind: 'bulim', pos }),
+      soundOf({ type: 'championDown', kind: 'bulim', pos }),
+      soundOf({ type: 'puppetArrive', pos }),
+      soundOf({ type: 'puppetThreads', phase: 'aim', lines: [], time: 1 }),
+      soundOf({ type: 'puppetThreads', phase: 'cut', lines: [], time: 1 }),
+      soundOf({ type: 'puppetLift', pos, target: pos, radius: 1, time: 1 }),
+      soundOf({ type: 'puppetFall', pos, radius: 1 }),
+      soundOf({ type: 'puppetBind', pos, ids: [1], targets: [pos], time: 1 }),
+      soundOf({ type: 'puppetDizzy', pos, time: 1 }),
+      soundOf({ type: 'puppetRage', pos, time: 1 }),
+      soundOf({ type: 'puppetDefeated', pos }),
+      soundOf({ type: 'puppetLeaves', pos }),
+      soundOf({ type: 'streakUp', tier: 1, count: 25, pos }),
+      soundOf({ type: 'streakEnd', tier: 1, count: 30 }),
+      soundOf({ type: 'magnetGold', pos, pulled: 3 }),
+      soundOf({ type: 'luckyParcel', pos, takes: 2 }),
+      soundOf({ type: 'levelPush', pos, radius: 5, time: 0.4 }),
+    ];
+    expect(heard).not.toContain(undefined);
+    expect(new Set(heard).size).toBe(heard.length);
+    // The old creatures fall as before, and a streak that reached no step ends in silence.
+    expect(soundOf({ type: 'kill', kind: 'bulim', pos })).toBeUndefined();
+    expect(soundOf({ type: 'streakEnd', tier: 0, count: 4 })).toBeUndefined();
+  });
+
+  it('uma fileira de Valetes que mira junta soa uma vez', () => {
+    const voices = createVoices();
+    expect(Array.from({ length: 5 }, () => voices.play('valeteMira', 1, start)).filter(Boolean)).toHaveLength(1);
+  });
+
+  it('a sequência sobe um tom a cada degrau', () => {
+    expect(stepTune(1)).toBe(1);
+    expect(stepTune(2)).toBeCloseTo(2 ** (2 / 12));
+    expect(stepTune(5) / stepTune(4)).toBeCloseTo(2 ** (2 / 12));
+  });
+
+  it('o aviso de Dona Fiapo segue o relógio da partida', () => {
+    const ctx = fakeContext();
+    let started = 0;
+    const node = ctx.createOscillator;
+    ctx.createOscillator = () => ({ ...node(), start: () => void started++ });
+    const sound = createSound(() => ctx as unknown as AudioContext);
+    sound.unlock();
+    const total = PUPPET.arriveAt - PUPPET.warnAt;
+    let heard = 0;
+    for (let elapsed = 0; elapsed < total; elapsed += 1 / 60) {
+      const before = started;
+      ctx.currentTime = elapsed;
+      sound.warning(null, total - elapsed);
+      if (started > before) heard++;
+    }
+    expect(PUPPET_TICKS.every((tick) => tick < total)).toBe(true);
+    expect(heard).toBe(PUPPET_TICKS.length);
   });
 });

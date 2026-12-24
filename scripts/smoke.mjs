@@ -2,15 +2,16 @@
 // Usage: npm run smoke   (or, with dist/ up to date: node scripts/smoke.mjs)
 // Screenshots go to SMOKE_OUT, or to .smoke/ in the project.
 // SMOKE_ONLY runs some parts only, so that several runs can share the work. The parts are pc,
-// celular, vila-pc, vila-celular, itens-pc, itens-celular, normal, imagens, audio and fps, separated by commas.
+// celular, vila-pc, vila-celular, itens-pc, itens-celular, baralho-pc, baralho-celular, fiapo-pc,
+// fiapo-celular, normal, imagens, audio and fps, separated by commas.
 import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
-import { CARDS, CASTING, CLASSES, FORGE, ITEMS, KING, LEVELING, SCRAP, SLOT_PRICES } from '../src/sim/data.ts';
-import { ITEM_NAMES, KING_NAME } from '../src/sim/names.ts';
+import { CARDS, CASTING, CLASSES, FORGE, ITEMS, KING, LEVELING, PUPPET, SCRAP, SLOT_PRICES } from '../src/sim/data.ts';
+import { ITEM_NAMES, KING_NAME, PUPPET_NAME } from '../src/sim/names.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const out = path.resolve(process.env.SMOKE_OUT || path.join(root, '.smoke'));
@@ -266,7 +267,7 @@ async function play(browser, url, device) {
     await shot('0-titulo');
     check('a tela inicial aparece, com o mundo parado no tempo', (await read('world.time')) < 0.1);
     await go('[data-action="album"]', 'album');
-    check('o álbum abre com as 7 cartas por achar', (await page.locator('.tile.missing').count()) === 7);
+    check('o álbum abre com todas as cartas por achar', (await page.locator('.tile.missing').count()) === Object.keys(CARDS).length);
     await shotOfAlbum('0-album-vazio');
     await go('[data-action="back"]', 'title');
     await go('[data-action="play"]');
@@ -917,6 +918,234 @@ async function items(browser, url, device) {
   return checks;
 }
 
+/** The page of a part of the torn deck: a match at once, a hero that cannot die, and what presses and measures. */
+async function deck(browser, url, device, part) {
+  const checks = [];
+  const check = (what, ok, detail = '') => checks.push({ what, ok: Boolean(ok), detail });
+  const { context, page, errors } = await openPage(browser, `${url}?teste`, device);
+  // Longer than the rest: these wait for things that walk, leap and fall in the time of the match.
+  page.setDefaultTimeout(3 * PATIENCE);
+  const touch = device.context.hasTouch === true;
+  const shot = (name) => page.screenshot({ path: path.join(out, `${device.name}-${part}-${name}.png`) });
+  const press = async (selector) => {
+    const [x, y] = await page.evaluate((s) => {
+      const element = document.querySelector(s);
+      element.scrollIntoView({ block: 'center' });
+      const box = element.getBoundingClientRect();
+      return [box.x + box.width / 2, box.y + box.height / 2];
+    }, selector);
+    await (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  };
+  /** Holds the picture on the first frame where the page says so. */
+  const holdWhen = (condition) =>
+    page.waitForFunction(`(() => { if (!(${condition})) return false; window.__congelar(true); return true; })()`);
+  const go = () => page.evaluate(() => window.__congelar(false));
+  /** Puts the hero on the first thing of this kind on the ground. */
+  const stepOn = (kind) =>
+    page.evaluate((k) => {
+      const { world } = window.__jogo;
+      world.player.pos = { ...world.drops.find((d) => d.kind === k).pos };
+    }, kind);
+  /**
+   * The same picture at the four sizes of the design, standing and lying: what is new must be whole
+   * on the screen, narrow or short, and at an edge, never over the middle where the hero is.
+   */
+  const atTheEdges = async (what, selector) => {
+    const home = device.context.viewport;
+    const sizes = touch ? [home, { width: home.height, height: home.width }] : [home, { width: 900, height: 640 }];
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      await go();
+      await sleep(400);
+      await holdWhen(`window.innerWidth === ${size.width} && document.querySelector('${selector}')?.getBoundingClientRect().width > 0`);
+      const seen = await page.evaluate((s) => {
+        const b = document.querySelector(s).getBoundingClientRect();
+        const { innerWidth: w, innerHeight: h } = window;
+        const middle = b.left < w * 0.6 && b.right > w * 0.4 && b.top < h * 0.6 && b.bottom > h * 0.4;
+        return { inside: b.left >= 0 && b.top >= 0 && b.right <= w && b.bottom <= h, middle, size: `${Math.round(b.width)}x${Math.round(b.height)}` };
+      }, selector);
+      check(`${what} fica inteiro na borda em ${size.width}x${size.height}`, seen.inside && !seen.middle, seen.size);
+      await shot(`${selector.slice(1)}-${size.width}x${size.height}`);
+    }
+    await page.setViewportSize(home);
+    await go();
+  };
+  const run = async (script) => {
+    try {
+      await page.waitForFunction(() => window.__jogo?.world.time > 0);
+      // No level, so that nothing asks for a choice, and only what the part calls.
+      await page.evaluate(() => Object.assign(window.__jogo.world.player, { hp: 1e5, maxHp: 1e5, baseXp: -1e9, classXp: -1e9 }));
+      await script();
+    } catch (error) {
+      check('roteiro completo', false, String(error.message).split('\n')[0]);
+      await shot('erro').catch(() => {});
+    }
+    check('nenhum erro no console', errors.length === 0, errors.join(' | '));
+    await context.close();
+    return checks;
+  };
+  return { page, touch, check, shot, press, holdWhen, go, stepOn, atTheEdges, run };
+}
+
+/** The new creatures and rewards: a row of Valetes, a champion, the streak, the golden magnet and a lucky parcel. */
+async function baralho(browser, url, device) {
+  const { page, check, shot, press, holdWhen, go, stepOn, atTheEdges, run } = await deck(browser, url, device, 'baralho');
+  return run(async () => {
+    await page.evaluate(() => window.__jogo.row());
+    await holdWhen("window.__jogo.world.enemies.some((e) => e.kind === 'valete' && e.phase === 'mira')");
+    await shot('1-valetes');
+    check('a fileira de Valetes marcha e mira com a linha no chão', true);
+    await go();
+
+    await page.evaluate(() => window.__jogo.champion('lebre'));
+    await holdWhen("window.__jogo.world.enemies.some((e) => e.champion)");
+    check('uma Lebre coroada chega', true);
+    await go();
+    await holdWhen("window.__jogo.world.enemies.some((e) => e.kind === 'lebre' && e.phase === 'salta')");
+    await shot('2-campeao-salta');
+    await go();
+    await page.evaluate(() => {
+      const { world } = window.__jogo;
+      const champion = world.enemies.find((e) => e.champion);
+      champion.hp = 1;
+      world.enemies = [champion];
+      world.player.pos = { x: champion.pos.x - 1.5, z: champion.pos.z };
+    });
+    await page.waitForFunction(() => !window.__jogo.world.enemies.some((e) => e.champion));
+    check('o campeão cai numa chuva de XP e sucata', await page.evaluate(() => window.__jogo.world.drops.length >= 4));
+
+    // One short of the first step: the next to fall reaches it.
+    await page.evaluate(() => {
+      const { world } = window.__jogo;
+      Object.assign(world.streak, { count: 24, tier: 0, left: 1e3 });
+      window.__jogo.spawn(8);
+      for (const e of world.enemies) Object.assign(e, { hp: 1, calm: false, pos: { x: world.player.pos.x + 1, z: world.player.pos.z } });
+    });
+    await holdWhen("document.querySelector('.streak:not([hidden]) span')?.textContent");
+    const streak = await page.textContent('.streak');
+    check('a sequência conta na borda, com o nome do degrau', streak.includes('×') && /[A-Za-z]/.test(streak), streak.trim());
+    await shot('3-sequencia');
+    await page.evaluate(() => void (window.__jogo.world.streak.left = 1e3));
+    await atTheEdges('o contador da sequência', '.streak');
+
+    await page.evaluate(() => {
+      const { world } = window.__jogo;
+      world.enemies = [];
+      for (let i = 0; i < 40; i++) {
+        const angle = (i / 40) * Math.PI * 2;
+        const pos = { x: world.player.pos.x + Math.cos(angle) * 7, z: world.player.pos.z + Math.sin(angle) * 7 };
+        world.drops.push({ id: world.nextId++, kind: 'xp', value: 1, pos, pulled: false });
+      }
+      window.__jogo.magnet();
+    });
+    await page.waitForFunction(() => window.__jogo.world.drops.some((d) => d.kind === 'imaDourado'));
+    await shot('4-ima');
+    await stepOn('imaDourado');
+    await holdWhen("document.querySelector('.notices .ima')");
+    await shot('5-ima-puxa');
+    check('o ímã dourado puxa o XP do campo e avisa na borda', true);
+    await go();
+    await page.waitForFunction(() => !window.__jogo.world.drops.some((d) => d.kind === 'xp' && !d.pulled));
+
+    // The bow lasts less than a slow machine takes to answer: the page itself notes that it shook.
+    await page.evaluate(() => {
+      new MutationObserver(() => {
+        if (document.querySelector('.panel.opening')) window.__tremeu = true;
+      }).observe(document.querySelector('#hud'), { subtree: true, attributes: true, attributeFilter: ['class'] });
+      window.__jogo.lucky(2);
+    });
+    await page.waitForFunction(() => window.__jogo.world.drops.some((d) => d.kind === 'embrulho'));
+    await shot('6-fita');
+    await stepOn('embrulho');
+    await page.waitForSelector('.overlay.lucky:not([hidden])');
+    check('o embrulho de sorte treme antes de abrir', await page.evaluate(() => window.__tremeu === true));
+    await press('.overlay .panel h2'); // a tap anywhere skips the wait
+    await page.waitForSelector('.panel:not(.opening)');
+    await sleep(CARD_GUARD);
+    await shot('7-sorte');
+    const offered = await page.locator('.overlay.lucky .card').count();
+    await press('.overlay.lucky .card');
+    await page.waitForFunction(() => document.querySelectorAll('.overlay.lucky .card').length === 2);
+    await sleep(CARD_GUARD);
+    await press('.overlay.lucky .card');
+    await page.waitForSelector('.overlay', { state: 'hidden' });
+    const worn = await page.locator('.worn-item').count();
+    check('levam-se 2 dos 3 itens, um de cada vez', offered === 3 && worn === 2, `${offered} oferecidos, ${worn} vestidos`);
+  });
+}
+
+/** Dona Fiapo from the warning to the end screen. */
+async function fiapo(browser, url, device) {
+  const { page, check, shot, press, holdWhen, go, atTheEdges, run } = await deck(browser, url, device, 'fiapo');
+  return run(async () => {
+    await page.evaluate(() => {
+      window.__jogo.callPuppet('mago');
+      Object.assign(window.__jogo.world.player, { hp: 9000, maxHp: 9000, baseXp: -1e9, classXp: -1e9 });
+    });
+    await page.waitForFunction(() => window.__jogo.world.puppetStage === 'aviso');
+    await page.waitForFunction(() => document.querySelector('.announce').textContent.includes('está chegando'));
+    await shot('1-aviso');
+    await page.evaluate((at) => void (window.__jogo.world.time = at), PUPPET.arriveAt - 0.3);
+    await page.waitForSelector('.king-bar.puppet:not([hidden])');
+    const bar = await page.textContent('.king-bar');
+    check('Dona Fiapo desce, e a linha dela aparece no pé da tela', bar.includes(PUPPET_NAME), bar.trim());
+    await page.evaluate(() => {
+      const { world } = window.__jogo;
+      const her = world.enemies.find((e) => e.kind === 'marionete');
+      world.player.pos = { x: her.pos.x, z: her.pos.z + (her.pos.z > 0 ? -5 : 5) };
+    });
+    await shot('2-marionete');
+    await atTheEdges('a linha de vida dela', '.king-bar');
+
+    // Her attacks are drawn by lot: the others end at once.
+    const until = (move, more = 'true') =>
+      holdWhen(`(() => {
+        const { puppet } = window.__jogo.world;
+        if (puppet && !['${move}', 'fios', 'sobe'].includes(puppet.move)) puppet.left = 0;
+        return puppet?.move === '${move}' && ${more};
+      })()`);
+    await until('fios', 'window.__jogo.world.puppet.left < window.__jogo.world.puppet.time / 2');
+    await shot('3-fios');
+    check('os fios são marcados no chão antes de cortar', await page.evaluate(() => window.__jogo.world.puppet.threads.length >= 4));
+    await go();
+    await page.evaluate(() => void (window.__jogo.world.puppet.last = 'fios'));
+    await until('sobe');
+    await shot('4-puxada');
+    await go();
+    await page.waitForSelector('.king-bar.dizzy');
+    await holdWhen('true');
+    await shot('5-tonta');
+    check('depois de cair ela fica tonta, e a linha diz', (await page.textContent('.king-state')) === 'Tonta!');
+    await go();
+
+    // The last blow: close enough to reach her, too far to take what falls.
+    await page.evaluate(() => {
+      const { world } = window.__jogo;
+      const her = world.enemies.find((e) => e.kind === 'marionete');
+      her.hp = 1;
+      world.enemies = [her];
+      const away = Math.hypot(her.pos.x, her.pos.z);
+      const [ux, uz] = away > 1 ? [-her.pos.x / away, -her.pos.z / away] : [0, 1];
+      world.player.pos = { x: her.pos.x + ux * 3, z: her.pos.z + uz * 3 };
+    });
+    await page.waitForFunction(() => window.__jogo.world.puppetStage === 'derrotada');
+    await page.waitForSelector('.king-bar', { state: 'hidden' });
+    await page.waitForFunction(() => !window.__jogo.world.puppetReward);
+    await shot('6-derrotada');
+    check('vencida, a linha some e o prêmio cai', await page.evaluate(() => window.__jogo.world.drops.some((d) => d.kind === 'sucata')));
+
+    await page.evaluate(() => void (window.__jogo.world.player.hp = 0));
+    await page.waitForSelector('.overlay[data-screen="lost"]:not([hidden])');
+    await sleep(CARD_GUARD);
+    await press('.overlay .panel h2'); // skips the count, if it is still running
+    await page.waitForSelector('.panel:not(.counting)');
+    const [time, shown] = await page.evaluate(() => [window.__jogo.world.time, document.querySelector('.panel dd').textContent]);
+    const whole = `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}`;
+    check('o fim conta que Dona Fiapo caiu, com os números inteiros', shown === whole && (await page.textContent('.panel .king-end')).includes(PUPPET_NAME), shown);
+    await shot('7-fim');
+  });
+}
+
 /** Without ?teste the page must not expose the match nor show the test panel. */
 async function checkNormalPage(browser, url) {
   const { context, page, errors } = await openPage(browser, url, DEVICES[0]);
@@ -985,7 +1214,7 @@ function checkMusic(music, effects, errors) {
     { what: `a música fica abaixo dos efeitos (subir de nível: pico ${level.toFixed(2)})`, ok: music.every(({ peak }) => peak > 0.03 && peak < level), detail: numbers },
     {
       what: 'os laços fecham sem buraco nem estalo',
-      ok: loops.length === 4 && loops.every(({ seam, jump }) => seam.every((rms) => rms > 0.005) && jump[0] <= jump[1] * 1.2),
+      ok: loops.length === 5 && loops.every(({ seam, jump }) => seam.every((rms) => rms > 0.005) && jump[0] <= jump[1] * 1.2),
       detail: loops.map(({ name, seam, jump }) => `${name} ${seam.map((v) => v.toFixed(3)).join('/')} salto ${jump.map((v) => v.toFixed(3)).join('/')}`).join(', '),
     },
     { what: 'nenhum erro ao desenhar a música', ok: !errors.length, detail: errors.join(' | ') },
@@ -1036,7 +1265,7 @@ async function main() {
     const wanted = (part) => !only || only.includes(part);
     const size = ({ context: { viewport } }) => `${viewport.width}x${viewport.height}`;
     // The two devices play at the same time, then the village and the items on both, and then the short checks.
-    for (const [prefix, script] of [['', play], ['vila-', village], ['itens-', items]]) {
+    for (const [prefix, script] of [['', play], ['vila-', village], ['itens-', items], ['baralho-', baralho], ['fiapo-', fiapo]]) {
       const devices = DEVICES.filter(({ name }) => wanted(prefix + name));
       const done = await Promise.all(devices.map((device) => script(browser, url, device)));
       devices.forEach((device, i) => report(`${prefix}${device.name} ${size(device)}`, done[i]));

@@ -1,7 +1,8 @@
 import { LoopClock, STEP } from './clock';
 import { createInput } from './input/input';
 import { SPAWN } from './sim/data';
-import { spawnEnemy } from './sim/enemies';
+import { dropMagnet } from './sim/drops';
+import { spawnChampion, spawnEnemy, spawnRow } from './sim/enemies';
 import { dropParcel } from './sim/items';
 import { choose } from './sim/progression';
 import type { ClassId, HordeKind, Intent, World } from './sim/types';
@@ -12,7 +13,7 @@ import { inside, STREAM } from './view/fieldmap';
 import { createHud } from './view/hud';
 import { DamageNumbers } from './view/numbers';
 import { createScene } from './view/scene';
-import { createSwitchableSave, createTestPanel, jumpToKing } from './view/testpanel';
+import { createSwitchableSave, createTestPanel, jumpToKing, jumpToPuppet } from './view/testpanel';
 import { createVillageView } from './view/village';
 import { createVillageHud } from './view/villagehud';
 import type { Facts } from './village/talk';
@@ -29,6 +30,13 @@ declare global {
       parcel(): void;
       /** Jumps to just before the Rei. Unlike the button, the match still counts, for the smoke test. */
       callKing(classId: Exclude<ClassId, 'aprendiz'>): void;
+      /** The same for Dona Fiapo. */
+      callPuppet(classId: Exclude<ClassId, 'aprendiz'>): void;
+      /** At the next step: a crowned creature, a row of Valetes, a golden magnet, a lucky parcel. */
+      champion(kind?: HordeKind): void;
+      row(): void;
+      magnet(): void;
+      lucky(takes?: 2 | 3): void;
       /** 'village' while Vila Retalho is on the screen. */
       readonly screen: 'match' | 'village';
       readonly village: Village | null;
@@ -50,6 +58,9 @@ declare global {
 
 /** How far to the side of the hero the test parcel falls: seen falling, a few steps to walk. */
 const TEST_PARCEL_AT = 2.5;
+/** How far the champion and the row of Valetes of the test buttons come from the hero. */
+const TEST_CHAMPION_AT = 6;
+const TEST_ROW_AT = 8.5;
 const MAX_NUMBERS = 80;
 /** On a phone more than this would bury the hero. */
 const MAX_NUMBERS_PHONE = 32;
@@ -104,8 +115,8 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
   let lastMatch: Facts['last'] = null;
   let lastClass: ClassId = 'aprendiz';
   let roll: number | null = null;
-  /** A test parcel to drop, and how many were: their ids are below those of the match. */
-  let parcelAsked = false;
+  /** What the tests asked for, done at the next step, and how many parcels: their ids are below those of the match. */
+  let asked: ((w: World) => void)[] = [];
   let testParcels = 0;
 
   const isOver = () => world.status === 'won' || world.status === 'lost';
@@ -115,7 +126,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
     saved = 0;
     demo = false;
     measuring = false;
-    parcelAsked = false;
+    asked = [];
     numbers = new DamageNumbers(numberLimit);
     clock.paused = document.hidden;
     clock.discard();
@@ -205,6 +216,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       choose(world, i);
       scene.afterStep(world);
       sound.events(world.events);
+      hud.events(world.events);
     },
     restart: () => void (curtaining || newMatch()),
     play: () => void (curtaining || newMatch()),
@@ -282,11 +294,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       }
       step(world, demo ? STILL : intent, STEP);
       // Among the events of this step, so that it is seen and heard like any other.
-      if (parcelAsked) {
-        parcelAsked = false;
-        const { x, z } = world.player.pos;
-        dropParcel(world, { x: x + TEST_PARCEL_AT, z }, 0, -100 - ++testParcels);
-      }
+      for (const ask of asked.splice(0)) ask(world);
       // Every step clears the events of the previous one.
       for (const e of world.events) {
         if (e.type === 'damage') numbers.push(e);
@@ -301,7 +309,7 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
         saved = world.player.sucata;
       }
       sound.events(world.events);
-      sound.warning(world.kingFall?.left ?? null);
+      sound.warning(world.kingFall?.left ?? null, world.puppetFall?.left ?? null);
       hud.events(world.events);
       if (isOver() && !measuring) {
         const { time, stats, player, kingStage } = world;
@@ -314,6 +322,9 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
     }
     if (world.status !== 'playing') clock.discard();
   }
+
+  /** A point to the side of the hero, on the screen of a PC and of a phone. */
+  const beside = ({ player: { pos } }: World, far: number) => ({ x: pos.x + far, z: pos.z });
 
   /** When each frame of the last second was drawn, in milliseconds. Kept only for the tests. */
   const frames: number[] = [];
@@ -361,13 +372,39 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       at: (x: number, y: number) => villageView.at(x, y),
       fps: () => (frames.length < 2 ? 0 : ((frames.length - 1) * 1000) / (frames.at(-1)! - frames[0])),
       callKing: (classId: Exclude<ClassId, 'aprendiz'>) => jumpToKing(world, classId),
-      parcel: () => void (parcelAsked = true),
+      parcel: () => void asked.push((w) => dropParcel(w, beside(w, TEST_PARCEL_AT), 0, -100 - ++testParcels, 1)),
+      callPuppet: (classId: Exclude<ClassId, 'aprendiz'>) => jumpToPuppet(world, classId),
+      champion: (kind: HordeKind = 'bulim') => void asked.push((w) => spawnChampion(w, kind, beside(w, TEST_CHAMPION_AT))),
+      row: () => void asked.push((w) => spawnRow(w, beside(w, TEST_ROW_AT))),
+      magnet: () => void asked.push((w) => dropMagnet(w, beside(w, TEST_PARCEL_AT))),
+      lucky: (takes: 2 | 3 = 2) =>
+        void asked.push((w) => dropParcel(w, beside(w, TEST_PARCEL_AT), 0, -100 - ++testParcels, takes)),
       sprites: scene.sprites,
       dangers: scene.dangers,
       measureSounds,
       measureMusic,
     };
     window.__jogo = jogo;
+    /** A new match, keeping the class if there is one, to try a boss at once. */
+    function faceBoss(jump: typeof jumpToKing): void {
+      if (place === 'village') return;
+      const classes = ['espadachim', 'mago', 'arqueiro'] as const;
+      const { classId } = world.player;
+      const next = classId === 'aprendiz' ? classes[Math.floor(Math.random() * classes.length)] : classId;
+      newMatch();
+      jump(world, next);
+      measuring = true;
+    }
+    /** A test thing beside the hero: from then on the match does not count. */
+    const tryOut = (act: () => void) => () => {
+      if (place === 'village') return;
+      measuring = true;
+      act();
+    };
+    /** Each press of its button brings the next one. */
+    let champions = 0;
+    let ribbons = 0;
+    const crowned: HordeKind[] = ['valete', 'lebre', 'sopeira', 'bulim'];
     testPanel = createTestPanel(hudRoot, {
       sprites: scene.sprites,
       read: () => ({ fps: jogo.fps(), creatures: world.enemies.length }),
@@ -377,23 +414,15 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
         Object.assign(world.player, { hp: 1e5, maxHp: 1e5, baseXp: -1e9, classXp: -1e9 });
         jogo.spawn(Math.min(TEST_CROWD, SPAWN.maxAlive - world.enemies.length));
       },
-      parcel() {
-        if (place === 'village') return;
-        measuring = true;
-        jogo.parcel();
-      },
-      /** A new match, keeping the class if there is one, to try the boss at once. */
+      parcel: tryOut(() => jogo.parcel()),
+      champion: tryOut(() => jogo.champion(crowned[champions++ % crowned.length])),
+      row: tryOut(() => jogo.row()),
+      magnet: tryOut(() => jogo.magnet()),
+      lucky: tryOut(() => jogo.lucky(ribbons++ % 2 ? 3 : 2)),
       richVillage: () => save.makeRich(),
       inVillage: () => place === 'village',
-      callKing() {
-        if (place === 'village') return;
-        const classes = ['espadachim', 'mago', 'arqueiro'] as const;
-        const { classId } = world.player;
-        const next = classId === 'aprendiz' ? classes[Math.floor(Math.random() * classes.length)] : classId;
-        newMatch();
-        jumpToKing(world, next);
-        measuring = true;
-      },
+      callKing: () => faceBoss(jumpToKing),
+      callPuppet: () => faceBoss(jumpToPuppet),
     });
   }
 
@@ -446,7 +475,9 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
             ? 'defeat'
             : world.kingStage === 'luta'
               ? 'king'
-              : 'field',
+              : world.puppetStage === 'luta'
+                ? 'puppet'
+                : 'field',
       creatures: world.enemies.length,
       paused: clock.paused && !hud.inMenu(),
       water: Math.max(0, 1 + Math.min(0, inside(STREAM, x, z)) / STREAM_HEARD),

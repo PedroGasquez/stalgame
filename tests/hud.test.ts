@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSave } from '../src/save';
-import { CARDS, CLASSES, ENEMIES, KING, SKILLS } from '../src/sim/data';
+import { CARDS, CLASSES, ENEMIES, KING, SKILLS, STREAK } from '../src/sim/data';
 import { SKILL_NAMES } from '../src/sim/names';
-import { KING_NAME } from '../src/sim/names';
-import { baseXpToNext, choose, classXpToNext, gainXp } from '../src/sim/progression';
+import { KING_NAME, PUPPET_NAME, STREAK_NAMES } from '../src/sim/names';
+import { baseXpToNext, choose, choose as applyPick, classXpToNext, gainXp } from '../src/sim/progression';
 import type { ClassId, SkillId, World } from '../src/sim/types';
-import { createWorld } from '../src/sim/world';
-import { describeCard } from '../src/view/cardtext';
-import { createHud } from '../src/view/hud';
+import { spawnEnemy } from '../src/sim/enemies';
+import { dropParcel } from '../src/sim/items';
+import { createWorld, step } from '../src/sim/world';
+import { describeCard, hintCard } from '../src/view/cardtext';
+import { COUNT_TIME, createHud, OPENING_TIME } from '../src/view/hud';
 
 const on = { choose: vi.fn(), restart: vi.fn(), pause: vi.fn(), options: vi.fn() };
 let root: HTMLElement;
@@ -324,7 +326,7 @@ describe('tela inicial, álbum e carta achada', () => {
     frame();
     click('[data-action="album"]');
     expect(shown()).toBe('album');
-    expect(page.querySelectorAll('.tile')).toHaveLength(7);
+    expect(page.querySelectorAll('.tile')).toHaveLength(14);
     expect(tile('bulim').textContent).toContain('+30 de vida máxima');
     expect(tile('bulim').textContent).toContain('×1');
     expect(tile('relojim').className).toContain('missing');
@@ -546,7 +548,9 @@ describe('o Rei na tela', () => {
   /** The fight, by hand: the rules belong to the sim. */
   const fight = (hp: number = ENEMIES.rei.hp) => {
     w.kingStage = 'luta';
-    w.enemies.push({ id: 900, kind: 'rei', pos: { x: 3, z: 0 }, hp, maxHp: ENEMIES.rei.hp, timer: 0, contactTimer: 0, calm: false });
+    w.enemies.push({ id: 900, kind: 'rei', pos: { x: 3, z: 0 }, hp, maxHp: ENEMIES.rei.hp, timer: 0, contactTimer: 0, calm: false,
+      champion: false, phase: 'anda', left: 0, time: 0, aim: { x: 0, z: 0 }, from: { x: 0, z: 0 }, row: 0, struck: false, bound: 0,
+    });
     w.king = {
       enemyId: 900, move: 'anda', left: 1, time: 1, dir: { x: 0, z: 1 }, from: { x: 3, z: 0 }, rage: false,
       length: 15, last: null, charges: 0, struck: false, toThrow: 0, throwTimer: 0,
@@ -650,12 +654,12 @@ describe('o Rei na tela', () => {
     expect(q('.crown').getAttribute('role')).toBe('img');
   });
 
-  it('o álbum conta 7 cartas, e a do Rei diz onde procurar', () => {
+  it('o álbum conta 14 cartas, e a do Rei diz onde procurar', () => {
     screen.title();
     frame();
     vi.advanceTimersByTime(310);
     q('[data-action="album"]').click();
-    expect(q('.tally').textContent).toContain('0 de 7');
+    expect(q('.tally').textContent).toContain('0 de 14');
     const tile = q('[data-tile="rei"]');
     expect(tile.classList.contains('golden')).toBe(true);
     expect(tile.querySelector('.effect')!.textContent).toBe(`Às vezes cai do ${KING_NAME}, que chega aos 8 min.`);
@@ -768,5 +772,169 @@ describe('a vila e o jogo', () => {
     expect(page.querySelectorAll('.status .equip-slot')).toHaveLength(4);
     screen.update(armed, true);
     expect(page.querySelectorAll('.panel .equip-slot')).toHaveLength(4);
+  });
+});
+
+describe('o baralho rasgado na tela', () => {
+  let page: HTMLElement;
+  let screen: ReturnType<typeof createHud>;
+  let save: ReturnType<typeof createSave>;
+  const chosen = vi.fn();
+  const q = <T extends HTMLElement = HTMLElement>(selector: string) => page.querySelector<T>(selector)!;
+  const frame = () => screen.update(w, false);
+  const pos = { x: 0, z: 0 };
+  const key = (code: string) => {
+    const event = new KeyboardEvent('keydown', { code, cancelable: true });
+    window.dispatchEvent(event);
+    return event;
+  };
+  const run = (over: object = {}) => ({ classId: 'mago' as const, time: 100, kills: 40, maxHit: 90, date: 0, ...over });
+
+  beforeEach(() => {
+    localStorage.clear();
+    chosen.mockClear();
+    page = document.createElement('div');
+    document.body.replaceChildren(page);
+    save = createSave();
+    screen = createHud(page, { choose: chosen, restart: vi.fn(), pause: vi.fn(), options: vi.fn() }, save);
+  });
+
+  it('a linha no pé da tela mostra Dona Fiapo, com nome, vida e humor, e volta a ser do Rei', () => {
+    w.puppetStage = 'luta';
+    const body = spawnEnemy(w, 'marionete', { x: 3, z: 0 });
+    body.hp = body.maxHp / 4;
+    w.puppet = {
+      enemyId: body.id, move: 'tonta', left: 1, time: 1, dir: pos, from: pos, target: pos,
+      threads: [], rage: false, last: null, again: 0, bound: [], boundLeft: 0,
+    };
+    frame();
+    const bar = q('.king-bar');
+    expect([bar.hidden, bar.classList.contains('puppet'), bar.classList.contains('dizzy')]).toEqual([false, true, true]);
+    expect(bar.textContent).toContain(PUPPET_NAME);
+    expect(bar.textContent).toContain('Tonta!');
+    expect(bar.style.getPropertyValue('--share')).toBe('0.25');
+    expect(bar.querySelector('.king-face svg')).not.toBeNull();
+
+    w.puppetStage = 'derrotada';
+    w.puppet = null;
+    frame();
+    expect(bar.hidden).toBe(true);
+    w.kingStage = 'luta';
+    const king = spawnEnemy(w, 'rei', { x: 3, z: 0 });
+    w.king = {
+      enemyId: king.id, move: 'anda', left: 1, time: 1, dir: pos, from: pos, rage: false,
+      length: 15, last: null, charges: 0, struck: false, toThrow: 0, throwTimer: 0,
+    };
+    frame();
+    expect(bar.classList.contains('puppet')).toBe(false);
+    expect(bar.textContent).toContain(KING_NAME);
+    expect(bar.style.getPropertyValue('--share')).toBe('1');
+  });
+
+  it('a sequência aparece na borda a partir de 5, com o nome do degrau, e some quando acaba', () => {
+    const streak = () => q('.streak');
+    Object.assign(w.streak, { count: 4, tier: 0, left: STREAK.window });
+    frame();
+    expect(streak().hidden).toBe(true);
+    Object.assign(w.streak, { count: 26, tier: 1, left: STREAK.window / 2 });
+    screen.events([{ type: 'streakUp', tier: 1, count: 25, pos }]);
+    frame();
+    expect(streak().hidden).toBe(false);
+    expect(streak().querySelector('b')!.textContent).toBe('×26');
+    expect(streak().querySelector('span')!.textContent).toBe(STREAK_NAMES[0]);
+    expect(streak().classList.contains('step')).toBe(true);
+    expect(streak().style.getPropertyValue('--left')).toBe('0.5');
+    Object.assign(w.streak, { count: 0, tier: 0, left: 0 });
+    frame();
+    expect(streak().hidden).toBe(true);
+  });
+
+  /** A lucky parcel on the screen, as the sim leaves it when it is opened. */
+  const lucky = () => {
+    const at = { ...w.player.pos };
+    dropParcel(w, at, 0, -1, 2);
+    w.drops.at(-1)!.wait = 0;
+    step(w, { move: pos, cast: [false, false] }, 1 / 60);
+    expect(w.status).toBe('choosing');
+    frame();
+  };
+
+  it('o embrulho de sorte treme antes de abrir, e um toque só pula a espera', () => {
+    lucky();
+    expect(q('#panel-title').textContent).toBe('Embrulho de sorte!');
+    expect(q('.panel').textContent).toContain('leve 2 dos 3');
+    expect(q('.panel .bow')).not.toBeNull();
+    expect(q('.panel').classList.contains('opening')).toBe(true);
+    vi.advanceTimersByTime(400);
+    q('.card').click(); // still shut
+    q('.overlay').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+    expect(q('.panel').classList.contains('opening')).toBe(false);
+    q('.card').click(); // the same tap: too soon
+    expect(chosen).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(310);
+    q('.card').click();
+    expect(chosen.mock.calls).toEqual([[0]]);
+    // The second pick does not shake again.
+    applyPick(w, 0);
+    frame();
+    expect(q('.panel').textContent).toContain('leve mais 1');
+    expect(q('.panel').classList.contains('opening')).toBe(false);
+    expect(page.querySelectorAll('.card')).toHaveLength(2);
+  });
+
+  it('sem toque nenhum ele abre sozinho, e uma tecla também pula', () => {
+    lucky();
+    vi.advanceTimersByTime(OPENING_TIME);
+    frame();
+    expect(q('.panel').classList.contains('opening')).toBe(false);
+  });
+
+  const end = () => {
+    frame();
+    w.status = 'lost';
+    Object.assign(w, { time: 200 });
+    Object.assign(w.stats, { kills: 300, maxHit: 50 });
+    save.addRun(run());
+    screen.result(save.addRun(run({ time: 200, kills: 300, maxHit: 50, date: 1 })));
+    frame();
+  };
+  const numbers = () => [...page.querySelectorAll('.panel dd[data-count]')].map((dd) => dd.textContent);
+
+  it('no fim os números contam para cima, com os recordes batidos marcados', () => {
+    end();
+    expect(numbers()).toEqual(['0:00', '0', '0']);
+    vi.advanceTimersByTime(COUNT_TIME / 2);
+    frame();
+    expect(numbers()[1]).not.toBe('0');
+    expect(numbers()[1]).not.toBe('300');
+    vi.advanceTimersByTime(COUNT_TIME);
+    frame();
+    expect(numbers()).toEqual(['3:20', '300', '50']);
+    const beaten = [...page.querySelectorAll('.panel dl .beaten dt')].map((dt) => dt.textContent);
+    expect(beaten).toEqual(['Tempo', 'Mortes']);
+  });
+
+  it('uma tecla pula a contagem sem apertar o botão que tem o foco', () => {
+    end();
+    expect(key('Enter').defaultPrevented).toBe(true);
+    expect(numbers()).toEqual(['3:20', '300', '50']);
+    expect(key('Enter').defaultPrevented).toBe(false);
+  });
+
+  it('o fim conta que Dona Fiapo caiu', () => {
+    w.puppetStage = 'derrotada';
+    end();
+    expect(q('.king-end').textContent).toContain(PUPPET_NAME);
+  });
+
+  it('avisa do ímã dourado e da fita dourada em linhas curtas na borda', () => {
+    frame();
+    screen.events([{ type: 'magnetGold', pos, pulled: 30 }, { type: 'luckyParcel', pos, takes: 2 }]);
+    const lines = [...page.querySelectorAll('.notices li')].map((li) => [li.className, li.textContent]);
+    expect(lines).toEqual([['embrulho', 'Fita dourada! Embrulho de sorte'], ['ima', 'Ímã dourado!']]);
+  });
+
+  it('a carta da Lebre diz "de uma"', () => {
+    expect(hintCard('lebre')).toBe('Às vezes cai de uma Lebre Remendada, que aparece depois de 2,5 min.');
   });
 });

@@ -3,7 +3,7 @@ import { hz, kit, loudness, type Kit } from './sound';
 // The music and the air of the place, all made by code. Notes are written ahead on the audio
 // clock, so a slow frame never makes them stumble.
 
-export type Voice = 'box' | 'flute' | 'pad' | 'bass' | 'pluck' | 'wood' | 'kick' | 'shaker' | 'high' | 'reed';
+export type Voice = 'box' | 'flute' | 'pad' | 'bass' | 'pluck' | 'wood' | 'kick' | 'shaker' | 'high' | 'reed' | 'creak';
 export type Note = { at: number; midi: number; beats: number; voice: Voice };
 export type Score = {
   bpm: number;
@@ -15,7 +15,7 @@ export type Score = {
   /** The first always plays; the others join as the horde grows. */
   layers: Note[][];
 };
-export type ThemeName = 'title' | 'village' | 'field' | 'king' | 'victory' | 'defeat';
+export type ThemeName = 'title' | 'village' | 'field' | 'king' | 'puppet' | 'victory' | 'defeat';
 export type Theme = ThemeName | 'silence';
 
 /** Voices that are noise, with no pitch of their own. */
@@ -29,7 +29,7 @@ const D_MINOR = [2, 4, 5, 7, 9, 10, 1];
 
 export const CHORDS = {
   F: [53, 57, 60], Dm: [50, 53, 57], Bb: [46, 50, 53], C: [48, 52, 55], Am: [45, 48, 52], Gm: [43, 46, 50],
-  G: [55, 59, 62], Em: [52, 55, 59], D: [50, 54, 57], Bm: [47, 50, 54], A: [45, 49, 52],
+  G: [55, 59, 62], Em: [52, 55, 59], D: [50, 54, 57], Bm: [47, 50, 54], A: [45, 49, 52], E: [52, 56, 59],
 };
 type Chord = keyof typeof CHORDS;
 
@@ -192,7 +192,41 @@ const KING_THEME: Note[] = [
   ]),
 ];
 
+// Dona Fiapo: a crooked waltz of a music box, over the creak of old wood. Where the tune should
+// rest, it stumbles.
+/** A harmonic minor. */
+const A_MINOR = [9, 11, 0, 2, 4, 5, 8];
+export const PUPPET_CHORDS: Chord[] = ['Am', 'Am', 'E', 'Am', 'Dm', 'Am', 'E', 'E', 'Am', 'F', 'Dm', 'E', 'Am', 'Dm', 'E', 'Am'];
+const PUPPET_THEME: Note[] = [
+  ...melody(3, [
+    [[0, 81, 1], [1, 88, 0.5], [1.5, 84, 1.5]],
+    [[0, 83, 0.5], [0.5, 81, 0.5], [1, 76, 2]],
+    [[0, 80, 1], [1, 83, 0.5], [2, 88, 1]],
+    [[0, 84, 2.5]],
+    [[0, 86, 1], [1, 89, 0.5], [1.5, 86, 1.5]],
+    [[0, 84, 1], [1.25, 81, 0.5], [2, 76, 1]],
+    [[0, 77, 0.5], [0.5, 76, 0.5], [1, 80, 1], [2.25, 83, 0.75]],
+    [[0, 88, 1.5]],
+    [[0, 81, 1], [1, 88, 0.5], [1.5, 84, 1.5]],
+    [[0, 89, 1], [1, 84, 1], [2, 81, 1]],
+    [[0, 86, 0.5], [0.5, 84, 0.5], [1, 81, 1], [2, 77, 1]],
+    [[0, 76, 1], [1, 80, 1], [2.5, 83, 0.5]],
+    [[0, 84, 1], [1, 83, 0.5], [1.5, 81, 1.5]],
+    [[0, 77, 1], [1, 81, 1], [2, 86, 1]],
+    [[0, 83, 0.5], [0.75, 80, 0.5], [1.75, 76, 0.5], [2.5, 80, 0.5]],
+    [[0, 81, 2]],
+  ]),
+  ...perBar(PUPPET_CHORDS, 3, (chord, start) => [
+    note('bass', start, chord[0] - 12, 1),
+    note('pluck', start + 1, chord[1] + 12, 0.5),
+    note('pluck', start + 2, chord[2] + 12, 0.5),
+    note('creak', start, chord[0], 1.5),
+    note('wood', start + 2.5, 76, 0.25),
+  ]),
+];
+
 export const SCORES: Record<ThemeName, Score> = {
+  puppet: { bpm: 138, beats: PUPPET_CHORDS.length * 3, loop: true, key: A_MINOR, layers: [PUPPET_THEME] },
   king: { bpm: 126, beats: KING_CHORDS.length * KING_BAR, loop: true, key: D_MINOR, layers: [KING_THEME] },
   title: { bpm: 84, beats: 48, loop: true, key: F_MAJOR, layers: [TITLE] },
   village: { bpm: 76, beats: VILLAGE_CHORDS.length * 4, loop: true, key: C_MAJOR, layers: [VILLAGE_THEME] },
@@ -266,6 +300,9 @@ function playNote(k: Kit, { voice, midi }: Note, seconds: number): void {
       return k.tone({ freq: hz(midi), type: 'triangle', attack: 0.05, decay: seconds * 1.2, gain: 0.07 });
     case 'high':
       return k.bell(midi, 0, 0.5, 0.028);
+    case 'creak':
+      // A hinge of old wood: a rough note that bends up as it is pulled.
+      return k.tone({ freq: hz(midi), to: hz(midi) * 1.06, type: 'sawtooth', attack: seconds * 0.6, decay: seconds * 0.5, gain: 0.018 });
     case 'pad':
       // The tail runs into the next chord, or each bar would end in a hole.
       k.tone({ freq: hz(midi), attack: seconds * 0.3, decay: seconds * 1.7, gain: 0.02 });
@@ -282,6 +319,10 @@ function playNote(k: Kit, { voice, midi }: Note, seconds: number): void {
       return k.noise({ filter: 'highpass', freq: 6500, decay: 0.045, gain: 0.02 });
   }
 }
+
+/** Some tines of her box have sagged: a third of a half step, always the same ones. */
+const tuneOf = (theme: Theme, { voice, midi }: Note) =>
+  theme === 'puppet' && voice === 'box' && midi % 12 === 0 ? 0.98 : 1;
 
 /** 0 to 100 on the slider. The music sits under the effects. */
 const musicLoudness = (volume: number) => (volume / 100) ** 2 * 1.1;
@@ -408,7 +449,7 @@ export function createMusic(context: () => AudioContext | undefined, random = Ma
     }
 
     let want = scene.theme;
-    if (want === 'field' || want === 'king') sung = 'silence';
+    if (want === 'field' || want === 'king' || want === 'puppet') sung = 'silence';
     if ((want === 'victory' || want === 'defeat') && sung === want && playing?.name !== want) want = 'silence';
     if (want === 'victory' || want === 'defeat') sung = want;
     if (!on) want = 'silence';
@@ -424,7 +465,7 @@ export function createMusic(context: () => AudioContext | undefined, random = Ma
     const from = Math.max(now.beat, (ctx.currentTime - now.start) * second);
     const to = (ctx.currentTime + AHEAD - now.start) * second;
     for (const { note: n, layer, beat } of notesBetween(score, from, to, now.top)) {
-      playNote(kit(ctx, now.layers[layer], now.start + beat / second), n, n.beats / second);
+      playNote(kit(ctx, now.layers[layer], now.start + beat / second, tuneOf(now.name, n)), n, n.beats / second);
     }
     now.beat = Math.max(from, to);
   }
@@ -479,7 +520,7 @@ export async function measureMusic(volume = 100): Promise<MusicMeasure[]> {
     out.gain.value = musicLoudness(volume);
     out.connect(ctx.destination);
     for (const { note: n, beat } of notesBetween(score, 0, (turn + extra) * second)) {
-      playNote(kit(ctx, out, beat / second), n, n.beats / second);
+      playNote(kit(ctx, out, beat / second, tuneOf(name, n)), n, n.beats / second);
     }
     const data = (await ctx.startRendering()).getChannelData(0);
     const stats = (from: number, to: number) => {

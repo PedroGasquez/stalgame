@@ -2,7 +2,7 @@
 
 Roguelite de sobrevivência contra hordas que roda no navegador. No Vale do Sótão, objetos esquecidos ganham vida: você é um Aprendiz com uma lanterna e precisa resistir por 10 minutos, juntando XP, subindo de nível e vendo o dano ir de dezenas a milhares. Mundo, nomes e arte são originais.
 
-Esta é a primeira etapa: o combate, com o herói (nas quatro classes) e as três criaturas em sprites. Você começa como Aprendiz e escolhe entre três classes (Espadachim, Mago e Arqueiro). Já existem 13 skills e três criaturas (Bulim, Novelo e Relojim). Há um campo de dia com criaturas calmas, um chefe no fim da partida (o Rei Guarda-Roupa), cartas de monstro, itens que caem em embrulhos, efeitos sonoros, música, ranking de tempo progresso guardado no aparelho e uma vila, a Vila Retalho, onde se gasta o que se juntou. O plano completo está em `docs/superpowers/specs/`.
+Esta é a primeira etapa: o combate, com o herói (nas quatro classes) e as criaturas do sótão. Você começa como Aprendiz e escolhe entre três classes (Espadachim, Mago e Arqueiro). Já existem 13 skills e seis criaturas (Bulim, Novelo, Relojim, Valete Rasgado, Lebre Remendada e Sopeira de Garfos). Há um campo de dia com criaturas calmas, dois chefes (a marionete Dona Fiapo no meio e o Rei Guarda-Roupa no fim), cartas de monstro, itens que caem em embrulhos, efeitos sonoros, música, ranking de tempo progresso guardado no aparelho e uma vila, a Vila Retalho, onde se gasta o que se juntou. O plano completo está em `docs/superpowers/specs/`.
 
 ## Como abrir o jogo no PC
 
@@ -131,6 +131,38 @@ Os números de cada nível ficam em `src/sim/data.ts`, e o texto do jogo é escr
 
 Para ver sem esperar, abra o jogo com `?teste` no fim do endereço e aperte **Embrulho**: um cai ao lado do herói. A partida em que o botão foi usado não entra no ranking.
 
+### O baralho rasgado
+
+Três criaturas novas chegam com o tempo, e todo golpe forte delas avisa antes.
+
+| Criatura | Entra | O que faz | Como escapar |
+|---|---|---|---|
+| Valete Rasgado | 1:30 | marcha numa fileira de 5, para, aponta a agulha e avança reto | saia da linha marcada no chão; depois do avanço a fileira fica parada |
+| Lebre Remendada | 2:30 | salta sobre um círculo marcado no chão | não fique parado; ao cair ela descansa |
+| Sopeira de Garfos | 4:00 | lenta e muito resistente, deixa poças ferventes | contorne; ela vale muito XP |
+
+A cada 60 a 80 segundos, a partir de 1:00, uma criatura vem **coroada**: maior, com 8 vezes a vida e contorno dourado. Ao cair ela solta uma chuva de sucata e XP, e um embrulho a cada dois campeões.
+
+### Dona Fiapo, a marionete
+
+Aos 4:50 ouve-se uma caixinha de música desafinada: aos 5:00 Dona Fiapo desce pelos fios. A vida dela aparece na mesma linha fina do Rei, no pé da tela, com o rosto dela.
+
+| Golpe | Aviso | Como escapar |
+|---|---|---|
+| Fios: linhas cortam o chão | as linhas aparecem 1 s antes e as cordas apertam | saia de cima das linhas |
+| Boneco puxado: ela é arrancada do chão e cai sobre o herói | uma sombra marcada | saia da sombra |
+| Titereira: prende fios em criaturas, que correm mais | os fios aparecem | um golpe forte nela solta todas |
+
+Depois de cair sobre a sombra ela fica 2 s **tonta** e leva 50% a mais de dano. Com metade da vida entra em fúria e os golpes vêm em dupla. Vencida, deixa sucata, um embrulho melhorado e, em 20% das vezes, a carta dela. Se não for vencida até 7:30, os fios a recolhem, sem prêmio.
+
+### Mais recompensa
+
+- **Sequência.** Derrotas com menos de 2,5 s entre si contam. A partir de 5 aparece um contador pequeno na borda direita, sob a sucata. Em 25, 50, 100, 200 e 400 há um degrau, com nome e um som um tom acima do anterior, e +10% de XP por degrau enquanto a sequência durar.
+- **Ímã dourado.** Raro no chão: pegue e todo o XP do campo vem de uma vez.
+- **Embrulho de sorte.** Alguns embrulhos têm fita dourada: você leva 2 dos 3 itens, e de vez em quando os 3. O laço treme antes de abrir; um toque ou tecla pula a espera.
+- **Subir de nível** empurra as criaturas próximas.
+- **Fim da partida.** Os números contam para cima, com os recordes batidos marcados. Um toque ou tecla pula a contagem.
+
 ### O Rei Guarda-Roupa
 
 Aos 7:50 o campo escurece um pouco e batem na madeira: o Rei Guarda-Roupa está chegando. Aos 8:00 ele cai do céu perto do herói, em cima da marca que aparece no chão. A barra dele fica no alto, com uma marca na metade, e uma seta na borda mostra para onde ele está quando sai da tela. Enquanto ele vive chegam menos criaturas.
@@ -157,11 +189,18 @@ Cada criatura pode, muito de vez em quando, deixar cair uma carta: uma comum ou,
 | Novelo Dourado | ataca 20% mais rápido |
 | Relojim | +10% de dano |
 | Relojim Dourado | o golpe crítico vale o triplo em vez do dobro |
+| Valete Rasgado | +6% de chance de golpe crítico |
+| Valete Rasgado Dourado | recebe 25% menos dano de quem encosta |
+| Lebre Remendada | recupera 0,6 de vida por segundo |
+| Lebre Remendada Dourada | skills esperam 14% menos |
+| Sopeira de Garfos | +10% de XP |
+| Sopeira de Garfos Dourada | +12% de dano e anda 5% mais rápido |
+| Dona Fiapo | ataca 12% e anda 6% mais rápido |
 | Rei Guarda-Roupa | recebe 12% menos dano |
 
 A carta do Rei só cai dele, em 20% das derrotas; nas outras cai uma das comuns.
 
-O **álbum** se abre na tela inicial e no fim de cada partida. Ele mostra as sete cartas (as que faltam, em silhueta, com uma pista), quantas você tem, o efeito, e deixa encaixar ou tirar. O que você mudar vale na próxima partida.
+O **álbum** se abre na tela inicial e no fim de cada partida. Ele mostra as 14 cartas (as que faltam, em silhueta, com uma pista), quantas você tem, o efeito, e deixa encaixar ou tirar. O que você mudar vale na próxima partida.
 
 ### O que fica guardado
 
@@ -169,12 +208,12 @@ O álbum, as cartas encaixadas, a sucata, os retalhos, os lugares de carta, o n�
 
 ### Ranking de tempo
 
-Cada partida terminada entra no ranking guardado no aparelho: os 10 melhores no geral e os 10 de cada classe. Vale o maior tempo de sobrevivência; no empate (toda vitória é 10:00), vem primeiro quem derrotou o Rei, depois mais mortes e depois o maior golpe. A linha de quem o derrotou leva uma coroa; os resultados de antes dele continuam valendo, sem coroa. No fim da partida a sua linha aparece em destaque, com aviso de recorde quando for o caso; o ranking também se abre pela tela inicial. Partidas em que o botão **+150 criaturas**, **Chamar o Rei** ou **Embrulho** do modo de teste foi usado não contam. Não existe ranking entre jogadores pela internet.
+Cada partida terminada entra no ranking guardado no aparelho: os 10 melhores no geral e os 10 de cada classe. Vale o maior tempo de sobrevivência; no empate (toda vitória é 10:00), vem primeiro quem derrotou o Rei, depois mais mortes e depois o maior golpe. A linha de quem o derrotou leva uma coroa; os resultados de antes dele continuam valendo, sem coroa. No fim da partida a sua linha aparece em destaque, com aviso de recorde quando for o caso; o ranking também se abre pela tela inicial. Partidas em que o botão **+150 criaturas**, **Chamar o Rei**, **Embrulho** ou um dos de **Novidades** (Dona Fiapo, Campeão, Valetes, Ímã, Sorte) do modo de teste foi usado não contam. Não existe ranking entre jogadores pela internet.
 
 ### Sons
 
-Todos os sons são sintetizados pelo próprio jogo, sem arquivos: golpe, crítico, itens, poção, carta caindo e carta achada, embrulho caindo, abrindo e item vestido, os efeitos dos Óculos de Lupa, do Avental e da Agulha (baixos e espaçados), subida de nível, troca de classe, preparo, cada skill de botão, dano recebido e os do Rei (as batidas do aviso, a queda, cada golpe, tonto, fúria e derrota). Eles só começam depois do primeiro toque ou tecla, porque os navegadores exigem isso. Há um limite de sons simultâneos, para uma multidão não virar barulho. 
-A música também é feita por código, com melodias próprias: um tema calmo na tela inicial, no álbum e no ranking, um tema de campo que ganha camadas conforme a horda cresce, o tema do Rei, da chegada dele até a derrota ou o fim, o tema da vila, que entra e sai suave, e uma vinheta de vitória ou de derrota. A vila tem ainda os seus sons: martelo, sucesso, falha, costura, troca, o portão e o murmúrio de cada morador. Há ainda vento, pássaros e o riacho quando o herói está perto. A música tem volume próprio; vento, pássaros e riacho seguem o volume dos efeitos.
+Todos os sons são sintetizados pelo próprio jogo, sem arquivos: golpe, crítico, itens, poção, carta caindo e carta achada, embrulho caindo, abrindo e item vestido, os efeitos dos Óculos de Lupa, do Avental e da Agulha (baixos e espaçados), subida de nível, troca de classe, preparo, cada skill de botão, dano recebido os do Rei (as batidas do aviso, a queda, cada golpe, tonto, fúria e derrota), o aviso e a queda de cada criatura nova e do campeão, a voz de madeira e caixinha de música de Dona Fiapo, o degrau da sequência, as notas do ímã dourado e o embrulho de sorte. Eles só começam depois do primeiro toque ou tecla, porque os navegadores exigem isso. Há um limite de sons simultâneos, para uma multidão não virar barulho. 
+A música também é feita por código, com melodias próprias: um tema calmo na tela inicial, no álbum e no ranking, um tema de campo que ganha camadas conforme a horda cresce, o tema do Rei, da chegada dele até a derrota ou o fim, o de Dona Fiapo (uma valsa torta de caixinha de música), o tema da vila, que entra e sai suave, e uma vinheta de vitória ou de derrota. A vila tem ainda os seus sons: martelo, sucesso, falha, costura, troca, o portão e o murmúrio de cada morador. Há ainda vento, pássaros e o riacho quando o herói está perto. A música tem volume próprio; vento, pássaros e riacho seguem o volume dos efeitos.
 
 ### Classes
 
@@ -237,7 +276,7 @@ Os botões **Herói** e **Bulim**, logo abaixo, trocam o desenho entre a forma f
 | Comando | O que faz |
 |---|---|
 | `npm test` | testa as regras, a entrada e a interface |
-| `npm run smoke` | gera o build e joga nele em um navegador de verdade, em 1280x720 e em 390x844 com toque, com as três classes: tela inicial, álbum, uma carta, o Rei, o progresso depois de recarregar, o preparo e a troca de classe. Na vila: andar, conversar, forjar com sucesso e com falha, costurar, trocar cartas, recarregar e sair pelo portão. Nos itens: um embrulho cai, é pego, um item é escolhido e outro troca de lugar. Também passa pelo ranking e desenha cada som e cada música fora de tempo real, medindo pico, volume médio e a emenda dos laços. Leva uns 6 minutos em uma máquina sem placa de vídeo, e menos com uma. `SMOKE_ONLY` roda só algumas partes (`pc`, `celular`, `vila-pc`, `vila-celular`, `itens-pc`, `itens-celular`, `normal`, `imagens`, `audio`, `fps`), para dividir o trabalho: `SMOKE_ONLY=vila-pc,vila-celular npm run smoke` |
+| `npm run smoke` | gera o build e joga nele em um navegador de verdade, em 1280x720 e em 390x844 com toque, com as três classes: tela inicial, álbum, uma carta, o Rei, o progresso depois de recarregar, o preparo e a troca de classe. Na vila: andar, conversar, forjar com sucesso e com falha, costurar, trocar cartas, recarregar e sair pelo portão. Nos itens: um embrulho cai, é pego, um item é escolhido e outro troca de lugar. No baralho: a fileira de Valetes, um campeão, a sequência, o ímã dourado e um embrulho de sorte; e a luta com Dona Fiapo até o fim da partida. Também passa pelo ranking e desenha cada som e cada música fora de tempo real, medindo pico, volume médio e a emenda dos laços. Leva uns 6 minutos em uma máquina sem placa de vídeo, e menos com uma. `SMOKE_ONLY` roda só algumas partes (`pc`, `celular`, `vila-pc`, `vila-celular`, `itens-pc`, `itens-celular`, `baralho-pc`, `baralho-celular`, `fiapo-pc`, `fiapo-celular`, `normal`, `imagens`, `audio`, `fps`), para dividir o trabalho: `SMOKE_ONLY=vila-pc,vila-celular npm run smoke` |
 | `npm run balance` | um jogador automático joga as sementes 1 a 40 com cada uma das três classes e as compara. Outras sementes: `npm run balance -- 41 80`. Uma classe só, com uma linha por partida: `npm run balance -- 1 20 mago` |
 
 O `smoke` precisa do Playwright instalado fora do projeto: `npm install --global playwright && playwright install chromium`. Se ele não for encontrado, rode com `NODE_PATH="$(npm root -g)"`. As capturas vão para `.smoke/`, ou para a pasta em `SMOKE_OUT`. Os fps que ele mostra só valem em uma máquina com placa de vídeo. Em uma máquina lenta ou ocupada ele passa dos dois minutos; aumente a espera com `SMOKE_PATIENCE=60000`.
