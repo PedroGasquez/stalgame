@@ -215,6 +215,45 @@ export function kingFace(shown: KingMood = 'calm'): string {
     <g transform="translate(0 -35)">${CROWN}</g></svg>`;
 }
 
+// ---------------------------------------------------------------- Dona Fiapo
+
+const PORCELAIN = ['#f7f4ee', '#d3dbe0', '#8e9cab'];
+const SOOT = '#1d0f1a';
+
+/** Her eye that burns in the hole of her face: the pupil is the eye of a needle. */
+const ember = (size: number, glow: string) =>
+  `<g transform="translate(15.5 -7) scale(${size})"><circle r="15" fill="url(#${glow})"/>${dot(0, 0, 8, 8, '#ffae22')}${dot(0, 0, 5.4, 5.8, '#ffe98a')}<rect x="-1.5" y="-5" width="3" height="10" rx="1.5" fill="${SOOT}"/></g>`;
+/** The one that was painted on the porcelain. fall is how much of it the lid covers. */
+const painted = (fall: number, pupil: number) =>
+  inked(dot(-13.5, -4, 8.4, 9, '#fffdf6'), 2.4) + dot(-13.5, -2.6, pupil, pupil, SOOT) + dot(-15, -4.6, 1.2, 1.3, '#fff') +
+  inked(shape(`M-22.5-5C-22-17-5-17-4.5-5Q-13.5 ${fall}-22.5-5z`, '#a9b6c2'), 2.4) + line('M-24-6l-4-3M-23-9l-3-4', INK, 2.2);
+
+/** The face of Dona Fiapo: cold porcelain with half of it gone, a jaw on hinges and her threads. Like the Rei's, hud.css changes her mood. */
+export function puppetFace(shown: KingMood = 'calm'): string {
+  const id = `face${++drawings}`;
+  const mood = (name: KingMood, inside: string) => `<g class="king-${name}"${name === shown ? '' : ' display="none"'}>${inside}</g>`;
+  const skin = `url(#${id}skin)`;
+  /** The chin, a piece of its own, let down by this much and turned. */
+  const jaw = (by: number, turn = 0) => at(0, by, inked(shape('M-10 12H9L10.5 25C7 32-8 32-11.5 25z', skin), 2.4) + line('M-5 15.5Q-.5 18 4.5 15.5', '#8c1f38', 3.4), turn);
+  const throat = (low: number) => inked(shape(`M-10 12H9L11 ${low}H-12z`, SOOT), 2.4) + shape('M-8.5 13l3 5 3-5zM-2 13l2.4 5.6 2.4-5.6zM3.4 13l2.4 5 2.4-5z', '#f7f4ee');
+  return `<svg class="king-art" viewBox="-50 -82 100 122" aria-hidden="true">
+    <defs>${down(`${id}skin`, PORCELAIN)}${down(`${id}hair`, ['#4a3f4c', '#2a212c', '#150e18'])}
+    <radialGradient id="${id}glow"><stop offset=".25" stop-color="#ffb52e" stop-opacity=".95"/><stop offset="1" stop-color="#ff7a12" stop-opacity="0"/></radialGradient></defs>
+    ${line('M-31-34V-88M35-28V-88', INK, 5.4)}${line('M-31-34V-88M35-28V-88', '#f3e4bd', 2.6)}
+    <g transform="rotate(-7) scale(1.18)">
+    ${inked(dot(5, -53, 18, 16, `url(#${id}hair)`) + shape('M-34 8C-43-30-26-47 0-47C26-47 43-30 34 8C35 17 37 24 34 32L27 25L22 31L-20 30L-27 25L-33 31C-36 24-36 17-34 8z', `url(#${id}hair)`), 3)}
+    ${line('M-4-52C-4-62 14-64 16-54C17-47 6-45 5-52', '#7b6b7d', 2.6)}
+    ${line('M-22-66L30-46', INK, 5.4)}${line('M-22-66L30-46', '#dfe7ea', 2.4)}${inked('<circle cx="-23" cy="-66.5" r="5" fill="#e8a432"/>', 2.4)}
+    ${inked(shape('M-28-13C-31 9-22 26-11 30H11C22 26 31 9 28-13C23-31-23-31-28-13z', skin), 3)}
+    ${shape('M3-28L11-21L2-15L9-8L0-3L8 4L3 9L13 14L22 14C28 5 30-5 27.5-13C25-22 14-27 3-28z', SOOT, `stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"`)}
+    ${line('M2-15L-4-20L-3-26M0-3L-5 1L-4 6M13 14L12 21L16 25', '#5d5566', 1.8)}
+    ${mood('calm', painted(1, 3.6) + ember(0.92, `${id}glow`) + line('M-13.5 7V16', '#7d8a99', 2) + jaw(0))}
+    ${mood('mad', painted(-9, 2) + ember(1.3, `${id}glow`) + throat(26) + jaw(11) + line('M-24-19L-8-12', INK, 4))}
+    ${mood('dizzy', inked(dot(-13.5, -4, 9.4, 9.8, '#fffdf6'), 2.4) + at(-13.5, -4, SWIRL, 0, 0.92) + ember(0.55, `${id}glow`) + throat(23) + jaw(7, 16))}
+    ${inked(shape('M-33-8C-36-32-16-41 2-40C18-39 32-30 33-10C27-20 17-26 5-28C-9-29-25-22-33-8z', `url(#${id}hair)`), 2.6)}${line('M-24-26C-16-33-8-35 2-35', '#7b6b7d', 2.6)}
+    </g>${mood('dizzy', line('M-34 2C-10-14 6 22 32-2C40-14 22-22 18-6C12 14-14 12-30 20', INK, 4.4) + line('M-34 2C-10-14 6 22 32-2C40-14 22-22 18-6C12 14-14 12-30 20', '#f3e4bd', 2))}</svg>`;
+}
+
 // ---------------------------------------------------------------- notices
 
 type Notice = 'sucata' | 'pocao' | 'ima' | 'carta' | 'embrulho';
