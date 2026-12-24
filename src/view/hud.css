@@ -71,7 +71,7 @@ kbd {
 
 /* Behind a menu there is no match, and nothing competes with the change of class. */
 .top, .skills, .king-bar { transition: opacity 0.25s, visibility 0.25s; }
-.in-menu :is(.top, .skills, .hint, .toast, .notices, .king-bar, .test-panel), .celebrating :is(.top, .skills, .hint, .toast, .notices, .king-bar) {
+.in-menu :is(.top, .skills, .hint, .toast, .notices, .king-bar, .streak, .test-panel), .celebrating :is(.top, .skills, .hint, .toast, .notices, .king-bar, .streak) {
   opacity: 0;
   visibility: hidden;
 }
@@ -273,6 +273,7 @@ kbd {
 .notices b { font-size: 16px; font-variant-numeric: tabular-nums; }
 .notices .pocao b { color: #b3203c; }
 .notices .carta { background: linear-gradient(#fff3bf, #ffd968); }
+.notices .ima { background: linear-gradient(#fff0a8, #ffc93f); }
 /* The first parcel explained: a sentence, so smaller and narrow enough to stay at the edge. */
 .notices .embrulho { max-width: min(300px, 100vw - 24px); font-size: 13px; }
 .notices .bump b { animation: bump 0.22s; }
@@ -374,8 +375,57 @@ kbd {
 @keyframes king-rage { 25% { transform: translateX(-4px) rotate(-0.6deg); } 75% { transform: translateX(4px) rotate(0.6deg); } }
 @keyframes king-now { to { box-shadow: 0 0 0 2px #fff3b0, 0 0 14px 5px #ffc93f; } }
 
+/* Dona Fiapo: the wine of her dress over the dark, and the embers of her eye when she loses her temper. */
+.king-bar.puppet { --fill: linear-gradient(#c94f76, #7c1c42); }
+.king-bar.puppet .king-life { background: #2b1a2e; }
+.king-bar.puppet.rage { --fill: linear-gradient(#ff8a4a, #c4301c); }
+.king-bar.puppet.dizzy { --fill: linear-gradient(#ffe27a, #f5a21f); }
+
 /* The hint would lie over him on a low screen. */
 .king-fight .hint { display: none; }
+
+/* ---- the streak: a tag that comes out of the right edge, under the sucata, warmer at each step ---- */
+
+.streak {
+  --tag: linear-gradient(#fffaf0, var(--linen-deep));
+  position: absolute;
+  top: calc(var(--edge) + 57px + env(safe-area-inset-top));
+  right: 0;
+  display: grid;
+  justify-items: end;
+  max-width: 116px;
+  padding: 2px calc(9px + env(safe-area-inset-right)) 5px 11px;
+  border: 2px solid var(--ink);
+  border-right: 0;
+  border-radius: 12px 0 0 12px;
+  background: var(--tag);
+  box-shadow: 0 2px 0 rgb(69 34 15 / 45%);
+  text-align: right;
+  transform-origin: 100% 50%;
+  animation: tag-in 0.24s both;
+  transition: opacity 0.25s, visibility 0.25s;
+}
+.streak b { font-size: 21px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.streak span { font-size: 12px; line-height: 1.1; text-wrap: balance; }
+.streak span:empty { display: none; }
+/* The time left is a thread that runs out. */
+.streak i {
+  justify-self: stretch;
+  height: 4px;
+  margin-top: 3px;
+  border-radius: 2px;
+  background: linear-gradient(var(--poppy) 0 0) 100% 0 / calc(var(--left, 1) * 100%) 100% no-repeat, rgb(69 34 15 / 22%);
+}
+.streak[data-tier='1'] { --tag: linear-gradient(#fff0ae, #ffd152); }
+.streak[data-tier='2'] { --tag: linear-gradient(#ffdc7a, #ffad36); }
+.streak[data-tier='3'] { --tag: linear-gradient(#ffc06a, #f5822e); }
+.streak:is([data-tier='4'], [data-tier='5']) { --tag: linear-gradient(#e2605c, #a8263f); color: #fff; text-shadow: 0 1px 1px var(--ink), 0 0 3px var(--ink); }
+.streak:is([data-tier='4'], [data-tier='5']) i { background: linear-gradient(#ffe27a 0 0) 100% 0 / calc(var(--left, 1) * 100%) 100% no-repeat, rgb(40 10 10 / 45%); }
+.streak[data-tier='5'] { --tag: linear-gradient(100deg, #8a2b9c, #c4304f 55%, #f0a02c); }
+.streak.step { animation: tag-step 0.5s both; }
+@keyframes tag-in { from { transform: translateX(100%); } }
+@keyframes tag-step { 0% { transform: scale(1.5); box-shadow: 0 0 0 5px #fff3b0, 0 0 20px 9px #ffc93f; } 45% { transform: scale(0.94); } }
+#hud:has(.overlay:not([hidden])) .streak { visibility: hidden; }
 
 /* ---- fps label and crowd button, only with ?teste ---- */
 
@@ -677,6 +727,26 @@ input[type='checkbox']:checked {
 .panel dl div { padding: 11px 4px; border: 2px dashed #cfa768; border-radius: 14px; background: var(--linen-deep); }
 .panel dt { font-size: 13px; color: var(--faded); }
 .panel dd { margin: 0; font-size: 25px; font-variant-numeric: tabular-nums; }
+/* More than in any match before. The label waits for the number to stop. */
+.panel dl .beaten { position: relative; border: 2px solid var(--ink); background: linear-gradient(#fff0a8, #ffcb45); }
+.panel dl .beaten dt { color: var(--ink); }
+.panel .beat {
+  position: absolute;
+  top: -11px;
+  right: 50%;
+  padding: 1px 9px 2px;
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  background: linear-gradient(#e2503c, #b3301f);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.2;
+  text-shadow: 0 1px 1px var(--ink);
+  translate: 50%;
+  animation: beat 0.42s both;
+}
+.panel.counting .beat { visibility: hidden; animation: none; }
+@keyframes beat { from { opacity: 0; transform: scale(2.1) rotate(-9deg); } 60% { transform: scale(0.9) rotate(2deg); } }
 :is([data-screen='won'], [data-screen='lost']) .panel:not(.wide) .second { margin: 14px 0 6px 8px; }
 
 /* The cards that are in use, in the middle of the pause. */
@@ -1357,6 +1427,52 @@ input[type='checkbox']:checked {
 .card.item > em :is(span, b) { align-self: center; color: inherit; font-size: inherit; font-weight: 700; line-height: inherit; }
 .card.item > em b { font-weight: 800; }
 
+/* A parcel of luck: its ribbon is of gold. It trembles where the cards will be, and comes undone. */
+.overlay.parcel.lucky .card.item { --ribbon: #ffd03f; }
+.overlay[data-screen='cards'].parcel.lucky h2 { background-image: repeating-linear-gradient(90deg, rgb(69 34 15 / 55%) 0 8px, transparent 8px 14px), repeating-linear-gradient(90deg, rgb(69 34 15 / 55%) 0 8px, transparent 8px 14px), linear-gradient(#fff0a0, #ffc02e); }
+.overlay.parcel.lucky .panel { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
+.lucky .cards { grid-row: 3; }
+.bow { position: absolute; inset: 0; z-index: 1; grid-area: 3 / 1 / 4 / -1; width: 164px; height: 152px; margin: auto; pointer-events: none; }
+.bow :is(i, b), .bow::before { position: absolute; background: center / contain no-repeat; opacity: 0; transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.4, 1), opacity 0.5s; }
+.opening .bow { animation: tremble 0.3s 3; }
+.opening .bow :is(i, b), .opening .bow::before { opacity: 1; transform: none; transition: none; }
+.opening .cards { visibility: hidden; }
+.bow::before {
+  content: '';
+  inset: 48px 12px 0;
+  border: 4px solid var(--ink);
+  border-radius: 16px;
+  background:
+    linear-gradient(90deg, transparent calc(50% - 13px), var(--ink) 0 calc(50% - 10px), #ffd34d 0 calc(50% + 10px), var(--ink) 0 calc(50% + 13px), transparent 0),
+    radial-gradient(circle, #fff1cf 0 4.4px, transparent 5px) 6px 4px / 25px 25px,
+    linear-gradient(160deg, #ffb95c, #ee7a22);
+  transform: scale(1.7);
+  transition-duration: 0.26s;
+}
+.bow i {
+  top: 2px;
+  right: 50%;
+  width: 84px;
+  height: 72px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-94 -52 94 80'%3E%3Cg stroke='%2345220f' stroke-width='5' stroke-linejoin='round'%3E%3Cpath fill='%23f0a92a' d='M-4 2C-26 6-42 14-50 26L-34 22L-26 27C-22 18-10 12-2 8z'/%3E%3Cpath fill='%23ffd34d' d='M-2 0C-14-34-52-54-78-42C-98-30-92 2-60 8C-38 11-12 8-2 0z'/%3E%3Cpath fill='%23b06a10' stroke-width='3' d='M-16-6C-32-28-54-38-68-33C-78-24-66-8-48-3C-36 0-22 0-16-6z'/%3E%3Cpath fill='none' stroke='%23fff3b0' stroke-linecap='round' d='M-84-24C-82-32-74-36-66-37'/%3E%3C/g%3E%3C/svg%3E");
+  transform: translate(-64px, 30px) rotate(-75deg);
+  transform-origin: 100% 65%;
+}
+.bow i + i { right: auto; left: 50%; scale: -1 1; transform-origin: 100% 65%; }
+.bow b {
+  top: 31px;
+  left: calc(50% - 17px);
+  width: 34px;
+  height: 34px;
+  border: 3px solid var(--ink);
+  border-radius: 40%;
+  background: radial-gradient(circle at 36% 28%, #fff6c8, #ffc93f 58%, #e09420);
+  transform: translateY(-40px) scale(1.6);
+}
+.lucky .panel:not(.opening) .card { animation: out-of-parcel 0.34s both; }
+@keyframes tremble { 20% { transform: rotate(-7deg) scale(1.05); } 50% { transform: rotate(6deg) scale(1.1); } 80% { transform: rotate(-4deg) scale(1.03); } }
+@keyframes out-of-parcel { from { opacity: 0; transform: translateY(26px) scale(0.72); } 65% { transform: translateY(-5px) scale(1.03); } }
+
 /* ---- the choice of class ---- */
 
 .overlay.big { background: radial-gradient(ellipse at 50% 40%, rgb(38 128 130 / 66%), rgb(8 44 52 / 88%)); }
@@ -1425,6 +1541,7 @@ input[type='checkbox']:checked {
 .less-glow .ready .face::after { box-shadow: 0 0 0 3px var(--light); animation: none; }
 .less-glow .vignette { background: radial-gradient(ellipse at center, transparent 62%, rgb(214 40 40 / 45%) 110%); }
 .less-glow .king-bar.dizzy .king-life { animation: none; }
+.less-glow .streak.step { animation-name: bump; }
 .less-glow .found-card::after { opacity: 0.4; animation: none; }
 .less-glow .golden .art::after { opacity: 0.45; }
 
@@ -1547,6 +1664,10 @@ input[type='checkbox']:checked {
     translate: none;
   }
   .top:has(.equip-slot:nth-child(3)) ~ .king-bar { left: calc(var(--edge) + 158px + env(safe-area-inset-left)); min-width: 0; }
+  .streak { top: calc(var(--edge) + 94px + env(safe-area-inset-top)); max-width: 92px; padding: 1px 6px 4px 9px; }
+  .streak b { font-size: 18px; }
+  .streak span { font-size: 11px; }
+  .king-fight .streak { top: calc(var(--edge) + 146px + env(safe-area-inset-top)); }
   .toast { padding: 6px 26px 7px; font-size: 18px; }
   .king-fight .toast { top: max(20%, calc(var(--edge) + 150px + env(safe-area-inset-top))); max-width: 94vw; padding-inline: 22px; font-size: 15px; }
   .who .equipped { position: absolute; top: calc(100% + 7px); left: 1px; }
@@ -1602,6 +1723,9 @@ input[type='checkbox']:checked {
   .king-fight .toast { font-size: 15px; }
   .king-bar { bottom: calc(6px + env(safe-area-inset-bottom)); width: min(300px, 100vw - 2 * (var(--edge) + 248px)); }
   .king-life { height: 21px; }
+  .streak { max-width: 100px; padding-block: 1px 4px; }
+  .streak b { font-size: 18px; }
+  .streak span { font-size: 11px; }
   .notices { --under: 107px; }
   .worn { --tile: 28px; }
   .notices li:nth-child(n + 3) { display: none; }
@@ -1650,6 +1774,9 @@ input[type='checkbox']:checked {
   .overlay[data-screen='cards'] h2 { padding: 5px 34px 6px; font-size: 20px; }
   .overlay[data-screen='cards'] p { margin: 1px 0 6px; font-size: 13px; }
   .overlay[data-screen='cards'] .more { margin-top: 7px; }
+  .lucky .cards { grid-row: 2; }
+  .bow { grid-row: 2; scale: 0.82; }
+  .panel .beat { top: -10px; font-size: 11px; }
   /* The words stand at both sides of the hero, not over him. */
   .overlay[data-screen='cards']:not(.big) .panel { display: grid; grid-template-columns: 1fr 1fr; column-gap: 130px; align-items: center; row-gap: 9px; }
   .overlay[data-screen='cards']:not(.big) h2 { justify-self: end; margin: 0; }
@@ -1780,7 +1907,10 @@ input[type='checkbox']:checked {
 @media (prefers-reduced-motion: reduce) {
   .king-bar, .king-bar * { animation: none !important; }
   .hung, .lit, .ready .face::after, .golden .art::after, .found-card.show::after, .status *, .avatar { animation: none !important; }
-  .panel .record, .ranking .new, .notices li { animation: fade-in 0.3s both; }
+  .panel .record, .ranking .new, .notices li, .streak, .panel .beat { animation: fade-in 0.3s both; }
+  .streak.step, .opening .bow { animation: none; }
+  .bow :is(i, b), .bow::before { transform: none; transition: opacity 0.3s; }
+  .lucky .panel:not(.opening) .card { animation: fade-in 0.3s both; }
   .panel.enter, .found-card.show > *, .found-card.show::before { animation: fade-in 0.3s both; }
   .toast.show, .found-card.show { animation-name: fade; }
   @keyframes fade { 0% { opacity: 0; } 10%, 85% { opacity: 1; } 100% { opacity: 0; } }
