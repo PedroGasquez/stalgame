@@ -75,12 +75,15 @@ describe('andar na vila', () => {
           const village = createVillage({ x, z });
           walk(village, way.x, way.z, 6);
           let back = 0;
+          let inside = 0;
           for (let i = 0; i < 30; i++) {
             const before = { ...village.pos };
             stepVillage(village, way, STEP);
-            expect(free(village)).toBe(true);
+            if (!free(village)) inside++;
             back = Math.min(back, (village.pos.x - before.x) * way.x + (village.pos.z - before.z) * way.z);
           }
+          // Once per walk: an expect in each of the 37 thousand steps took longer than the steps.
+          expect(inside).toBe(0);
           expect(back).toBeGreaterThan(-1e-6);
         }
       }
