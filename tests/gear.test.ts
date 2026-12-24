@@ -53,19 +53,19 @@ describe('o que se compra na vila', () => {
 describe('sem nada comprado a partida não muda sem se perceber', () => {
   it.each<[number, ClassId, CardId[], object]>([
     [3, 'espadachim', [], {
-      time: 502.43333333320504, baseLevel: 18, classLevel: 21, classTenAt: 121.41666666666106,
-      classFifteenAt: 209.5500000000589, kills: 2306, maxHit: 3466, won: false, cardsFound: 3,
-      kingBeaten: false, kingFight: 22.43333333331293,
+      time: 490.3499999998827, baseLevel: 19, classLevel: 21, classTenAt: 121.41666666666106,
+      classFifteenAt: 209.5500000000589, kills: 2265, maxHit: 4244, won: false, cardsFound: 3,
+      kingBeaten: false, kingFight: 10.349999999990587,
     }],
     [6, 'mago', ['relojim', 'novelo'], {
-      time: 590.6666666664581, baseLevel: 19, classLevel: 22, classTenAt: 109.03333333332843,
-      classFifteenAt: 201.9166666667195, kills: 2968, maxHit: 1312, won: false, cardsFound: 4,
-      kingBeaten: true, kingFight: 86.08333333325504,
+      time: 517.7166666665245, baseLevel: 18, classLevel: 21, classTenAt: 109.03333333332843,
+      classFifteenAt: 201.9166666667195, kills: 2426, maxHit: 1448, won: false, cardsFound: 3,
+      kingBeaten: false, kingFight: 37.716666666632364,
     }],
     [7, 'arqueiro', ['bulimDourado', 'bulim', 'rei'], {
-      time: 546.3666666664984, baseLevel: 19, classLevel: 22, classTenAt: 112.68333333332822,
-      classFifteenAt: 202.10000000005297, kills: 2843, maxHit: 6072, won: false, cardsFound: 3,
-      kingBeaten: true, kingFight: 44.53333333329283,
+      time: 600.0166666664496, baseLevel: 20, classLevel: 23, classTenAt: 112.68333333332822,
+      classFifteenAt: 202.10000000005297, kills: 3557, maxHit: 6366, won: true, cardsFound: 2,
+      kingBeaten: true, kingFight: 40.33333333329665,
     }],
   ])('semente %i, %s', (seed, classId, cards, before) => {
     expect(playMatch(seed, classId, cards, undefined, { parcels: false })).toMatchObject(before);

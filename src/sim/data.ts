@@ -32,7 +32,7 @@ export const ENEMIES = {
   // Its hp does not grow with time, and it never comes with the horde. The rest of it is in KING.
   rei: { hp: 125000, speed: 2.2, damage: 12, xp: 400, radius: 1.7, unlockAt: Infinity, rest: 0, dash: 0 },
   // The same for Dona Fiapo; the rest of her is in PUPPET.
-  marionete: { hp: 92000, speed: 2.6, damage: 38, xp: 200, radius: 1.3, unlockAt: Infinity, rest: 0, dash: 0 },
+  marionete: { hp: 88000, speed: 2.6, damage: 38, xp: 200, radius: 1.3, unlockAt: Infinity, rest: 0, dash: 0 },
 };
 
 /** Valete Rasgado: a row of them marches together, stops, aims (the lane is on the floor) and dashes. */
@@ -148,7 +148,7 @@ export const KING = {
 };
 
 /** The blows of the horde grow by this share every minute from `from` on: the start stays gentle. */
-export const HORDE_DAMAGE_GROWTH = { from: 240, perMinute: 0.27 };
+export const HORDE_DAMAGE_GROWTH = { from: 240, perMinute: 0.26 };
 
 /** Creature HP is multiplied by this every minute. */
 export const ENEMY_HP_GROWTH_PER_MINUTE = 1.41;
@@ -215,7 +215,7 @@ export const CLASSES: Record<ClassId, ClassData> = {
   arqueiro: {
     stat: 'agilidade',
     attack: { range: 10, mult: 1.5, arc: 0 },
-    damageTaken: 0.75,
+    damageTaken: 0.84,
     autos: ['flechaPerfurante', 'lequeDeFlechas'],
     buttons: ['tempestadeDeFlechas', 'ventoAFavor'],
   },
