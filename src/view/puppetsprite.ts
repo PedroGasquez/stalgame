@@ -6,7 +6,7 @@ import sceneSheet from '../assets/fiapo-cena.json';
 import scenePicture from '../assets/fiapo-cena.webp';
 import limpSheet from '../assets/fiapo-manca.json';
 import limpPicture from '../assets/fiapo-manca.webp';
-import { apply, type Bend, COS, flat, type Load, pictureMesh, Pictures, type Renderer, shadeTexture, SIN } from './bosspicture';
+import { apply, type Bend, COS, flat, type Load, type Look, once, pictureMesh, Pictures, type Renderer, shadeTexture, SIN, WHOLE } from './bosspicture';
 import { type PuppetAct, type PuppetPicture, type PuppetPose, UNSEEN } from './puppetacts';
 import { TAU } from './shapes';
 import { DIRECTIONS, directionIndex, loadSheet, type Picture } from './sprites';
@@ -54,6 +54,8 @@ export function hangOf({ tall, swing }: Pick<PuppetAct, 'tall' | 'swing'>): [THR
   return [[c * wide, -s * tall, -s * low], [s * wide, c * tall, PIVOT + c * low]];
 }
 
+const loadPicture = once((name: PuppetSheet) => loadSheet(PICTURES[name]));
+
 export class PuppetSprite {
   /** Where each of her threads is tied, to the right and up of her ground on the plane of the picture. */
   readonly ties: [number, number][] = [];
@@ -67,10 +69,11 @@ export class PuppetSprite {
   /** The first drawing prepares the shaders, and that must not happen in the fight. */
   private warm = false;
 
-  constructor(scene: THREE.Scene, renderer: Renderer, load: Load<PuppetSheet> = (name) => loadSheet(PICTURES[name])) {
+  constructor(scene: THREE.Scene, renderer: Renderer, load: Load<PuppetSheet> = loadPicture, private readonly look: Look = WHOLE) {
     this.pictures = new Pictures('Dona Fiapo', NAMES, renderer, load);
     const antialiased = renderer.getContext?.().getContextAttributes()?.antialias ?? false;
     this.body = pictureMesh(scene, PUPPET_SHEETS.anda, antialiased, BODY);
+    this.body.uniforms.size.value = look.size;
     const shade = new THREE.MeshBasicMaterial({ color: 0x16382c, map: shadeTexture(), transparent: true, opacity: 0.5, depthWrite: false });
     this.shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade);
     this.shade.renderOrder = 1;
@@ -124,7 +127,7 @@ export class PuppetSprite {
     uniforms.late.value.set(...late);
     // Mad, her cloth and her porcelain catch the light of the ember.
     const heat = pose.rage && pose.move !== 'fim' ? 0.5 + 0.5 * Math.sin(this.clock * 5) : 0;
-    uniforms.tint.value.setRGB(1 + 0.2 * heat, 1 - 0.03 * heat, 1 - 0.14 * heat);
+    uniforms.tint.value.setRGB(1 + 0.2 * heat, 1 - 0.03 * heat, 1 - 0.14 * heat).multiply(this.look.tint);
     uniforms.flash.value = pose.flash * 0.45;
     uniforms.shown.value = act.shown;
     mesh.visible = act.high < UNSEEN;
@@ -132,7 +135,8 @@ export class PuppetSprite {
     const seen = (x: number, y: number, z: number): [number, number] => {
       const [px, py] = flat(x, y, z, yaw);
       const share = weigh(py);
-      return [apply(pullX, px, py) + late[0] * share - goX + trembling, apply(pullY, px, py) + late[1] * share + goZ * SIN];
+      const { size } = this.look;
+      return [(apply(pullX, px, py) + late[0] * share) * size - goX + trembling, (apply(pullY, px, py) + late[1] * share) * size + goZ * SIN];
     };
     for (let i = 0; i * 3 < told.length - 3; i++) this.ties[i] = seen(told[i * 3], told[i * 3 + 1], told[i * 3 + 2]);
     [this.ember[0], this.ember[1]] = seen(told[told.length - 3], told[told.length - 2], told[told.length - 1]);
@@ -144,7 +148,7 @@ export class PuppetSprite {
     const near = Math.max(0, 1 - high / UNSEEN) * shown;
     this.shade.visible = near > 0.05;
     this.shade.position.set(x + 0.25 + high * 0.04, 0.05, z - 0.2 - high * 0.03);
-    this.shade.scale.set(3.4 * near, 1, 2.9 * near);
+    this.shade.scale.set(3.4 * near * this.look.size, 1, 2.9 * near * this.look.size);
   }
 }
 

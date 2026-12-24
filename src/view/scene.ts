@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { STEP } from '../clock';
-import { CHAMPION, DROPS, ENEMIES, LEVELING, MAGNET, SPAWN } from '../sim/data';
+import { CHAMPION, DROPS, ENEMIES, isBoss, isEcho, LEVELING, MAGNET, SPAWN } from '../sim/data';
 import { CLASS_NAMES, SKILL_NAMES } from '../sim/names';
 import type { ClassId, Drop, Enemy, HordeKind, Vec, World } from '../sim/types';
 import { Batch, FlashBatch, flashMaterial, newBolt, newGhost, newParticle, newPop, newRing, Pool } from './batches';
 import { createCardDrops } from './carddrops';
 import { castProgress, createCastFx, THREAD } from './castfx';
 import { CLASS_CHANGE, createCeremony, NAME_AT } from './ceremony';
+import { createEchoes } from './echoes';
 import { createField } from './ground';
 import { createItemFx } from './itemfx';
 import { createKing, KING_TOP } from './king';
@@ -317,6 +318,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const tornFx = createTornFx(kit, danger);
   const magnetFx = createMagnetFx(kit);
   const puppetFx = createPuppetFx(kit, danger, createPuppet(scene, renderer), tornFx.scatter);
+  const echoes = createEchoes(scene, renderer, kit, tornFx.scatter, puppetFx.drawThreads);
 
   /** A quick streak of light from the lantern to where the hit landed. */
   function bolt(to: Vec, color: THREE.Color, thickness: number): void {
@@ -369,6 +371,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     kingFx.afterStep(w);
     puppetFx.afterStep(w);
     tornFx.afterStep(w);
+    echoes.afterStep(w);
     magnetFx.afterStep(w);
     for (const e of w.events) {
       switch (e.type) {
@@ -388,7 +391,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
           break;
         case 'kill': {
           burst(e.pos, 0.6, 9, DEBRIS[e.kind], 5.5, 0.2);
-          if (e.kind === 'rei' || e.kind === 'marionete') break;
+          if (isBoss(e.kind) || isEcho(e.kind)) break; // they fall to pieces in their own way
           const ghost = ghostPool.take();
           ghost.life = 0.17;
           ghost.kind = e.kind;
@@ -489,7 +492,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   }
 
   function drawCreature(e: Enemy, alpha: number, dt: number): void {
-    if (e.kind === 'rei' || e.kind === 'marionete' || kingFx.isFlying(e)) return; // kingfx.ts and puppetfx.ts draw these
+    if (isBoss(e.kind) || isEcho(e.kind) || kingFx.isFlying(e)) return; // kingfx.ts, puppetfx.ts and echoes.ts draw these
     const view = viewOf(e);
     view.age += dt;
     view.flash = Math.max(0, view.flash - dt / FLASH_TIME);
@@ -831,6 +834,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     kingFx.draw(w, alpha, dt, flashLimit());
     puppetFx.draw(w, alpha, dt, flashLimit(), !options.shake);
     tornFx.draw(w, alpha, dt);
+    echoes.draw(w, alpha, dt, flashLimit(), !options.shake);
     puffSteam(w, dt);
     drawEffects(dt);
     for (const kind of KINDS) {
@@ -886,7 +890,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     cameraFollows = false;
     heroArt.loaded?.reset();
     held.reset();
-    for (const part of [fx, castFx, ceremony, kingFx, puppetFx, kingSigns, totals, cards, itemFx, parcelSigns, tornFx, magnetFx]) part.clear();
+    for (const part of [fx, castFx, ceremony, kingFx, puppetFx, kingSigns, totals, cards, itemFx, parcelSigns, tornFx, magnetFx, echoes]) part.clear();
   }
 
   resize();

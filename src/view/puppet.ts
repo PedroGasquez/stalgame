@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Vec } from '../sim/types';
+import { type Look, WHOLE } from './bosspicture';
 import { PUPPET_TALL, type PuppetAct, puppetAct, type PuppetPose, UNSEEN } from './puppetacts';
 import { onPicture, PuppetSprite } from './puppetsprite';
 import { box, COLORS, part, tube } from './shapes';
@@ -43,12 +44,14 @@ const SHAPE_EMBER = scaled([0.24, 1.75]);
 const SITTING = new Set(['tonta', 'tonta2', 'tonta3', 'tonta4', 'bate', 'desaba', 'monte', 'monte2']);
 
 /** Draws Dona Fiapo. draw(null) hides her. */
-export function createPuppet(scene: THREE.Scene, renderer: ConstructorParameters<typeof PuppetSprite>[1], load?: ConstructorParameters<typeof PuppetSprite>[2]) {
+export function createPuppet(scene: THREE.Scene, renderer: ConstructorParameters<typeof PuppetSprite>[1], load?: ConstructorParameters<typeof PuppetSprite>[2], look: Look = WHOLE) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   const shape = new THREE.Mesh(bodyShape(), material);
   shape.visible = false;
   scene.add(shape);
-  const sprite = new PuppetSprite(scene, renderer, load);
+  const sprite = new PuppetSprite(scene, renderer, load, look);
+  const small = ([right, up]: [number, number]): [number, number] => [right * look.size, up * look.size];
+  const [shapeTies, shapeEmber] = [SHAPE_TIES.map(small), small(SHAPE_EMBER)];
   let wanted = false;
   let leaving = false;
   /** What she shows on this frame. */
@@ -66,9 +69,9 @@ export function createPuppet(scene: THREE.Scene, renderer: ConstructorParameters
       return act;
     },
     /** Where a thread of hers is tied, in the plane of her picture. */
-    tie: (i: number): readonly [number, number] => (drawn ? sprite.ties[i] : SHAPE_TIES[i]),
+    tie: (i: number): readonly [number, number] => (drawn ? sprite.ties[i] : shapeTies[i]),
     get ember(): readonly [number, number] {
-      return drawn ? sprite.ember : SHAPE_EMBER;
+      return drawn ? sprite.ember : shapeEmber;
     },
     /** A point of that plane in the world, when she stands there. */
     place: (where: Vec, at: readonly [number, number], out: THREE.Vector3) => onPicture(where, act?.high ?? 0, at, out),
@@ -97,8 +100,8 @@ export function createPuppet(scene: THREE.Scene, renderer: ConstructorParameters
       const low = act.picture && SITTING.has(act.picture) ? 0.55 : 1;
       shape.position.set(pose.x + act.aside * 0.5, act.high, pose.z);
       shape.rotation.set(0, act.walk ? pose.yaw : 0, act.swing + (act.walk ? 0.08 * Math.sin((act.walk.frame / 8) * Math.PI * 2) : 0));
-      shape.scale.set(1 / Math.sqrt(act.tall * low), act.tall * low, 1 / Math.sqrt(act.tall * low));
-      material.color.setRGB(1 + pose.flash * 2 + (pose.rage ? 0.25 : 0), 1 + pose.flash * 2, 1 + pose.flash * 2);
+      shape.scale.set(1 / Math.sqrt(act.tall * low), act.tall * low, 1 / Math.sqrt(act.tall * low)).multiplyScalar(look.size);
+      material.color.setRGB(1 + pose.flash * 2 + (pose.rage ? 0.25 : 0), 1 + pose.flash * 2, 1 + pose.flash * 2).multiply(look.tint);
       return act;
     },
   };

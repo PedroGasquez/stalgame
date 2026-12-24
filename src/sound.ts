@@ -802,7 +802,7 @@ const KING_SOUNDS: Partial<Record<KingMove, SoundName>> = {
 };
 
 /** How each creature of the torn deck falls; the old ones fall without a sound. */
-const FALLS: Partial<Record<EnemyKind, SoundName>> = { valete: 'valeteCai', lebre: 'lebreFim', sopeira: 'sopeiraQuebra' };
+const FALLS: Partial<Record<EnemyKind, SoundName>> = { valete: 'valeteCai', lebre: 'lebreFim', sopeira: 'sopeiraQuebra', fiapoDesfiada: 'campeaoCai', reiDesmontado: 'campeaoCai' };
 
 /** What one event of the match sounds like, if anything. */
 export function soundOf(e: GameEvent): SoundName | undefined {
@@ -838,15 +838,16 @@ export function soundOf(e: GameEvent): SoundName | undefined {
     case 'kill':
       return FALLS[e.kind];
     case 'lanceAim':
-      return 'valeteMira';
+      return e.echo ? 'reiMira' : 'valeteMira';
     case 'lanceDash':
-      return 'valeteAvanca';
+      return e.echo ? 'reiInvestida' : 'valeteAvanca';
     case 'leapAim':
-      return 'lebreSalto';
+      return e.echo ? 'fiapoPuxa' : 'lebreSalto';
     case 'leapLand':
-      return 'lebreCai';
+      return e.echo ? 'fiapoCai' : 'lebreCai';
     case 'puddle':
       return 'sopeiraPoca';
+    case 'echoSpawn':
     case 'championSpawn':
       return 'campeao';
     case 'championDown':

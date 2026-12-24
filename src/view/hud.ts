@@ -1,7 +1,7 @@
 import { createSave, type Placing, type Run, type Save } from '../save';
 import { CARDS, CLASSES, ITEMS, KING, LEVELING, MATCH_DURATION, MAX_CARD_SLOTS, PUPPET, SKILLS, STREAK } from '../sim/data';
 import {
-  CARD_NAMES, CHAMPION_NAME, CLASS_NAMES, ITEM_NAMES, KING_NAME, PLACE_NAMES, PUPPET_NAME, SKILL_NAMES, STREAK_NAMES,
+  CARD_NAMES, CHAMPION_NAME, ECHO_NAMES, CLASS_NAMES, ITEM_NAMES, KING_NAME, PLACE_NAMES, PUPPET_NAME, SKILL_NAMES, STREAK_NAMES,
   WEAPON_NAMES,
 } from '../sim/names';
 import { cooldownOf } from '../sim/items';
@@ -1144,6 +1144,8 @@ export function createHud(root: HTMLElement, on: Handlers, save: Save = createSa
         } else if (e.type === 'streakUp') {
           replay(streakBox, 'step');
           announce.textContent = `${STREAK_NAMES[e.tier - 1]}: ${e.count} seguidas`;
+        } else if (e.type === 'echoSpawn') {
+          announce.textContent = `${ECHO_NAMES[e.kind]} voltou`;
         } else if (e.type === 'championSpawn') {
           announce.textContent = `Um ${CHAMPION_NAME} apareceu`;
         } else if (e.type === 'championDown') {

@@ -48,7 +48,7 @@ describe('o que se compra na vila', () => {
   });
 });
 
-// Taken with no gear and no parcel taken, with the creatures and the balance of the torn deck. It guards against
+// Taken with no gear and no parcel taken, with the creatures and the balance of the torn deck and the bosses that come back. It guards against
 // a change to the match that nobody meant: record it again only after one that was.
 describe('sem nada comprado a partida não muda sem se perceber', () => {
   it.each<[number, ClassId, CardId[], object]>([
@@ -58,14 +58,14 @@ describe('sem nada comprado a partida não muda sem se perceber', () => {
       kingBeaten: false, kingFight: null,
     }],
     [6, 'mago', ['relojim', 'novelo'], {
-      time: 576.566666666471, baseLevel: 19, classLevel: 22, classTenAt: 109.03333333332843,
-      classFifteenAt: 201.9166666667195, kills: 2936, maxHit: 1587, won: false, cardsFound: 5,
-      kingBeaten: true, kingFight: 63.43333333327564,
+      time: 575.0666666664723, baseLevel: 19, classLevel: 22, classTenAt: 109.03333333332843,
+      classFifteenAt: 201.9166666667195, kills: 2944, maxHit: 2403, won: false, cardsFound: 2,
+      kingBeaten: true, kingFight: 61.24999999994429,
     }],
     [7, 'arqueiro', ['bulimDourado', 'bulim', 'rei'], {
-      time: 570.4333333331432, baseLevel: 19, classLevel: 22, classTenAt: 112.68333333332822,
-      classFifteenAt: 202.10000000005297, kills: 2937, maxHit: 5624, won: false, cardsFound: 3,
-      kingBeaten: true, kingFight: 59.46666666661258,
+      time: 484.2666666665549, baseLevel: 18, classLevel: 21, classTenAt: 112.68333333332822,
+      classFifteenAt: 202.10000000005297, kills: 2247, maxHit: 4324, won: false, cardsFound: 0,
+      kingBeaten: false, kingFight: 4.266666666662786,
     }],
   ])('semente %i, %s', (seed, classId, cards, before) => {
     expect(playMatch(seed, classId, cards, undefined, { parcels: false })).toMatchObject(before);

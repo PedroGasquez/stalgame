@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { type Look, WHOLE } from './bosspicture';
 import { actOf, type KingPicture, type KingPose } from './kingacts';
 import { KingSprite } from './kingsprite';
 import { box, COLORS, hoop, part, tube } from './shapes';
@@ -68,9 +69,9 @@ function createShape(scene: THREE.Scene) {
 }
 
 /** Draws the Rei. draw(null) hides it. */
-export function createKing(scene: THREE.Scene, renderer: ConstructorParameters<typeof KingSprite>[1], load?: ConstructorParameters<typeof KingSprite>[2]) {
+export function createKing(scene: THREE.Scene, renderer: ConstructorParameters<typeof KingSprite>[1], load?: ConstructorParameters<typeof KingSprite>[2], look: Look = WHOLE) {
   const shape = createShape(scene);
-  const sprite = new KingSprite(scene, renderer, load);
+  const sprite = new KingSprite(scene, renderer, load, look);
   const frame = new THREE.Object3D();
   /** The top of the crown and the middle of the doors, in the world. */
   const crown = new THREE.Vector3();
@@ -113,7 +114,7 @@ export function createKing(scene: THREE.Scene, renderer: ConstructorParameters<t
       const yaw = drawn ? sprite.yaw : act.front ? 0 : pose.yaw;
       frame.position.set(pose.x, pose.high + act.hop, pose.z);
       frame.rotation.set(THREE.MathUtils.degToRad(act.lean), yaw + THREE.MathUtils.degToRad(act.twist), THREE.MathUtils.degToRad(act.roll), 'YXZ');
-      frame.scale.set(1 / Math.sqrt(act.tall), act.tall, 1 / Math.sqrt(act.tall));
+      frame.scale.set(1 / Math.sqrt(act.tall), act.tall, 1 / Math.sqrt(act.tall)).multiplyScalar(look.size);
       frame.updateMatrix();
       mouth.set(0, KING_MOUTH.up, KING_MOUTH.ahead).applyMatrix4(frame.matrix);
       shape.whole.visible = !drawn;
@@ -124,7 +125,7 @@ export function createKing(scene: THREE.Scene, renderer: ConstructorParameters<t
       crown.set(0, KING_TOP, 0).applyMatrix4(frame.matrix);
       frame.matrix.decompose(shape.whole.position, shape.whole.quaternion, shape.whole.scale);
       for (const { door, side } of shape.doors) door.rotation.y = side * (AJAR[act.picture] ?? 0);
-      shape.material.color.setRGB(1 + pose.flash * 2 + (pose.rage ? 0.25 : 0), 1 + pose.flash * 2, 1 + pose.flash * 2);
+      shape.material.color.setRGB(1 + pose.flash * 2 + (pose.rage ? 0.25 : 0), 1 + pose.flash * 2, 1 + pose.flash * 2).multiply(look.tint);
     },
   };
 }

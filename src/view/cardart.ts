@@ -1,5 +1,5 @@
 import { isBoss, CARDS } from '../sim/data';
-import type { BossKind, CardId, EnemyKind, HordeKind } from '../sim/types';
+import type { BossKind, CardId, CardSource, HordeKind } from '../sim/types';
 import {
   all, at, cloud, cord, daisy, dot, halo, hill, INK, inked, line, linear, LINEN, type Paint, poppy, rays, round, shadow, shape, spark, steam,
   tuft, twice,
@@ -175,7 +175,7 @@ function rei({ id, golden }: Paint): string {
     ${line('M-34-73.5C-17-64 17-64 34-73.5M-32-58.5C-16-49.5 16-49.5 32-58.5', '#d98f1c', 2.6)}`;
 }
 
-const CREATURES: Record<EnemyKind, (paint: Paint) => string> = { bulim, novelo, relojim, rei, ...TORN };
+const CREATURES: Record<CardSource, (paint: Paint) => string> = { bulim, novelo, relojim, rei, ...TORN };
 
 // ---------------------------------------------------------------- places
 
@@ -206,7 +206,7 @@ const DAY: Record<HordeKind, (id: string) => string> = {
 };
 
 /** The place of each golden card: one great light behind the creature. */
-const GREAT: Record<EnemyKind, (id: string) => string> = {
+const GREAT: Record<CardSource, (id: string) => string> = {
   // The sun goes down behind the hills.
   bulim: (id) => `<defs>${linear(`${id}sky`, ['#5b2457', '#b83a5e', '#f47b52', '#ffc46b'])}${halo(`${id}halo`, '#fff0b0')}${linear(`${id}near`, ['#8a2f55', '#3d1638'])}</defs>
     ${all(`url(#${id}sky)`)}${rays(100, 128, 18, 230, '#ffe6a0', 0.24)}<circle cx="100" cy="128" r="112" fill="url(#${id}halo)"/>
@@ -256,7 +256,7 @@ const GREAT: Record<EnemyKind, (id: string) => string> = {
 };
 
 /** Where each creature stands on its card, and how large. */
-const STAND: Record<EnemyKind, { day: [number, number, number]; great: [number, number, number] }> = {
+const STAND: Record<CardSource, { day: [number, number, number]; great: [number, number, number] }> = {
   bulim: { day: [101, 150, 0.88], great: [99, 178, 0.98] },
   novelo: { day: [98, 144, 1.02], great: [98, 176, 1.2] },
   relojim: { day: [103, 146, 0.88], great: [104, 180, 0.94] },
@@ -265,7 +265,7 @@ const STAND: Record<EnemyKind, { day: [number, number, number]; great: [number, 
 };
 
 /** How far under its middle each one touches the ground. */
-const FEET: Record<EnemyKind, number> = { bulim: 56, novelo: 56, relojim: 56, rei: 82, ...TORN_FEET };
+const FEET: Record<CardSource, number> = { bulim: 56, novelo: 56, relojim: 56, rei: 82, ...TORN_FEET };
 
 /** The cloth of the frame, its shade and the stitches. */
 const CLOTH: Record<HordeKind, [string, string, string]> = {
@@ -364,7 +364,7 @@ function royal(from: BossKind, id: string): string {
 }
 
 /** A pattern on brown paper: the creature is still to be sewn. */
-function missing(from: EnemyKind, rare: boolean, id: string): string {
+function missing(from: CardSource, rare: boolean, id: string): string {
   const [x, y, size] = STAND[from].day;
   const [pale, deep, body] = isBoss(from) ? COURTS[from as BossKind].paper : rare ? ['#d9a95c', '#a8742f', '#5a3820'] : ['#d3a875', '#a67a4c', '#5a3820'];
   const chalk = rare ? '#ffdf7a' : '#fff4dc';
@@ -390,7 +390,7 @@ export function cardArt(card: CardId, found: boolean): string {
 }
 
 /** Where the face of each creature is, from its middle, and how much of it a small picture shows. */
-const CLOSE_UP: Record<EnemyKind, [number, number, number]> = { bulim: [0, -4, 62], novelo: [4, -8, 60], relojim: [22, -4, 68], rei: [0, -40, 68], valete: [0, -20, 62], lebre: [0, -16, 62], sopeira: [0, -26, 72], marionete: [2, -72, 50] };
+const CLOSE_UP: Record<CardSource, [number, number, number]> = { bulim: [0, -4, 62], novelo: [4, -8, 60], relojim: [22, -4, 68], rei: [0, -40, 68], valete: [0, -20, 62], lebre: [0, -16, 62], sopeira: [0, -26, 72], marionete: [2, -72, 50] };
 
 /** The creature of a card alone, on a square, for the small places of the interface. */
 export function cardFace(card: CardId): string {

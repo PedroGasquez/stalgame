@@ -140,11 +140,11 @@ export function createPuppetFx(kit: Kit, danger: MarkBatch, puppet: ReturnType<t
   const topOf = ([right, up]: readonly [number, number]): [number, number] => [right * (1 - GATHER), up + REACH * COS];
 
   /** What holds her: from her hands, knees, shoulders and head up into the dark. */
-  function drawThreads(at: PuppetPose, act: PuppetAct): void {
+  function drawThreads(at: PuppetPose, act: PuppetAct, doll = puppet): void {
     if (act.high >= UNSEEN) return;
     act.threads.forEach((tight, i) => {
       if (tight === null) return;
-      const tie = puppet.tie(i);
+      const tie = doll.tie(i);
       // Those of her knees cross her cloth, so they are fainter.
       const strength = (i === THREADS.leftKnee || i === THREADS.rightKnee ? 0.6 : 0.95) * act.shown;
       danger.add(strip(at, act.high, tie, topOf(tie)), PUPPET_LOOK.string, 1 - tight, THREAD, strength, clock * 2.2 + i * 1.7);
@@ -482,6 +482,8 @@ export function createPuppetFx(kit: Kit, danger: MarkBatch, puppet: ReturnType<t
     beforeStep,
     afterStep,
     draw,
+    /** The threads of her, or of the small one that she comes back as. */
+    drawThreads,
     /** How dark the field is, from 0 to 1. */
     dusk: () => dusk,
     /** How many places where she is about to hit are drawn. */

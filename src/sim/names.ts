@@ -1,4 +1,4 @@
-import type { CardId, ClassId, Fighter, HordeKind, ItemId, ItemPlace, SkillId, Stat } from './types';
+import type { CardId, ClassId, EchoKind, Fighter, HordeKind, ItemId, ItemPlace, SkillId, Stat } from './types';
 
 // Names the player reads, the same everywhere.
 
@@ -87,6 +87,8 @@ export const CREATURE_NAMES: Record<HordeKind, string> = {
 
 export const KING_NAME = 'Rei Guarda-Roupa';
 export const PUPPET_NAME = 'Dona Fiapo';
+/** The bosses that came back. */
+export const ECHO_NAMES: Record<EchoKind, string> = { fiapoDesfiada: 'Dona Fiapo Desfiada', reiDesmontado: 'Rei Desmontado' };
 export const CHAMPION_NAME = 'Campeão';
 
 /** The five steps of the streak, from tier 1. */

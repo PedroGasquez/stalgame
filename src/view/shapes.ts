@@ -53,6 +53,8 @@ export const DEBRIS: Record<EnemyKind, THREE.Color[]> = {
   lebre: [CREAM, new THREE.Color(COLORS.brass), ROSE],
   sopeira: [STEAM, new THREE.Color(COBALT), CREAM],
   marionete: [new THREE.Color(COLORS.bark), CREAM, STEAM],
+  reiDesmontado: [new THREE.Color(COLORS.bark), new THREE.Color(COLORS.wine), CREAM],
+  fiapoDesfiada: [new THREE.Color(COLORS.bark), CREAM, STEAM],
 };
 
 export const DROP_COLOR: Record<Drop['kind'], THREE.Color> = {

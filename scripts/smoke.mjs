@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
 import { CARDS, CASTING, CLASSES, FORGE, ITEMS, KING, LEVELING, PUPPET, SCRAP, SLOT_PRICES } from '../src/sim/data.ts';
-import { ITEM_NAMES, KING_NAME, PUPPET_NAME } from '../src/sim/names.ts';
+import { ECHO_NAMES, ITEM_NAMES, KING_NAME, PUPPET_NAME } from '../src/sim/names.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const out = path.resolve(process.env.SMOKE_OUT || path.join(root, '.smoke'));
@@ -1135,6 +1135,13 @@ async function fiapo(browser, url, device) {
     await page.waitForFunction(() => !window.__jogo.world.puppetReward);
     await shot('6-derrotada');
     check('vencida, a linha some e o prêmio cai', await page.evaluate(() => window.__jogo.world.drops.some((d) => d.kind === 'sucata')));
+    // Beaten, she comes back small, without the line at the foot of the screen.
+    await page.evaluate(() => void (window.__jogo.world.returns.fiapoDesfiada = window.__jogo.world.time));
+    await page.waitForFunction((name) => document.querySelector('.announce').textContent.includes(`${name} voltou`), ECHO_NAMES.fiapoDesfiada);
+    await holdWhen("window.__jogo.world.enemies.some((e) => e.kind === 'fiapoDesfiada' && e.phase === 'salta')");
+    await shot('6-de-volta');
+    check('depois ela volta menor, e sem a linha de chefe', await page.evaluate(() => document.querySelector('.king-bar').hidden));
+    await go();
 
     await page.evaluate(() => {
       clearInterval(window.__alive);

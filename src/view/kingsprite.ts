@@ -10,7 +10,7 @@ import crownSheet from '../assets/rei-coroa.json';
 import crownPicture from '../assets/rei-coroa.webp';
 import chargeSheet from '../assets/rei-investe.json';
 import chargePicture from '../assets/rei-investe.webp';
-import { apply, type Bend, CLOSER, COS, flat, type Load, pictureMesh, Pictures, RADIAN, type Renderer, shadeTexture, SIN, turned } from './bosspicture';
+import { apply, type Bend, CLOSER, COS, flat, type Load, type Look, once, pictureMesh, Pictures, RADIAN, type Renderer, shadeTexture, SIN, turned, WHOLE } from './bosspicture';
 import { type Act, type Face, KING_BEAT, type KingPicture, type KingPose } from './kingacts';
 import { TAU } from './shapes';
 import { DIRECTIONS, directionIndex, LIFT, loadSheet, type Picture, TILT } from './sprites';
@@ -309,6 +309,8 @@ function mothGeometry(): THREE.BufferGeometry {
 
 // ---------------------------------------------------------------- him
 
+const loadPicture = once((name: KingSheet) => loadSheet(PICTURES[name]));
+
 export class KingSprite {
   /** The top of the crown, in the world. */
   readonly top = new THREE.Vector3();
@@ -326,11 +328,12 @@ export class KingSprite {
   /** The first drawing prepares the shaders, and that must not happen in the fight. */
   private warm = false;
 
-  constructor(scene: THREE.Scene, renderer: Renderer, load: Load<KingSheet> = (name) => loadSheet(PICTURES[name])) {
+  constructor(scene: THREE.Scene, renderer: Renderer, load: Load<KingSheet> = loadPicture, private readonly look: Look = WHOLE) {
     this.pictures = new Pictures('Rei', NAMES, renderer, load);
     const antialiased = renderer.getContext?.().getContextAttributes()?.antialias ?? false;
     this.body = pictureMesh(scene, KING_SHEETS.anda, antialiased, BODY);
     this.crown = pictureMesh(scene, CROWN, antialiased, HEADGEAR);
+    for (const { uniforms } of [this.body, this.crown]) uniforms.size.value = look.size;
     const shade = new THREE.MeshBasicMaterial({ color: 0x16382c, map: shadeTexture(), transparent: true, opacity: 0.5, depthWrite: false });
     this.shades = [0, 1].map(() => {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade);
@@ -420,7 +423,8 @@ export class KingSprite {
     const seat = sheet.seats[frame];
     const [sx, sy] = flat(seat[0], seat[1], seat[2], yaw);
     const high = Math.min(1.1, (sy - FLOOR) / HEIGHT) ** 2;
-    const [cx, cy] = [apply(pullX, sx, sy) + lateX[0] * high, apply(pullY, sx, sy) - lateX[1] * SIN * high];
+    const { size } = this.look;
+    const [cx, cy] = [(apply(pullX, sx, sy) + lateX[0] * high) * size, (apply(pullY, sx, sy) - lateX[1] * SIN * high) * size];
     const [lean, roll] = [act.lean - sheet.tilts[frame][0] + act.slip[0], act.roll - sheet.tilts[frame][1] + act.slip[1]].map((a) => a * RADIAN);
     const [right, near] = turned(seat[3], seat[5], yaw);
     const [leanX, leanZ] = turned(0, lean, yaw);
@@ -437,7 +441,7 @@ export class KingSprite {
   private paint(uniforms: ReturnType<typeof pictureMesh>['uniforms'], { rage, flash }: KingPose, act: Act): void {
     // Rage goes and comes under the varnish.
     const heat = rage && act.face.fire > 0 ? 0.55 + 0.45 * Math.sin(this.clock * 5) : 0;
-    uniforms.tint.value.setRGB(1 + 0.22 * heat, 1 - 0.07 * heat, 1 - 0.12 * heat);
+    uniforms.tint.value.setRGB(1 + 0.22 * heat, 1 - 0.07 * heat, 1 - 0.12 * heat).multiply(this.look.tint);
     uniforms.flash.value = flash * 0.5;
     uniforms.shown.value = act.shown;
   }
@@ -469,14 +473,16 @@ export class KingSprite {
     uniforms.map.value = this.pictures.textures.coroa!;
     uniforms.frame.value.set(CROWN.unitsPerFrame, CROWN.anchor.x, CROWN.anchor.y);
     uniforms.cell.value.set(((group + 1) * TURNS + quarter) / CROWN.frames, 0, 1 / CROWN.frames, 1);
-    uniforms.pullX.value.set(c, -s * tall, right);
-    uniforms.pullY.value.set(s, c * tall, up);
+    // The shader makes all of it smaller, and where it is already counts that.
+    const { size } = this.look;
+    uniforms.pullX.value.set(c, -s * tall, right / size);
+    uniforms.pullY.value.set(s, c * tall, up / size);
     uniforms.ground.value.copy(ground);
     uniforms.closer.value = this.body.uniforms.closer.value + 0.6;
     this.paint(uniforms, pose, act);
     mesh.visible = true;
     // Where the top is seen, as a point that stands over him: things drawn there are nearer the camera.
-    const top = up + 1.1;
+    const top = up + 1.1 * size;
     this.top.set(at.x, ground.y + (top * DISTANCE) / (DISTANCE * COS + top * SIN), ground.z);
     this.drawMoths(act, right, up);
   }
@@ -488,23 +494,23 @@ export class KingSprite {
     his.visible = near > 0.05;
     his.position.set(x + 0.4 + high * 0.04, 0.05, z - 0.3 - high * 0.03);
     his.rotation.y = yaw;
-    his.scale.set(5.2 * near, 1, 4.2 * near);
+    his.scale.set(5.2 * near * this.look.size, 1, 4.2 * near * this.look.size);
     const { at } = this.loose;
     const low = Math.max(0, 1 - at.y / 6) * act.shown;
     its.visible = thrown && low > 0.05;
     its.position.set(at.x + 0.15 + at.y * 0.2, 0.055, at.z - 0.1 - at.y * 0.15);
-    its.scale.set(2.9 * low, 1, 2.2 * low);
+    its.scale.set(2.9 * low * this.look.size, 1, 2.2 * low * this.look.size);
   }
 
   /** They were asleep in the wool, and now they go around the crown, which is at that point of the picture. */
   private drawMoths(act: Act, right: number, up: number): void {
     this.moths.visible = act.face.dizzy > 0;
     if (!this.moths.visible) return;
-    const { clock } = this;
+    const { clock, look: { size } } = this;
     const { x, y, z } = this.body.uniforms.ground.value;
     for (let i = 0; i < MOTHS; i++) {
       const round = clock * 3.1 + (i / MOTHS) * TAU;
-      const [aside, above] = [right + Math.cos(round) * 1.8, up + 0.75 + Math.sin(round) * 0.75 + 0.12 * Math.sin(clock * 9 + i * 2)];
+      const [aside, above] = [right + Math.cos(round) * 1.8 * size, up + (0.75 + Math.sin(round) * 0.75 + 0.12 * Math.sin(clock * 9 + i * 2)) * size];
       MOTH.position.set(x + aside, y + above * COS, z - above * SIN);
       MOTH.rotation.set(-TILT, 0, -0.5 * Math.cos(round) + 0.25 * Math.sin(clock * 9 + i));
       MOTH.scale.set(0.46 * (0.25 + 0.75 * Math.abs(Math.cos(clock * 17 + i))), 0.46, 0.46);

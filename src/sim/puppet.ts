@@ -1,7 +1,7 @@
 // Dona Fiapo: the first boss, a creature of World.enemies moved by these rules instead of the horde's.
 import { cardOf } from './cards';
 import { hurtByHer } from './combat';
-import { ARENA_RADIUS, CONTACT_COOLDOWN, DROPS, ENEMIES, HERO, HERO_RADIUS, PARCELS, PUPPET, SPAWN } from './data';
+import { ARENA_RADIUS, CONTACT_COOLDOWN, DROPS, ECHO, ENEMIES, HERO, HERO_RADIUS, PARCELS, PUPPET, SPAWN } from './data';
 import { dropItem } from './drops';
 import { aimLane, spawnEnemy } from './enemies';
 import { dropParcel } from './items';
@@ -288,6 +288,7 @@ export function defeatPuppet(w: World, e: Enemy): void {
   releaseThreads(w);
   w.puppet = null;
   w.puppetStage = 'derrotada';
+  w.returns.fiapoDesfiada = w.time + ECHO.first;
   w.puppetReward = { pos: { ...e.pos }, left: PUPPET.reward.after };
   w.events.push({ type: 'puppetDefeated', pos: { ...e.pos } });
 }

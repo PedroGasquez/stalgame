@@ -113,6 +113,8 @@ export function createTestPanel(
     row?(): void;
     magnet?(): void;
     lucky?(): void;
+    /** The two bosses as they come back once beaten. */
+    echoes?(): void;
     /** Drops a parcel beside the hero. */
     parcel?(): void;
     richVillage?(): void;
@@ -163,7 +165,7 @@ export function createTestPanel(
   let open = false;
   const news = ([
     ['Dona Fiapo', on.callPuppet], ['Campeão', on.champion], ['Valetes', on.row],
-    ['Ímã', on.magnet], ['Sorte', on.lucky],
+    ['Ímã', on.magnet], ['Sorte', on.lucky], ['Chefes de volta', on.echoes],
   ] as const).filter(([, press]) => press);
   if (news.length) {
     const more = addButton(() => {

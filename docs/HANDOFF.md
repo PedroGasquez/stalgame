@@ -6,7 +6,7 @@ Estado em 24/12/2026. Leia isto, o `README.md` e os desenhos em `docs/superpower
 
 Roguelite de sobrevivência em português, no navegador, com a nostalgia dos MMORPGs antigos. Three.js e TypeScript.
 Pronto e na página: três classes, vila com forja e ateliê, cartas, 15 itens por embrulho, seis criaturas, campeões,
-sequência de derrotas, ímã dourado, dois chefes (Dona Fiapo aos 5 min, Rei Guarda-Roupa aos 8), ranking local, sons e música.
+sequência de derrotas, ímã dourado, chefes vencidos que voltam menores na mesma partida, dois chefes (Dona Fiapo aos 5 min, Rei Guarda-Roupa aos 8), ranking local, sons e música.
 Nada está pela metade. Todo o código está na branch `claude/admiring-gates-vy8o2s`; o pull request é https://github.com/PedroGasquez/stalgame/pull/1.
 
 ## O que a pessoa pediu e vale sempre
@@ -34,7 +34,7 @@ Nada está pela metade. Todo o código está na branch `claude/admiring-gates-vy
 
 ## Trabalhar
 
-- `npm ci`, `npm test` (1001 testes), `npm run build`.
+- `npm ci`, `npm test` (1012 testes), `npm run build`.
 - `npm run smoke` joga tudo no navegador. É longo: depois do build, rode `node scripts/smoke.mjs` em partes com
   `SMOKE_ONLY` (lista no topo do arquivo), poucas ao mesmo tempo. Sem placa de vídeo, `SMOKE_PATIENCE=45000` evita falhas por lentidão.
 - `npm run balance` mede a dificuldade com o jogador automático. Use sementes novas para os números finais.
@@ -59,6 +59,9 @@ O arquivo está com 9,85 MB, acima dos 9,5 MB que o desenho queria. O limite do 
 | Espadachim | 24% | 57% | 75% |
 | Mago | 24% | 48% | 80% |
 | Arqueiro | 31% | 44% | 74% |
+
+Depois dos chefes que voltam, 48 partidas por classe (sementes 420001 a 420048), Espadachim/Mago/Arqueiro:
+arma +0 29/27/21%, arma +4 52/40/42%. Entre conjuntos de 48 as taxas variam uns 12 pontos. O +10 não foi medido de novo com eles.
 
 ## Em aberto
 

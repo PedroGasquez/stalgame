@@ -1,9 +1,9 @@
 import { cardOf, findCard } from './cards';
-import { ARENA_RADIUS, CARD_CHANCE, CHAMPION, DROPS, ENEMIES, MAGNET, PARCELS, STREAK } from './data';
+import { ARENA_RADIUS, CARD_CHANCE, CHAMPION, DROPS, ECHO, ENEMIES, isEcho, MAGNET, PARCELS, STREAK } from './data';
 import { bonus, dropParcel, parcelOnKill, recharge } from './items';
 import { onGround, shower } from './king';
 import { gainXp, openParcel } from './progression';
-import type { CardId, Drop, Enemy, HordeKind, Vec, World } from './types';
+import type { CardId, Drop, EchoKind, Enemy, HordeKind, Vec, World } from './types';
 
 /** Applies the item's effect. The caller takes it off the ground. */
 export function collect(w: World, { kind, value, card, pos, takes }: Pick<Drop, 'kind' | 'value' | 'card' | 'takes'> & { pos?: Vec }): void {
@@ -62,6 +62,19 @@ function championRain(w: World, e: Enemy, kind: HordeKind): void {
   w.parcels.lastAt = last;
 }
 
+/** A boss that had come back fell again: a small rain, seldom its card, and it will return. */
+function echoRain(w: World, e: Enemy, kind: EchoKind): void {
+  const { sucata, piles, cardChance, again } = ECHO;
+  w.returns[kind] = w.time + again;
+  shower(w, 'xp', ENEMIES[kind].xp, e.pos, 1.2, piles);
+  shower(w, 'sucata', sucata, e.pos, 2, piles);
+  dropItem(w, 'pocao', DROPS.pocaoHeal, onGround(e.pos));
+  if (w.rng() >= cardChance) return;
+  const card = cardOf(kind === 'reiDesmontado' ? 'rei' : 'marionete', true);
+  dropItem(w, 'carta', 0, onGround(e.pos), card);
+  w.events.push({ type: 'cardDrop', card, pos: onGround(e.pos) });
+}
+
 /** The golden magnet falls near the hero now and then, one at a time. */
 export function updateMagnet(w: World): void {
   // Not while a boss is on his way or on the floor.
@@ -77,6 +90,7 @@ export function updateMagnet(w: World): void {
 
 /** XP, plus independent rolls for sucata, a potion and each card of the kind, spread around the creature. */
 export function spawnDrops(w: World, e: Enemy): void {
+  if (isEcho(e.kind)) return echoRain(w, e, e.kind);
   // The centre is pulled in near the edge, so every item lands inside the arena.
   const inwards = Math.max(1, Math.hypot(e.pos.x, e.pos.z) / (ARENA_RADIUS - DROPS.scatter));
   const start = w.rng() * Math.PI * 2;
@@ -99,7 +113,7 @@ export function spawnDrops(w: World, e: Enemy): void {
   if (w.rng() < DROPS.pocaoChance) dropItem(w, 'pocao', DROPS.pocaoHeal, around(2));
   for (const golden of [true, false]) {
     if (w.rng() >= (golden ? CARD_CHANCE.golden : CARD_CHANCE.common)) continue;
-    const card = cardOf(e.kind, golden);
+    const card = cardOf(kind, golden);
     const pos = around(golden ? 0.5 : 1.5);
     dropItem(w, 'carta', 0, pos, card);
     w.events.push({ type: 'cardDrop', card, pos: { ...pos } });

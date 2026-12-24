@@ -1,6 +1,6 @@
 import { STEP } from '../src/clock';
 import {
-  ARENA_RADIUS, CHAMPION, CLASSES, DENSITY_RADIUS, ENEMIES, HERO, isBoss, ITEMS, KING, LEBRE, PUPPET, radiusOf, VALETE,
+  ARENA_RADIUS, CHAMPION, CLASSES, DENSITY_RADIUS, ENEMIES, HERO, isBoss, ITEMS, KING, laneOf, leapOf, PUPPET, radiusOf,
 } from '../src/sim/data';
 import { equip } from '../src/sim/items';
 import { choose } from '../src/sim/progression';
@@ -144,13 +144,14 @@ function safe(w: World, way: Vec, puddles = true): boolean {
   for (const e of enemies) {
     if (e.phase === 'anda' || e.time - e.left < REACTION) continue;
     if (e.phase === 'salta') {
-      if (!clearOf(e.aim, LEBRE.radius * (e.champion ? CHAMPION.size : 1), e.left)) return false;
+      if (!clearOf(e.aim, leapOf(e.kind).radius * (e.champion ? CHAMPION.size : 1), e.left)) return false;
     } else if ((e.phase === 'mira' || e.phase === 'avanca') && !e.struck) {
+      const lane = laneOf(e.kind);
       const from = e.phase === 'mira' ? e.from : e.pos;
-      const length = e.phase === 'mira' ? VALETE.length : VALETE.dashSpeed * e.left;
-      const run = along(pos, from, e.aim, length) / VALETE.dashSpeed;
+      const length = e.phase === 'mira' ? lane.length : lane.dashSpeed * e.left;
+      const run = along(pos, from, e.aim, length) / lane.dashSpeed;
       const time = e.phase === 'mira' ? e.left + run : run;
-      if (!offLane(from, e.aim, length, VALETE.width, time)) return false;
+      if (!offLane(from, e.aim, length, lane.width, time)) return false;
     }
   }
   const seen = king && (king.move === 'investe' || (king.move === 'mira' && king.time - king.left >= REACTION));

@@ -155,6 +155,17 @@ Aos 4:50 ouve-se uma caixinha de música desafinada: aos 5:00 Dona Fiapo desce p
 
 Depois de cair sobre a sombra ela fica 2 s **tonta** e leva 50% a mais de dano. Com metade da vida entra em fúria e os golpes vêm em dupla. Vencida, deixa sucata, um embrulho melhorado e, em 20% das vezes, a carta dela. Se não for vencida até 7:30, os fios a recolhem, sem prêmio.
 
+### Chefes que voltam
+
+Vencer um chefe não é a última vez que ele aparece. Cerca de 20 segundos depois ele volta na mesma partida, menor, desbotado e bem mais fraco, e 22 segundos depois de cada queda volta de novo. Há no máximo um de cada por vez, e eles não chegam durante a luta com o outro chefe. Não têm linha de vida no pé da tela.
+
+| Quem volta | O que faz | Como escapar |
+|---|---|---|
+| Dona Fiapo Desfiada | é puxada para o alto e cai sobre a sombra marcada | saia da sombra; depois da queda ela fica sentada, sem ferir |
+| Rei Desmontado | corre reto pela faixa marcada | saia de lado; depois ele fica tonto, sem ferir |
+
+Cada queda deixa sucata, XP, uma poção e, em 2% das vezes, a carta do chefe. A vida e os golpes crescem com o tempo, como os da horda. Os números ficam em `ECHO`, em `src/sim/data.ts`. Para ver sem esperar: `?teste`, **Novidades**, **Chefes de volta**.
+
 ### Mais recompensa
 
 - **Sequência.** Derrotas com menos de 2,5 s entre si contam. A partir de 5 aparece um contador pequeno na borda direita, sob a sucata. Em 25, 50, 100, 200 e 400 há um degrau, com nome e um som um tom acima do anterior, e +10% de XP por degrau enquanto a sequência durar.

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { STEP } from '../clock';
-import { CHAMPION, LEBRE, PUDDLE, VALETE } from '../sim/data';
+import { CHAMPION, laneOf, leapOf, PUDDLE } from '../sim/data';
 import type { Enemy, HordeKind, Vec, World } from '../sim/types';
 import { Pool } from './batches';
 import { DANGER } from './kingfx';
@@ -140,9 +140,9 @@ export function createTornFx(kit: Kit, danger: MarkBatch) {
 
   /** The lane of a needle: from behind him to beyond where he stops, where it ends in a point. */
   function drawLance(e: Enemy, alpha: number): void {
-    const wide = (VALETE.width / 2) * sizeOf(e) * LANCE_RIM;
+    const wide = (laneOf(e.kind).width / 2) * sizeOf(e) * LANCE_RIM;
     const unit = wide / 0.8;
-    const [back, front] = [-0.4 * sizeOf(e) - 0.13 * unit, VALETE.length + 1.04 * unit];
+    const [back, front] = [-0.4 * sizeOf(e) - 0.13 * unit, laneOf(e.kind).length + 1.04 * unit];
     const [middle, half] = [(front + back) / 2, (front - back) / 2];
     const t = progressOf(e, alpha);
     const { from, aim } = e;
@@ -166,7 +166,7 @@ export function createTornFx(kit: Kit, danger: MarkBatch) {
     for (const e of w.enemies) {
       if (e.phase === 'mira' || e.phase === 'avanca') drawLance(e, alpha);
       else if (e.phase === 'salta') {
-        const reach = LEBRE.radius * sizeOf(e);
+        const reach = leapOf(e.kind).radius * sizeOf(e);
         const t = progressOf(e, alpha);
         danger.add(pose(e.aim.x, 0.06, e.aim.z, reach * LEAP_RIM), TORN_LOOK.leap, t, DANGER, Math.min(1, t * 9), reach);
         dangers++;

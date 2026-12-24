@@ -2,10 +2,10 @@ import { LoopClock, STEP } from './clock';
 import { createInput } from './input/input';
 import { SPAWN } from './sim/data';
 import { dropMagnet } from './sim/drops';
-import { spawnChampion, spawnEnemy, spawnRow } from './sim/enemies';
+import { spawnChampion, spawnEcho, spawnEnemy, spawnRow } from './sim/enemies';
 import { dropParcel } from './sim/items';
 import { choose } from './sim/progression';
-import type { ClassId, HordeKind, Intent, World } from './sim/types';
+import type { ClassId, EchoKind, HordeKind, Intent, World } from './sim/types';
 import { createWorld, step } from './sim/world';
 import { createSound, measureSounds } from './sound';
 import { createMusic, measureMusic } from './music';
@@ -33,6 +33,7 @@ declare global {
       /** The same for Dona Fiapo. */
       callPuppet(classId: Exclude<ClassId, 'aprendiz'>): void;
       /** At the next step: a crowned creature, a row of Valetes, a golden magnet, a lucky parcel. */
+      echo(kind: EchoKind): void;
       champion(kind?: HordeKind): void;
       row(): void;
       magnet(): void;
@@ -375,6 +376,11 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       parcel: () => void asked.push((w) => dropParcel(w, beside(w, TEST_PARCEL_AT), 0, -100 - ++testParcels, 1)),
       callPuppet: (classId: Exclude<ClassId, 'aprendiz'>) => jumpToPuppet(world, classId),
       champion: (kind: HordeKind = 'bulim') => void asked.push((w) => spawnChampion(w, kind, beside(w, TEST_CHAMPION_AT))),
+      echo: (kind: EchoKind) =>
+        void asked.push((w) => {
+          // One of each at a time, as in the rules.
+          if (!w.enemies.some((e) => e.kind === kind)) spawnEcho(w, kind, beside(w, TEST_ROW_AT));
+        }),
       row: () => void asked.push((w) => spawnRow(w, beside(w, TEST_ROW_AT))),
       magnet: () => void asked.push((w) => dropMagnet(w, beside(w, TEST_PARCEL_AT))),
       lucky: (takes: 2 | 3 = 2) =>
@@ -416,6 +422,10 @@ function start(app: HTMLElement, canvas: HTMLCanvasElement, hudRoot: HTMLElement
       },
       parcel: tryOut(() => jogo.parcel()),
       champion: tryOut(() => jogo.champion(crowned[champions++ % crowned.length])),
+      echoes: tryOut(() => {
+        jogo.echo('fiapoDesfiada');
+        jogo.echo('reiDesmontado');
+      }),
       row: tryOut(() => jogo.row()),
       magnet: tryOut(() => jogo.magnet()),
       lucky: tryOut(() => jogo.lucky(ribbons++ % 2 ? 3 : 2)),

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CARDS } from '../sim/data';
-import type { CardId, Drop, EnemyKind, Vec } from '../sim/types';
+import type { CardId, Drop, CardSource, Vec } from '../sim/types';
 import { cardArt } from './cardart';
 import { FETCHED, fetchedOf } from './itemart';
 import { LOOK } from './marks';
@@ -48,7 +48,7 @@ const MAGNET = { size: 1.25, from: 9, fall: 0.42, rocks: 2.4 };
 
 const color = (hex: number) => new THREE.Color(hex);
 /** The colour of the light of each card, which is the one of its frame. */
-const TONES: Record<EnemyKind, THREE.Color> = {
+const TONES: Record<CardSource, THREE.Color> = {
   bulim: color(0x37bcc0), novelo: color(0xf0708a), relojim: color(0x8c90ee), rei: color(0xc98aff),
   valete: color(0xee5a48), lebre: color(0xf0a64e), sopeira: color(0xab6fe8), marionete: color(0xff9c3c),
 };
