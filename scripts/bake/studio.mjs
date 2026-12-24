@@ -1,6 +1,7 @@
 // Where a model is photographed: the light and the camera of the game, soft shadows on itself and
 // a thin outline. A subject is { root, frames, pose(frame), hand?(), eyes?(), seat?(), about? } and
-// faces +z.
+// faces +z. With turns, its pose changes with the direction too, as pose(frame, direction): an actor
+// who walks across the stage still shows his face to the public.
 import * as THREE from 'three';
 import { addLight, SUN } from '/src/view/light.ts';
 import { cell, directionYaw, DIRECTIONS, fit, outline, shrink } from './layout.mjs';
@@ -38,15 +39,16 @@ export class Studio {
   }
 
   /** What the whole sheet covers on the plane of the camera, around the ground point. */
-  measure({ root, frames, pose }, tilt = TILT, directions = ALL) {
+  measure({ root, frames, pose, turns }, tilt = TILT, directions = ALL) {
     const bounds = { left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity };
     const [sin, cos] = [Math.sin(tilt), Math.cos(tilt)];
     const meshes = this.meshesOf(root);
-    for (let frame = 0; frame < frames; frame++) {
-      pose(frame);
+    const looks = Array.from({ length: frames }, (_, frame) => (turns ? directions.map((direction) => [frame, [direction]]) : [[frame, directions]])).flat();
+    for (const [frame, seen] of looks) {
+      pose(frame, seen[0]);
       root.updateMatrixWorld(true);
       for (const { at } of meshes.filter(shown).map(worldVertices)) {
-        for (const direction of directions) {
+        for (const direction of seen) {
           const [s, c] = [Math.sin(directionYaw(direction)), Math.cos(directionYaw(direction))];
           for (let i = 0; i < at.length; i += 3) {
             const x = at[i] * c + at[i + 2] * s;
@@ -72,7 +74,7 @@ export class Studio {
    * the ground that gives light back, when it is not the grass of the field.
    */
   photograph(subject, { size, directions = ALL, times = 1, line = 1, tilt = TILT, detail = DETAIL, soft = true, view = null, soil = null } = {}) {
-    const { root, frames, pose } = subject;
+    const { root, frames, pose, turns } = subject;
     const placement = view ? look(view, tilt) : fit(this.measure(subject, tilt, directions), size);
     const { unitsPerFrame: units, anchor } = placement;
     const top = round(this.measure({ ...subject, frames: 1 }, tilt).top / Math.cos(tilt));
@@ -100,16 +102,20 @@ export class Studio {
     const sheet = new Uint8ClampedArray(width * directions.length * size * 4);
     const shade = soft ? new Shade(this.renderer, scene, this.meshesOf(root), SUN) : undefined;
 
-    for (let frame = 0; frame < frames; frame++) {
+    const strike = (frame, seen) => {
       turn.rotation.y = 0;
       turn.updateMatrixWorld(true);
-      pose(frame);
+      pose(frame, seen[0]);
       root.updateMatrixWorld(true);
+      shade?.measure(seen.map(directionYaw));
+    };
+    for (let frame = 0; frame < frames; frame++) {
+      strike(frame, turns ? directions.slice(0, 1) : directions);
       for (const { what, frames: list } of told) list.push(subject[what]().map((value) => round(value * times)));
-      shade?.measure(directions.map(directionYaw));
       directions.forEach((direction, row) => {
+        if (turns && row) strike(frame, [direction]);
         turn.rotation.y = directionYaw(direction);
-        shade?.turn(row);
+        shade?.turn(turns ? 0 : row);
         this.renderer.setRenderTarget(target);
         this.renderer.render(scene, camera);
         this.renderer.readRenderTargetPixels(target, 0, 0, side, side, halves);

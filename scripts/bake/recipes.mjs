@@ -13,6 +13,7 @@ import { attack, run, STRIDE, stand } from './poses.mjs';
 import { rei, reiCrown, TIMES } from './rei.mjs';
 import { relojim } from './relojim.mjs';
 import { retros } from './retros.mjs';
+import { valete, valeteBlow } from './valete.mjs';
 
 /** Where the models that are not made in code are served. */
 const MODELS = '/models';
@@ -64,6 +65,13 @@ function hero(who) {
 }
 
 const creature = (name, size, make) => async () => [{ name, size, subject: make }];
+
+/** The torn deck, from the models of Tripo. There are many pictures, so each one is lighter than those of the first creatures. */
+const TORN = 0.6;
+const card = async () => [
+  { name: 'valete', size: LARGE, quality: TORN, subject: () => valete(`${MODELS}/valete.glb`) },
+  { name: 'valete-golpe', size: 160, quality: TORN, subject: () => valeteBlow(`${MODELS}/valete.glb`) },
+];
 
 /**
  * The directions of the boss. From above, a flat face seen from the side is only a line, so he
@@ -117,6 +125,7 @@ export const RECIPES = {
   bulim: creature('bulim', SMALL, () => bulim(`${MODELS}/bulim-pintado.glb`)),
   novelo: creature('novelo', SMALL, novelo),
   relojim: creature('relojim', LARGE, relojim),
+  valete: card,
   rei: boss,
   moradores: folk,
   retratos: portraits,

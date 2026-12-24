@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { paintByPlace, pixelsOf, pictureOf } from './picture.mjs';
 import { shaded } from './shade.mjs';
 
 /** Height of the model in the game, with the cap. */
@@ -197,13 +198,7 @@ export class Body {
 
   /** The picture that the body wears, as pixels that can be read and changed. */
   picture() {
-    const { image } = this.skin.material.map;
-    const canvas = document.createElement('canvas');
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    context.drawImage(image, 0, 0);
-    return { canvas, context, pixels: context.getImageData(0, 0, canvas.width, canvas.height) };
+    return pixelsOf(this.skin.material.map);
   }
 
   /** The vertices as places() gives them, with the colour of each one in the picture. */
@@ -262,60 +257,12 @@ export class Body {
 
   /** Paints the body again: change(at, colour) gets each point of the picture and changes its colour. */
   repaint(change) {
-    const { canvas, context, pixels } = this.picture();
-    const { data, width, height } = pixels;
-    const { uv } = this.skin.geometry.attributes;
-    const index = this.skin.geometry.index.array;
-    const places = this.places();
-    const known = new Float32Array(width * height * 3).fill(NaN);
-    for (let t = 0; t < index.length; t += 3) {
-      const [i, j, k] = [index[t], index[t + 1], index[t + 2]];
-      const [x0, y0, x1, y1, x2, y2] = [i, j, k].flatMap((n) => [uv.getX(n) * width - 0.5, uv.getY(n) * height - 0.5]);
-      const area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
-      if (!area) continue;
-      for (let y = Math.max(0, Math.ceil(Math.min(y0, y1, y2))); y <= Math.min(height - 1, Math.max(y0, y1, y2)); y++) {
-        for (let x = Math.max(0, Math.ceil(Math.min(x0, x1, x2))); x <= Math.min(width - 1, Math.max(x0, x1, x2)); x++) {
-          const s = ((x - x0) * (y2 - y0) - (x2 - x0) * (y - y0)) / area;
-          const r = ((x1 - x0) * (y - y0) - (x - x0) * (y1 - y0)) / area;
-          if (s < -0.01 || r < -0.01 || s + r > 1.01) continue;
-          for (let c = 0; c < 3; c++) {
-            const [p, q, w] = [places[i].at, places[j].at, places[k].at].map((at) => at.getComponent(c));
-            known[(y * width + x) * 3 + c] = p + (q - p) * s + (w - p) * r;
-          }
-        }
-      }
-    }
-    // The picture goes on a little beyond each island: that part belongs to its nearest point.
-    let edge = [];
-    for (let i = 0; i < width * height; i++) if (!Number.isNaN(known[i * 3])) edge.push(i);
-    for (let ring = 0; ring < 12; ring++) {
-      const next = [];
-      for (const i of edge) {
-        for (const o of [i - 1, i + 1, i - width, i + width]) {
-          if (o < 0 || o >= width * height || !Number.isNaN(known[o * 3])) continue;
-          known.copyWithin(o * 3, i * 3, i * 3 + 3);
-          next.push(o);
-        }
-      }
-      edge = next;
-    }
-    const at = new THREE.Vector3();
-    const colour = new THREE.Color();
-    for (let i = 0; i < width * height; i++) {
-      if (Number.isNaN(known[i * 3])) continue;
-      colour.fromArray(data, i * 4).multiplyScalar(1 / 255);
-      change(at.fromArray(known, i * 3), colour);
-      for (let c = 0; c < 3; c++) data[i * 4 + c] = Math.round(255 * [colour.r, colour.g, colour.b][c]);
-    }
-    this.put({ canvas, context, pixels });
+    const { geometry, material } = this.skin;
+    material.map = paintByPlace(material.map, geometry, this.places().map(({ at }) => at), change);
   }
 
   /** Dresses the body in a picture that was changed. */
-  put({ canvas, context, pixels }) {
-    context.putImageData(pixels, 0, 0);
-    const old = this.skin.material.map;
-    const map = new THREE.CanvasTexture(canvas);
-    Object.assign(map, { flipY: old.flipY, colorSpace: old.colorSpace, wrapS: old.wrapS, wrapT: old.wrapT, anisotropy: 8 });
-    this.skin.material.map = map;
+  put(picture) {
+    this.skin.material.map = pictureOf(picture, this.skin.material.map);
   }
 }
