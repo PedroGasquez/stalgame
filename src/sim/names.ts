@@ -1,4 +1,4 @@
-import type { CardId, ClassId, Fighter, ItemId, ItemPlace, SkillId, Stat } from './types';
+import type { CardId, ClassId, Fighter, HordeKind, ItemId, ItemPlace, SkillId, Stat } from './types';
 
 // Names the player reads, the same everywhere.
 
@@ -66,10 +66,31 @@ export const CARD_NAMES: Record<CardId, string> = {
   noveloDourado: 'Carta Novelo Dourado',
   relojim: 'Carta Relojim',
   relojimDourado: 'Carta Relojim Dourado',
+  valete: 'Carta Valete Rasgado',
+  valeteDourado: 'Carta Valete Rasgado Dourado',
+  lebre: 'Carta Lebre Remendada',
+  lebreDourada: 'Carta Lebre Remendada Dourada',
+  sopeira: 'Carta Sopeira de Garfos',
+  sopeiraDourada: 'Carta Sopeira de Garfos Dourada',
+  marionete: 'Carta Dona Fiapo',
   rei: 'Carta Rei Guarda-Roupa',
 };
 
+export const CREATURE_NAMES: Record<HordeKind, string> = {
+  bulim: 'Bulim',
+  novelo: 'Novelo',
+  relojim: 'Relojim',
+  valete: 'Valete Rasgado',
+  lebre: 'Lebre Remendada',
+  sopeira: 'Sopeira de Garfos',
+};
+
 export const KING_NAME = 'Rei Guarda-Roupa';
+export const PUPPET_NAME = 'Dona Fiapo';
+export const CHAMPION_NAME = 'Campeão';
+
+/** The five steps of the streak, from tier 1. */
+export const STREAK_NAMES = ['Embalo', 'Alinhavo', 'Costura Solta', 'Vendaval de Retalhos', 'Lenda do Sótão'];
 
 /** The weapon of each class, the one the forge improves. */
 export const WEAPON_NAMES: Record<Fighter, string> = {

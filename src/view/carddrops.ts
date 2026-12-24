@@ -42,7 +42,7 @@ const PARCEL_SIZE = { horde: 1.3, rei: 1.55 };
 const FAN = { horde: 6, rei: 8 };
 
 const color = (hex: number) => new THREE.Color(hex);
-const TONES: Record<EnemyKind, THREE.Color> = { bulim: color(0x37bcc0), novelo: color(0xf0708a), relojim: color(0x8c90ee), rei: color(0xc98aff) };
+const TONES: Record<EnemyKind, THREE.Color> = { bulim: color(0x37bcc0), novelo: color(0xf0708a), relojim: color(0x8c90ee), rei: color(0xc98aff), valete: color(0x8c90ee), lebre: color(0xf0708a), sopeira: color(0x37bcc0), marionete: color(0xc98aff) };
 const GOLD = color(0xffbe2e);
 const GOLDS = [GOLD, CREAM, color(0xff8f4a)];
 /** The two colours of the light of a parcel, and those of what flies out of it. */

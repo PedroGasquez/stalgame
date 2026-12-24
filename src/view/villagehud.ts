@@ -62,7 +62,7 @@ const retalhosText = (n: number) => `${formatNumber(n)} ${n === 1 ? 'retalho' : 
 const priceText = ({ sucata, retalhos }: Price) =>
   retalhos ? `${sucataText(sucata)} e ${retalhosText(retalhos)}` : sucataText(sucata);
 const bonus = (level: number) => `+${Math.round(level * FORGE.damagePerLevel * 100)}%`;
-const scrapValue = (card: CardId) => (card === 'rei' ? SCRAP.rei : CARDS[card].golden ? SCRAP.golden : SCRAP.common);
+const scrapValue = (card: CardId) => (card === 'rei' || card === 'marionete' ? SCRAP[card] : CARDS[card].golden ? SCRAP.golden : SCRAP.common);
 
 export function createVillageHud(
   root: HTMLElement,

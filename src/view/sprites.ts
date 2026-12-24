@@ -327,6 +327,10 @@ const CREATURES: Record<HordeKind, Picture> = {
   bulim: [bulimPicture, bulimSheet],
   novelo: [noveloPicture, noveloSheet],
   relojim: [relojimPicture, relojimSheet],
+  // Placeholders until their sheets are baked.
+  valete: [relojimPicture, relojimSheet],
+  lebre: [noveloPicture, noveloSheet],
+  sopeira: [bulimPicture, bulimSheet],
 };
 
 export const loadCreature = (kind: HordeKind, upload?: Upload): Promise<SheetArt> => loadSheet(CREATURES[kind], upload);

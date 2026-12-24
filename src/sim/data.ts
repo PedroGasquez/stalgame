@@ -1,6 +1,6 @@
 // Every balance number of the game lives in this file.
 import type {
-  ButtonSkillId, CardEffect, CardId, ClassId, EnemyKind, HordeKind, ItemEffect, ItemId, ItemPlace, SkillId, Stat,
+  BossKind, ButtonSkillId, CardEffect, CardId, ClassId, EnemyKind, HordeKind, ItemEffect, ItemId, ItemPlace, SkillId, Stat,
 } from './types';
 
 export const HERO = {
@@ -25,8 +25,101 @@ export const ENEMIES = {
   bulim: { hp: 10, speed: 1.6, damage: 4.5, xp: 3, radius: 0.5, unlockAt: 0, rest: 0, dash: 0 },
   novelo: { hp: 10, speed: 3.6, damage: 4.5, xp: 3, radius: 0.4, unlockAt: 60, rest: 0, dash: 0 },
   relojim: { hp: 45, speed: 7, damage: 11, xp: 8, radius: 0.7, unlockAt: 180, rest: 1, dash: 0.6 },
+  // These three do not come with the horde: each has a pace of its own, in VALETE, LEBRE and SOPEIRA.
+  valete: { hp: 30, speed: 2.4, damage: 7, xp: 5, radius: 0.5, unlockAt: 90, rest: 0, dash: 0 },
+  lebre: { hp: 40, speed: 2.8, damage: 7, xp: 8, radius: 0.55, unlockAt: 150, rest: 0, dash: 0 },
+  sopeira: { hp: 200, speed: 1.1, damage: 12, xp: 30, radius: 0.95, unlockAt: 240, rest: 0, dash: 0 },
   // Its hp does not grow with time, and it never comes with the horde. The rest of it is in KING.
   rei: { hp: 100000, speed: 2.2, damage: 12, xp: 400, radius: 1.7, unlockAt: Infinity, rest: 0, dash: 0 },
+  // The same for Dona Fiapo; the rest of her is in PUPPET.
+  marionete: { hp: 30000, speed: 2.6, damage: 12, xp: 200, radius: 1.3, unlockAt: Infinity, rest: 0, dash: 0 },
+};
+
+/** Valete Rasgado: a row of them marches together, stops, aims (the lane is on the floor) and dashes. */
+export const VALETE = {
+  /** Seconds between two rows, and how that gap shrinks every minute, down to least. */
+  every: 22, faster: 1.5, least: 11,
+  row: 5,
+  spacing: 1.15,
+  /** The row stops this far from the hero. */
+  at: 6,
+  aim: 0.7,
+  length: 10,
+  width: 1,
+  dashSpeed: 15,
+  damage: 16,
+  rest: 1,
+  most: 30,
+};
+
+/** Lebre Remendada: it leaps onto a circle shown on the floor. */
+export const LEBRE = {
+  every: 12, faster: 1, least: 5,
+  /** It leaps from this close. */
+  range: 9,
+  /** Seconds from the circle to the landing; in the last `flight` of them it is in the air. */
+  warn: 0.8, flight: 0.35,
+  radius: 1.8,
+  damage: 16,
+  /** It can aim this far ahead of a hero that walks, in seconds of walking. */
+  lead: 0.5,
+  rest: 0.6,
+  /** Seconds of walking between two leaps. */
+  pause: 1.6,
+  most: 14,
+};
+
+/** Sopeira de Garfos: slow and hard to kill. It leaves boiling puddles. */
+export const SOPEIRA = {
+  every: 30, faster: 2.5, least: 16,
+  most: 6,
+  /** Seconds between two puddles. */
+  puddle: 4.5,
+};
+
+export const PUDDLE = { radius: 2.2, time: 4.6, arm: 0.6, damage: 7, every: 0.5, most: 24 };
+
+/** A crowned creature, every so often. */
+export const CHAMPION = {
+  first: 60,
+  gap: { from: 60, to: 80 },
+  hp: 8,
+  size: 1.45,
+  damage: 1.4,
+  /** Its rain: XP (times the XP of its kind) and sucata, in piles. */
+  xp: 8, sucata: 20, piles: 8,
+  /** One parcel every this many champions. */
+  parcelEvery: 2,
+};
+
+/** Defeats less than `window` seconds apart. Each step adds `xp` of XP while the streak lasts. */
+export const STREAK = { window: 2.5, steps: [25, 50, 100, 200, 400], xp: 0.1 };
+
+/** The golden magnet, that falls on the floor now and then. */
+export const MAGNET = { gap: { from: 60, to: 120 }, near: 6, far: 12, pickupRadius: 1, speed: 30 };
+
+/** The golden ribbon: share of parcels with 2 or 3 picks. */
+export const LUCK = { two: 0.1, three: 0.02 };
+
+/** The push of a level up. */
+export const LEVEL_PUSH = { radius: 5, distance: 3, time: 0.4 };
+
+/** Dona Fiapo. Times in seconds, distances in units. */
+export const PUPPET = {
+  warnAt: 290,
+  arriveAt: 300,
+  /** Not beaten by then, the threads take her back. */
+  leaveAt: 450,
+  fall: { distance: 8, radius: 3, damage: 18 },
+  spawnShare: 0.5,
+  far: { distance: 11, speed: 2 },
+  pause: { calm: 2.2, rage: 1.4 },
+  threads: { aim: 1, cut: 0.35, count: 4, countRage: 6, length: 22, width: 1.2, spread: 3.5, damage: 18 },
+  yank: { time: 1.1, radius: 3, damage: 24 },
+  dizzy: { time: 2, damageTaken: 1.5 },
+  bind: { count: 6, range: 14, time: 5, speed: 1.6, casting: 1 },
+  rage: { at: 0.5, time: 1.4 },
+  reward: { sucata: 30, piles: 8, cardChance: 0.2, after: 1.3, cardAt: 3, cardWait: 0.6 },
 };
 
 /** Rei Guarda-Roupa. Times in seconds, distances in units. */
@@ -263,7 +356,7 @@ export const FORGE = {
 };
 
 /** Retalhos given for a spare card. */
-export const SCRAP = { common: 1, golden: 5, rei: 10 };
+export const SCRAP = { common: 1, golden: 5, rei: 10, marionete: 10 };
 
 export const CARDS: Record<CardId, { from: EnemyKind; golden: boolean; effect: CardEffect }> = {
   bulim: { from: 'bulim', golden: false, effect: { maxHp: 30 } },
@@ -272,6 +365,14 @@ export const CARDS: Record<CardId, { from: EnemyKind; golden: boolean; effect: C
   noveloDourado: { from: 'novelo', golden: true, effect: { attackSpeed: 0.2 } },
   relojim: { from: 'relojim', golden: false, effect: { damage: 0.1 } },
   relojimDourado: { from: 'relojim', golden: true, effect: { critMultiplier: 1 } },
+  valete: { from: 'valete', golden: false, effect: { critChance: 0.06 } },
+  valeteDourado: { from: 'valete', golden: true, effect: { contactGuard: 0.25 } },
+  lebre: { from: 'lebre', golden: false, effect: { regen: 0.6 } },
+  lebreDourada: { from: 'lebre', golden: true, effect: { haste: 0.14 } },
+  sopeira: { from: 'sopeira', golden: false, effect: { xpGain: 0.1 } },
+  sopeiraDourada: { from: 'sopeira', golden: true, effect: { damage: 0.12, moveSpeed: 0.05 } },
+  // Only Dona Fiapo drops it, by PUPPET.reward.cardChance.
+  marionete: { from: 'marionete', golden: true, effect: { attackSpeed: 0.12, moveSpeed: 0.06 } },
   // Only the Rei drops it, by KING.reward.cardChance.
   rei: { from: 'rei', golden: true, effect: { guard: 0.12 } },
 };
@@ -319,7 +420,7 @@ export const ITEMS: Record<ItemId, { place: ItemPlace; levels: [ItemEffect, Item
 /** The parcels that creatures drop, and the choice inside them. Times in seconds. */
 export const PARCELS = {
   /** Chance by kill, once one may fall. It grows with the wait. */
-  chance: { bulim: 0.004, novelo: 0.004, relojim: 0.012 } satisfies Record<HordeKind, number>,
+  chance: { bulim: 0.004, novelo: 0.004, relojim: 0.012, valete: 0.006, lebre: 0.012, sopeira: 0.05 } satisfies Record<HordeKind, number>,
   /** The first may fall from `from` on; from `by` on, the next kill drops it. */
   first: { from: 60, by: 130 },
   /** The same for the others, counted from the last one that fell. */
@@ -368,3 +469,9 @@ export const CASTING = {
   /** The hero walks at this fraction of the speed meanwhile. */
   moveSpeed: 0.6,
 };
+
+export const isBoss = (kind: EnemyKind): kind is BossKind => kind === 'rei' || kind === 'marionete';
+
+/** The body of a creature: a champion is bigger. */
+export const radiusOf = ({ kind, champion }: { kind: EnemyKind; champion?: boolean }): number =>
+  ENEMIES[kind].radius * (champion ? CHAMPION.size : 1);

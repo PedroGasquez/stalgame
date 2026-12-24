@@ -22,6 +22,7 @@ const LINES: Record<keyof ItemEffect, (v: Value) => string> = {
   regen: (v) => `recupera ${v((e) => e.regen!, decimal)} de vida por segundo`,
   contactGuard: (v) => `recebe ${v((e) => e.contactGuard!, percent)} menos dano de quem encosta`,
   haste: (v) => `skills esperam ${v((e) => e.haste!, percent)} menos`,
+  xpGain: (v) => `${v((e) => e.xpGain!, more)} de experiência`,
   magnet: (v) => `alcance para puxar itens do chão: ${v((e) => e.magnet!, (n) => `+${decimal(n)}`)}`,
   lupa: (v) =>
     `o golpe crítico também fere quem está perto (raio: ${v((e) => e.lupa!.radius, decimal)} passos; ` +

@@ -1,10 +1,11 @@
 import { cardBonus } from './cards';
 import { updateBasicAttack } from './combat';
-import { ARENA_RADIUS, CARD_SLOTS, CASTING, FORGE, HERO, MAX_CARD_SLOTS, MATCH_DURATION, SKILLS } from './data';
+import { ARENA_RADIUS, CARD_SLOTS, CASTING, CHAMPION, ENEMIES, FORGE, HERO, MAGNET, MAX_CARD_SLOTS, MATCH_DURATION, SKILLS } from './data';
 import { updateDrops } from './drops';
 import { spawnCalm, updateEnemies } from './enemies';
 import { bonus, updateItems } from './items';
 import { claimReward, updateKing } from './king';
+import { updatePuppet } from './puppet';
 import { createRng } from './rng';
 import { updateSkills } from './skills';
 import { buffActive } from './skills/shared';
@@ -58,6 +59,17 @@ export function createWorld(seed: number, cards: CardId[] = [], gear?: Gear): Wo
     pending: [],
     pendingKinds: [],
     parcelBonus: [],
+    parcelTakes: [],
+    puddles: [],
+    puddleTimer: 0,
+    streak: { count: 0, tier: 0, left: 0, xpRest: 0 },
+    next: { valete: ENEMIES.valete.unlockAt, lebre: ENEMIES.lebre.unlockAt, sopeira: ENEMIES.sopeira.unlockAt, champion: CHAMPION.first, magnet: MAGNET.gap.to },
+    champions: 0,
+    push: null,
+    puppetStage: 'esperando',
+    puppetFall: null,
+    puppet: null,
+    puppetReward: null,
     trail: [],
     trailTimers: {},
     needle: 0,
@@ -103,6 +115,7 @@ export function step(w: World, intent: Intent, dt: number): void {
   w.time += dt;
   const before = { ...w.player.pos };
   movePlayer(w, intent, dt);
+  updatePuppet(w, dt);
   updateKing(w, intent, dt);
   updateEnemies(w, dt);
   if (w.player.hp <= 0) {

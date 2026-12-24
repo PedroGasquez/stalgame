@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { ClassId, Drop, EnemyKind, HordeKind } from '../sim/types';
 
 export const TAU = Math.PI * 2;
-export const KINDS: HordeKind[] = ['bulim', 'novelo', 'relojim'];
+export const KINDS: HordeKind[] = ['bulim', 'novelo', 'relojim', 'valete', 'lebre', 'sopeira'];
 
 /** Dusk in the attic valley: ambers, petrol blues and faded cloth. */
 export const COLORS = {
@@ -46,6 +46,10 @@ export const DEBRIS: Record<EnemyKind, THREE.Color[]> = {
   novelo: [new THREE.Color(COLORS.wine), ROSE, CREAM],
   relojim: [new THREE.Color(MIDNIGHT), new THREE.Color(COLORS.brass), CREAM],
   rei: [new THREE.Color(COLORS.bark), new THREE.Color(COLORS.wine), CREAM],
+  valete: [CREAM, new THREE.Color(COLORS.wine), STEAM],
+  lebre: [CREAM, ROSE, STEAM],
+  sopeira: [CREAM, new THREE.Color(COLORS.petrol), STEAM],
+  marionete: [new THREE.Color(COLORS.bark), CREAM, STEAM],
 };
 
 export const DROP_COLOR: Record<Drop['kind'], THREE.Color> = {
@@ -54,6 +58,7 @@ export const DROP_COLOR: Record<Drop['kind'], THREE.Color> = {
   pocao: ROSE,
   carta: CREAM,
   embrulho: new THREE.Color(0xff9632),
+  imaDourado: new THREE.Color(COLORS.brass),
 };
 
 type Triple = [number, number, number];
@@ -94,6 +99,10 @@ const eyes = (x: number, y: number, z: number, size: number) =>
 
 /** Every creature faces +z. The yarn ball is centred on its middle, because it rolls. */
 export const CREATURE_SHAPES: Record<HordeKind, () => THREE.BufferGeometry[]> = {
+  // Placeholders until their drawings exist.
+  valete: () => CREATURE_SHAPES.relojim(),
+  lebre: () => CREATURE_SHAPES.novelo(),
+  sopeira: () => CREATURE_SHAPES.bulim(),
   // A walking teapot: round enamel belly, cream lid, spout ahead and handle behind.
   bulim: () => [
     part(ball(12), COLORS.petrol, [0, 0.55, 0], [0.52, 0.44, 0.52]),
@@ -211,6 +220,7 @@ function gem(): THREE.BufferGeometry {
 export const DROP_SHAPES: Record<Exclude<Drop['kind'], 'carta' | 'embrulho'>, () => THREE.BufferGeometry[]> = {
   // A bead of memory.
   xp: () => [gem(), outline(new THREE.OctahedronGeometry(0.235), 0x07333f, [0, 0, 0], [1, 1.36, 1])],
+  imaDourado: () => [part(new THREE.TorusGeometry(0.3, 0.11, 4, 8, Math.PI), 0xffd35a), outline(new THREE.TorusGeometry(0.3, 0.16, 4, 8, Math.PI), INK)],
   // A brass nut.
   sucata: () => [
     part(new THREE.TorusGeometry(0.19, 0.095, 4, 6), 0xf0b63c),

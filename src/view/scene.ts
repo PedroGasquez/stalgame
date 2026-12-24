@@ -368,7 +368,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
           break;
         case 'kill': {
           burst(e.pos, 0.6, 9, DEBRIS[e.kind], 5.5, 0.2);
-          if (e.kind === 'rei') break;
+          if (e.kind === 'rei' || e.kind === 'marionete') break;
           const ghost = ghostPool.take();
           ghost.life = 0.17;
           ghost.kind = e.kind;
@@ -444,7 +444,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   // -------------------------------------------------------------- drawing
 
   function drawCreature(e: Enemy, alpha: number, dt: number): void {
-    if (e.kind === 'rei' || kingFx.isFlying(e)) return; // both are drawn by kingfx.ts
+    if (e.kind === 'rei' || e.kind === 'marionete' || kingFx.isFlying(e)) return; // both are drawn by kingfx.ts
     const view = viewOf(e);
     view.age += dt;
     view.flash = Math.max(0, view.flash - dt / FLASH_TIME);

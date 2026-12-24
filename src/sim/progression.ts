@@ -1,6 +1,6 @@
 import { CLASSES, HERO, LEVELING, PARCELS } from './data';
 import { CLASS_NAMES, SKILL_NAMES, STAT_NAMES } from './names';
-import { equip, itemChoices } from './items';
+import { choiceOf, equip, itemChoices } from './items';
 import type { Choice, ClassId, ItemId, SkillId, Stat, Vec, World } from './types';
 
 type PendingKind = World['pendingKinds'][number];
@@ -83,10 +83,11 @@ function queue(w: World, kind: PendingKind, extra = 0): void {
 }
 
 /** The hero opens a parcel found at pos, whose items come with these extra levels. */
-export function openParcel(w: World, pos: Vec, extra: number): void {
+export function openParcel(w: World, pos: Vec, extra: number, takes = 1): void {
   if (w.status === 'won' || w.status === 'lost') return;
-  w.events.push({ type: 'parcelOpened', pos: { ...pos } });
+  w.events.push({ type: 'parcelOpened', pos: { ...pos }, ...(takes > 1 && { takes }) });
   w.parcelBonus.push(extra);
+  w.parcelTakes.push(takes);
   queue(w, 'item', extra);
   w.status = 'choosing';
 }
@@ -165,6 +166,11 @@ function apply(w: World, { id, level }: Choice): void {
   }
 }
 
+/** The items left in a parcel, with the levels and replacements of now. */
+function retell(w: World, rest: Choice[], extra: number): Choice[] {
+  return rest.map((c) => (c.kind === 'item' ? choiceOf(w.player, c.id.slice(5) as ItemId, extra) : c));
+}
+
 /**
  * Applies pending[0][index] and moves on to the next entry. It happens between steps, so after a
  * valid choice w.events holds what it produced and nothing else: read it right away.
@@ -173,8 +179,18 @@ export function choose(w: World, index: number): void {
   const choice = w.pending[0]?.[index];
   if (w.status !== 'choosing' || !choice) return;
   w.events.length = 0;
-  w.pending.shift();
-  if (w.pendingKinds.shift() === 'item') w.parcelBonus.shift();
+  const rest = w.pending.shift()!.filter((c) => c !== choice);
+  if (w.pendingKinds[0] === 'item' && w.parcelTakes[0] > 1) {
+    w.parcelTakes[0]--;
+    apply(w, choice);
+    // The others stay, told again: what is held has changed.
+    w.pending.unshift(retell(w, rest, w.parcelBonus[0]));
+    return;
+  }
+  if (w.pendingKinds.shift() === 'item') {
+    w.parcelBonus.shift();
+    w.parcelTakes.shift();
+  }
   apply(w, choice);
   // Options made while waiting in the queue may be stale by now.
   if (w.pendingKinds.length) w.pending[0] = choicesFor(w, w.pendingKinds[0], w.parcelBonus[0]);

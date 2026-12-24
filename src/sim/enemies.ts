@@ -2,12 +2,15 @@ import { hurtHero } from './combat';
 import {
   ARENA_RADIUS,
   CALM,
+  CHAMPION,
   CONTACT_COOLDOWN,
   ENEMIES,
   ENEMY_HP_GROWTH_PER_MINUTE,
   HERO_RADIUS,
+  isBoss,
   KING,
   SPAWN,
+  VALETE,
 } from './data';
 import { Grid } from './grid';
 import type { Enemy, EnemyKind, HordeKind, Vec, World } from './types';
@@ -27,15 +30,42 @@ export function spawnRate(t: number): number {
 }
 
 export function enemyHp(kind: EnemyKind, t: number): number {
-  if (kind === 'rei') return ENEMIES.rei.hp;
+  if (isBoss(kind)) return ENEMIES[kind].hp;
   return Math.round(ENEMIES[kind].hp * ENEMY_HP_GROWTH_PER_MINUTE ** (t / 60));
 }
 
 export function spawnEnemy(w: World, kind: EnemyKind, pos: Vec): Enemy {
   const hp = enemyHp(kind, w.time);
-  const enemy: Enemy = { id: w.nextId++, kind, pos, hp, maxHp: hp, timer: 0, contactTimer: 0, calm: false };
+  const enemy: Enemy = {
+    id: w.nextId++, kind, pos, hp, maxHp: hp, timer: 0, contactTimer: 0, calm: false,
+    champion: false, phase: 'anda', left: 0, time: 0, aim: { x: 0, z: 0 }, from: { x: 0, z: 0 },
+    row: 0, struck: false, bound: 0,
+  };
   w.enemies.push(enemy);
   return enemy;
+}
+
+/** A crowned creature of this kind. */
+export function spawnChampion(w: World, kind: HordeKind, pos: Vec): Enemy {
+  const e = spawnEnemy(w, kind, pos);
+  e.champion = true;
+  e.hp = e.maxHp = e.maxHp * CHAMPION.hp;
+  w.events.push({ type: 'championSpawn', enemyId: e.id, kind, pos: { ...pos } });
+  return e;
+}
+
+/** A marching row of valetes, side by side, centred on pos and facing the hero. */
+export function spawnRow(w: World, pos: Vec): Enemy[] {
+  const { x, z } = w.player.pos;
+  const length = Math.hypot(x - pos.x, z - pos.z) || 1;
+  const side = { x: -(z - pos.z) / length, z: (x - pos.x) / length };
+  const row = w.nextId++;
+  return Array.from({ length: VALETE.row }, (_, i) => {
+    const off = (i - (VALETE.row - 1) / 2) * VALETE.spacing;
+    const e = spawnEnemy(w, 'valete', { x: pos.x + side.x * off, z: pos.z + side.z * off });
+    e.row = row;
+    return e;
+  });
 }
 
 /** The calm Bulins strolling around the hero when a match starts. */

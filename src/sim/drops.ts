@@ -5,10 +5,10 @@ import { gainXp, openParcel } from './progression';
 import type { CardId, Drop, Enemy, Vec, World } from './types';
 
 /** Applies the item's effect. The caller takes it off the ground. */
-export function collect(w: World, { kind, value, card, pos }: Pick<Drop, 'kind' | 'value' | 'card'> & { pos?: Vec }): void {
+export function collect(w: World, { kind, value, card, pos, takes }: Pick<Drop, 'kind' | 'value' | 'card' | 'takes'> & { pos?: Vec }): void {
   const { player } = w;
   if (kind === 'carta') return findCard(w, card!); // it has its own event
-  if (kind === 'embrulho') return openParcel(w, pos ?? player.pos, value); // and so has a parcel
+  if (kind === 'embrulho') return openParcel(w, pos ?? player.pos, value, takes); // and so has a parcel
   if (kind === 'xp') gainXp(w, value);
   else if (kind === 'sucata') player.sucata += value;
   else {
@@ -32,6 +32,11 @@ export function dropItem(w: World, kind: Drop['kind'], value: number, pos: Vec, 
   const oldest = full ? takeOldest(w) : undefined;
   if (oldest) collect(w, oldest);
   w.drops.push({ id: w.nextId++, kind, value, pos, pulled: false, ...(card && { card }) });
+}
+
+/** The golden magnet on the floor. Its id is its own, like any item. */
+export function dropMagnet(w: World, pos: Vec): void {
+  w.drops.push({ id: w.nextId++, kind: 'imaDourado', value: 0, pos: { ...pos }, pulled: false });
 }
 
 /** XP, plus independent rolls for sucata, a potion and each card of the kind, spread around the creature. */
@@ -72,6 +77,7 @@ export function updateDrops(w: World, dt: number): void {
     const dx = hero.x - drop.pos.x;
     const dz = hero.z - drop.pos.z;
     let distance = Math.hypot(dx, dz);
+    if (drop.kind === 'imaDourado') return true;
     if (drop.kind === 'carta' || drop.kind === 'embrulho') {
       if (drop.wait && drop.wait > 0) drop.wait -= dt;
       const near = drop.kind === 'carta' ? DROPS.cardPickupRadius : PARCELS.pickupRadius;

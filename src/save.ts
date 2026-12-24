@@ -207,7 +207,7 @@ export function createSave(storage: () => Storage = () => window.localStorage): 
     scrap(card, count) {
       const traded = Math.min(whole(count), spare(card));
       if (!traded) return 0;
-      const value = card === 'rei' ? SCRAP.rei : CARDS[card].golden ? SCRAP.golden : SCRAP.common;
+      const value = card === 'rei' || card === 'marionete' ? SCRAP[card] : CARDS[card].golden ? SCRAP.golden : SCRAP.common;
       data.album[card]! -= traded;
       data.retalhos += traded * value;
       write();

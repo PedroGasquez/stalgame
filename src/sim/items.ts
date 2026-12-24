@@ -1,11 +1,11 @@
 // Items: the parcels that creatures drop, the choice inside them and what the items do.
 import { cardBonus } from './cards';
 import { hitEnemy } from './combat';
-import { ARENA_RADIUS, DROPS, ENEMIES, ITEMS, PARCELS, SKILLS } from './data';
+import { ARENA_RADIUS, DROPS, ENEMIES, isBoss, ITEMS, PARCELS, SKILLS } from './data';
 import { ITEM_NAMES } from './names';
 import { roll } from './rng';
 import { densestTarget, EPSILON, hitAround, mainStat } from './skills/shared';
-import type { CardEffect, Choice, Enemy, ItemEffect, ItemId, ItemPlace, Player, SkillId, Vec, World } from './types';
+import type { CardEffect, Choice, Enemy, HordeKind, ItemEffect, ItemId, ItemPlace, Player, SkillId, Vec, World } from './types';
 
 const IDS = () => Object.keys(ITEMS) as ItemId[];
 
@@ -47,21 +47,22 @@ function onGround({ x, z }: Vec): Vec {
  * Puts a parcel on the ground. It is not an item of the full ground: it never pushes another out. Its id is
  * negative, so that it does not change the ids, and with them the walk, of the creatures that come after.
  */
-export function dropParcel(w: World, at: Vec, levels: number, id: number): void {
+export function dropParcel(w: World, at: Vec, levels: number, id: number, takes = 1): void {
   const pos = onGround(at);
-  w.drops.push({ id, kind: 'embrulho', value: levels, pos, pulled: false, wait: PARCELS.wait });
+  w.drops.push({ id, kind: 'embrulho', value: levels, pos, pulled: false, wait: PARCELS.wait, ...(takes > 1 && { takes }) });
   w.parcels.lastAt = w.time;
   w.events.push({ type: 'parcelDrop', pos: { ...pos } });
+  if (takes > 1) w.events.push({ type: 'luckyParcel', pos: { ...pos }, takes });
 }
 
 /** A creature of the horde fell: it may leave a parcel. Once one is due, the chance grows until it is certain. */
 export function parcelOnKill(w: World, e: Enemy): void {
   const { parcels } = w;
-  if (e.kind === 'rei' || parcels.fallen >= PARCELS.max) return;
+  if (isBoss(e.kind) || parcels.fallen >= PARCELS.max) return;
   const wait = parcels.fallen ? PARCELS.gap : PARCELS.first;
   const waited = w.time - parcels.lastAt;
   if (waited < wait.from) return;
-  if (waited < wait.by && roll(parcels) >= PARCELS.chance[e.kind] * (1 + PARCELS.rise * (waited - wait.from))) return;
+  if (waited < wait.by && roll(parcels) >= PARCELS.chance[e.kind as HordeKind] * (1 + PARCELS.rise * (waited - wait.from))) return;
   dropParcel(w, e.pos, 0, -++parcels.fallen);
 }
 
@@ -71,7 +72,7 @@ function levelOf({ items }: Player, id: ItemId, extra: number): number {
   return Math.min(PARCELS.maxLevel, (held?.id === id ? held.level + 1 : 1) + extra);
 }
 
-function choiceOf(player: Player, id: ItemId, extra: number): Choice {
+export function choiceOf(player: Player, id: ItemId, extra: number): Choice {
   const held = player.items[ITEMS[id].place];
   const level = levelOf(player, id, extra);
   return {
