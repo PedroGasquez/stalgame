@@ -108,7 +108,7 @@ export type ItemEffect = CardEffect & {
   /** Units added to the reach that pulls items. */
   magnet?: number;
   /** A critical hit also hurts whoever is within radius of it, by this share of the blow. */
-  lupa?: { radius: number; share: number };
+  lupa?: { radius: number; share: number; most: number };
   /** A potion takes this share off the wait of every skill. */
   recharge?: number;
   /** A trail behind the hero: radius of each spot, seconds it lasts and damage multiplier of a blow. */

@@ -283,14 +283,14 @@ export const ITEMS: Record<ItemId, { place: ItemPlace; levels: [ItemEffect, Item
   oculosDeLupa: {
     place: 'cabeca',
     levels: [
-      { critChance: 0.04, lupa: { radius: 2, share: 0.3 } },
-      { critChance: 0.06, lupa: { radius: 2.5, share: 0.4 } },
-      { critChance: 0.08, lupa: { radius: 3, share: 0.5 } },
+      { critChance: 0.02, lupa: { radius: 1.4, share: 0.2, most: 2 } },
+      { critChance: 0.03, lupa: { radius: 1.6, share: 0.25, most: 2 } },
+      { critChance: 0.04, lupa: { radius: 1.8, share: 0.3, most: 3 } },
     ],
   },
   coleteAcolchoado: { place: 'corpo', levels: [{ maxHp: 20 }, { maxHp: 35 }, { maxHp: 50 }] },
   capaDeCortina: { place: 'corpo', levels: [{ moveSpeed: 0.06 }, { moveSpeed: 0.09 }, { moveSpeed: 0.12 }] },
-  aventalDeBolsos: { place: 'corpo', levels: [{ recharge: 0.5 }, { recharge: 0.75 }, { recharge: 1 }] },
+  aventalDeBolsos: { place: 'corpo', levels: [{ recharge: 0.3 }, { recharge: 0.45 }, { recharge: 0.6 }] },
   luvasDeForno: { place: 'maos', levels: [{ damage: 0.05 }, { damage: 0.08 }, { damage: 0.11 }] },
   dedeiras: { place: 'maos', levels: [{ attackSpeed: 0.07 }, { attackSpeed: 0.12 }, { attackSpeed: 0.17 }] },
   luvaDeIma: { place: 'maos', levels: [{ magnet: 3 }, { magnet: 5 }, { magnet: 7 }] },
@@ -299,9 +299,9 @@ export const ITEMS: Record<ItemId, { place: ItemPlace; levels: [ItemEffect, Item
   patinsDeCarretel: {
     place: 'pes',
     levels: [
-      { trail: { radius: 0.7, time: 1.5, mult: 0.4 } },
-      { trail: { radius: 0.8, time: 2, mult: 0.55 } },
-      { trail: { radius: 0.9, time: 2.5, mult: 0.7 } },
+      { trail: { radius: 0.5, time: 1, mult: 0.1 } },
+      { trail: { radius: 0.55, time: 1.2, mult: 0.13 } },
+      { trail: { radius: 0.6, time: 1.4, mult: 0.16 } },
     ],
   },
   botaoDaSorte: { place: 'amuleto', levels: [{ critChance: 0.05 }, { critChance: 0.08 }, { critChance: 0.11 }] },
@@ -309,9 +309,9 @@ export const ITEMS: Record<ItemId, { place: ItemPlace; levels: [ItemEffect, Item
   agulhaDourada: {
     place: 'amuleto',
     levels: [
-      { needle: { kills: 10, radius: 3, mult: 1.2 } },
-      { needle: { kills: 10, radius: 3.5, mult: 1.7 } },
-      { needle: { kills: 10, radius: 4, mult: 2.2 } },
+      { needle: { kills: 10, radius: 2, mult: 0.5 } },
+      { needle: { kills: 10, radius: 2.3, mult: 0.65 } },
+      { needle: { kills: 10, radius: 2.6, mult: 0.8 } },
     ],
   },
 };
@@ -337,7 +337,7 @@ export const PARCELS = {
   /** The hero has to come this close. */
   pickupRadius: 1,
   /** Skates: a spot every this many units walked, at most this many, and how often one creature can be hurt. */
-  trail: { every: 0.6, max: 30, interval: 0.5 },
+  trail: { every: 0.6, max: 30, interval: 0.8 },
   /** The golden needle aims at the group this close. */
   needleRange: 8,
 };

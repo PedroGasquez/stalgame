@@ -104,9 +104,9 @@ describe('o que cada item faz', () => {
     const base = roll(createWorld(), 0.5).amount;
     expect(roll(wearing('luvasDeForno', 3), 0.5).amount).toBe(Math.round(12 * (1 + of('luvasDeForno', 3).damage!)));
     expect(base).toBe(12);
-    expect(roll(createWorld(), 0.09).crit).toBe(false);
-    expect(roll(wearing('botaoDaSorte', 1), 0.09).crit).toBe(true);
-    expect(roll(wearing('oculosDeLupa', 1), 0.09).crit).toBe(true);
+    expect(roll(createWorld(), 0.07).crit).toBe(false);
+    expect(roll(wearing('botaoDaSorte', 1), 0.07).crit).toBe(true);
+    expect(roll(wearing('oculosDeLupa', 1), 0.07).crit).toBe(true);
   });
 
   it('Dedeiras atacam mais depressa', () => {
@@ -147,11 +147,12 @@ describe('o que cada item faz', () => {
     const w = wearing('aventalDeBolsos', 1);
     w.player.cooldowns = { lampejo: 4 };
     collect(w, { kind: 'pocao', value: 0.25 });
-    expect(w.player.cooldowns.lampejo).toBe(2);
+    expect(w.player.cooldowns.lampejo).toBeCloseTo(4 * (1 - of('aventalDeBolsos', 1).recharge!));
     expect(w.events).toContainEqual({ type: 'bolsos', pos: w.player.pos });
     wearing('aventalDeBolsos', 3, w);
+    w.player.cooldowns = { lampejo: 4 };
     collect(w, { kind: 'pocao', value: 0.25 });
-    expect(w.player.cooldowns.lampejo).toBe(0);
+    expect(w.player.cooldowns.lampejo).toBeCloseTo(4 * (1 - of('aventalDeBolsos', 3).recharge!));
     wearing('capaDeCortina', 1, w);
     w.player.cooldowns = { lampejo: 4 };
     collect(w, { kind: 'pocao', value: 0.25 });
@@ -166,11 +167,20 @@ describe('Óculos de Lupa', () => {
   it('o crítico também fere quem está perto, sem reação em cadeia', () => {
     const w = wearing('oculosDeLupa', 1);
     crit(w);
-    const [a, b, c] = [dummy(w, 5), dummy(w, 6.5), dummy(w, 8)];
+    const [a, b, c] = [dummy(w, 5), dummy(w, 6), dummy(w, 9)];
     const amount = hitEnemy(w, a, 1, 'forca');
     expect(damages(w)).toEqual([[a.id, amount], [b.id, Math.round(amount * of('oculosDeLupa', 1).lupa!.share)]]);
     expect(c.hp).toBe(c.maxHp);
-    expect(w.events).toContainEqual({ type: 'lupa', pos: a.pos, radius: 2 });
+    expect(w.events).toContainEqual({ type: 'lupa', pos: a.pos, radius: of('oculosDeLupa', 1).lupa!.radius });
+  });
+
+  it('o respingo alcança só alguns, por mais que se amontoem', () => {
+    const w = wearing('oculosDeLupa', 1);
+    crit(w);
+    const a = dummy(w, 5);
+    for (let k = 0; k < 8; k++) dummy(w, 5.5, k / 20);
+    hitEnemy(w, a, 1, 'forca');
+    expect(damages(w)).toHaveLength(1 + of('oculosDeLupa', 1).lupa!.most);
   });
 
   it('quem morre pelo respingo conta como morte', () => {
@@ -213,12 +223,13 @@ describe('Patins de Carretel', () => {
     expect(w.trail).toEqual([]);
   });
 
-  it('o rastro fere quem pisa, no máximo uma vez a cada meio segundo', () => {
+  it('o rastro fere quem pisa, uma vez a cada tanto, não a cada passo', () => {
     const w = wearing('patinsDeCarretel', 1);
     skate(w, 0.3);
-    const e = dummy(w, w.trail[0].pos.x, w.trail[0].pos.z + 0.5);
+    const e = dummy(w, w.trail[0].pos.x, w.trail[0].pos.z + 0.4);
     let hits = 0;
-    for (let i = 0; i < 60; i++) {
+    const { interval } = PARCELS.trail;
+    for (let i = 0; i < Math.round((interval * 1.5) / DT); i++) {
       w.events.length = 0;
       w.time += DT;
       updateItems(w, DT, w.player.pos);
@@ -259,7 +270,7 @@ describe('Agulha Dourada', () => {
     expect(blows(w)).toBe(0);
     kill(w, 1);
     expect(blows(w)).toBe(1);
-    expect(w.events).toContainEqual({ type: 'agulha', pos: a.pos, radius: 3 });
+    expect(w.events).toContainEqual({ type: 'agulha', pos: a.pos, radius: of('agulhaDourada', 1).needle!.radius });
     expect(a.hp).toBeLessThan(a.maxHp);
     expect(far.hp).toBe(far.maxHp);
     expect(blows(w)).toBe(0);
@@ -289,11 +300,9 @@ describe('o custo', () => {
     w.player.hp = w.player.maxHp = Infinity;
     w.player.classId = 'mago';
     w.player.skills = { fagulhas: 5, vagalumes: 5, chuvaDeBrasas: 5, circuloDeVelas: 5, lampejo: 5 };
-    // More than one hero can wear: the places are only names to the rules.
-    const items = w.player.items as Record<string, { id: ItemId; level: number }>;
-    for (const id of ['oculosDeLupa', 'aventalDeBolsos', 'luvaDeIma', 'patinsDeCarretel', 'agulhaDourada'] as ItemId[]) {
-      items[id] = { id, level: 3 };
-    }
+    // One special item for each place.
+    for (const id of ['oculosDeLupa', 'aventalDeBolsos', 'luvaDeIma', 'patinsDeCarretel', 'agulhaDourada'] as ItemId[]) equip(w, id, 3);
+    expect(Object.keys(w.player.items)).toHaveLength(5);
     for (let i = 0; i < 300; i++) dummy(w, Math.cos(i) * (2 + (i % 40) / 4), Math.sin(i) * (2 + (i % 40) / 4));
     const started = performance.now();
     for (let i = 0; i < 300; i++) step(w, { move: { x: Math.cos(i / 40), z: Math.sin(i / 40) }, cast: [true, true] }, DT);

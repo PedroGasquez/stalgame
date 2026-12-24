@@ -44,22 +44,23 @@ export function hitEnemy(w: World, e: Enemy, mult: number, stat: Stat, total?: n
   return amount;
 }
 
-/** The magnifying glasses: a critical blow also hurts who is near. What it hurts splashes no one. */
+/** The magnifying glasses: a critical blow also hurts a few who are near. What it hurts splashes no one. */
 function splash(w: World, hit: Enemy, amount: number): void {
   const lupa = itemEffect(w.player, 'lupa');
   if (!lupa) return;
   const share = Math.max(1, Math.round(amount * lupa.share));
-  let any = false;
+  let count = 0;
   for (const e of w.enemies) {
+    if (count >= lupa.most) break;
     if (e === hit || e.hp <= 0) continue;
     const size = lupa.radius + ENEMIES[e.kind].radius;
     const x = e.pos.x - hit.pos.x;
     const z = e.pos.z - hit.pos.z;
     if (x * x + z * z > size * size) continue;
-    any = true;
+    count++;
     wound(w, e, share, false);
   }
-  if (any) w.events.push({ type: 'lupa', pos: { ...hit.pos }, radius: lupa.radius });
+  if (count) w.events.push({ type: 'lupa', pos: { ...hit.pos }, radius: lupa.radius });
 }
 
 /** Takes the life off a living creature, with everything that follows from it. */
