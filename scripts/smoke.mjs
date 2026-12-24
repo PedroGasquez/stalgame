@@ -798,18 +798,22 @@ async function items(browser, url, device) {
     await page.evaluate(() => window.__jogo.parcel());
     await page.waitForFunction(() => window.__jogo.world.drops.some((d) => d.kind === 'embrulho'));
     if (name) {
-      await page.waitForSelector('.notices .embrulho');
-      // At the left edge, above the middle where the hero is, and short of the foot where the life of the Rei goes.
-      const note = await page.evaluate(() => {
-        const box = document.querySelector('.notices .embrulho').getBoundingClientRect();
+      // At the left edge, above the middle where the hero is, and short of the foot where the life of the Rei
+      // goes. Measured and held in the same moment: it leaves by itself, and a slow frame is long.
+      const note = await (await page.waitForFunction(() => {
+        const element = document.querySelector('.notices .embrulho');
+        if (!element) return false;
+        window.__congelar(true);
+        const box = element.getBoundingClientRect();
         return { right: box.right / window.innerWidth, bottom: box.bottom / window.innerHeight, wide: box.width, high: box.height };
-      });
+      })).jsonValue();
       check(
         'o aviso do primeiro embrulho é pequeno e fica no canto',
         note.wide <= 300 && note.high <= 48 && note.bottom < 0.62 && (note.right < 0.45 || note.bottom < 0.4),
         JSON.stringify(note),
       );
       await shot(name);
+      await page.evaluate(() => window.__congelar(false));
     }
     await page.evaluate(() => {
       const { world } = window.__jogo;
