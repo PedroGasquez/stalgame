@@ -292,70 +292,50 @@ Todos os números ficam em `src/sim/data.ts`. Valores finais desta etapa:
 | Herói | 110 de vida, velocidade 5,1 |
 | Bulim (desde o início) | 10 de vida, 4,5 de dano, 3 de XP |
 | Novelo (desde 1 min) | 10 de vida, 4,5 de dano, 3 de XP |
+| Valete Rasgado (desde 1:30) | 30 de vida, 5 de XP; toque 7, avanço 16; fileira de 5, a cada 18 s no começo e até 8 s |
+| Lebre Remendada (desde 2:30) | 40 de vida, 8 de XP; toque 7, salto 16; a cada 9 s no começo e até 3 s |
 | Relojim (desde 3 min) | 45 de vida, 11 de dano, 8 de XP |
-| Vida das criaturas | x1,39 por minuto |
+| Sopeira de Garfos (desde 4 min) | 200 de vida, 30 de XP; toque 12, poça 11 a cada 0,5 s; a cada 24 s no começo e até 10 s |
+| Campeão | a cada 60 a 80 s desde 1:00: 8x a vida, 1,45x o tamanho, 1,4x o dano |
+| Vida das criaturas | x1,41 por minuto |
+| Golpes da horda (toque, avanço, salto e poça) | crescem 36% do valor por minuto depois de 4:00 |
 | Criaturas por segundo | 0,4 no início, +1,2 por minuto, até 300 vivas |
 | Dano do herói | 12, x1,2 por nível de base e +10% por ponto do atributo |
 | Crítico | 5% +1% por Sorte, dano em dobro |
 | XP para subir | base: 25, x1,35 por nível; classe: 12, x1,34 por nível |
-| Ímã de itens | 3 un |
-| Vagalumes | alcançam 1,4 un além do corpo da criatura |
-| Círculo de Velas | empurra 0,4 un por golpe |
-| Rei Guarda-Roupa (às 8:00) | 100.000 de vida, 400 de XP; toque 12, queda 20, investida 30, cabide 18 |
-| Invocação do Rei | 6 Novelos, 9 na fúria |
-| Carta Rei Guarda-Roupa | 12% menos dano; cai em 20% das derrotas dele |
-| Espadachim | recebe 55% do dano de contato |
-| Embrulhos | o primeiro entre 1:00 e 2:10, os outros de 105 a 150 s depois do anterior, até 5 da horda, mais 1 do Rei |
+| Dano recebido | Espadachim 41%, Arqueiro 79%, Mago e Aprendiz 100% |
+| Dona Fiapo (de 5:00 a 7:30) | 55.000 de vida, 200 de XP; toque 16, queda 18, fios 32, puxão 40 |
+| Rei Guarda-Roupa (às 8:00) | 125.000 de vida, 400 de XP; toque 12, queda 20, investida 30, cabide 18 |
+| Sequência | 2,5 s entre derrotas; degraus em 25, 50, 100, 200 e 400, +10% de XP cada |
+| Ímã dourado | cai a cada 60 a 120 s |
+| Fita dourada | 10% dos embrulhos dão 2 itens, 3% dão os 3 |
+| Embrulhos | o primeiro entre 1:00 e 2:10, os outros de 105 a 150 s depois do anterior, até 5 da horda, mais os de campeões e chefes |
 
-O jogador automático mantém distância das criaturas (o Espadachim chega perto o bastante para cortar), recolhe itens quando está livre, vai atrás de cartas e embrulhos, escolhe o item que mais serve à classe (melhorar o que tem conta), escolhe os reforços ao acaso e usa as skills assim que ficam prontas. Do Rei, ele sai da faixa e dos círculos depois de um tempo de reação (0,2 a 0,4 s), bate quando ele está tonto e não se afasta além do alcance.
+O jogador automático mantém distância das criaturas (o Espadachim chega perto o bastante para cortar), recolhe itens quando está livre, vai atrás de cartas, embrulhos e, com o chão cheio, do ímã dourado, e usa as skills assim que ficam prontas. Do que é avisado (faixas, círculos, sombras, fios e poças) ele sai depois de um tempo de reação (0,2 a 0,4 s): como uma pessoa razoável, não perfeita.
 
-Os itens deixam o herói bem mais forte, então as criaturas ficaram mais duras para compensar. Sem cartas nem forja, com os embrulhos, em 48 partidas por classe com sementes que não serviram ao ajuste (12001 a 12048):
+Sem cartas nem forja, em 48 partidas por classe com sementes que não serviram ao ajuste (51001 a 51048):
 
-| Classe | Vitórias | Chegaram ao Rei | Derrotaram o Rei | Luta vencida (a do meio) |
+| Classe | Vitórias | Encontraram Dona Fiapo | Venceram Dona Fiapo | Chegaram ao Rei | Venceram o Rei | Derrotas antes de 4:00 |
+|---|---|---|---|---|---|---|
+| Espadachim | 11 de 48 (23%) | 46 | 46 (100%) | 39 | 22 (56%) | 2 |
+| Mago | 13 de 48 (27%) | 37 | 33 (89%) | 25 | 20 (80%) | 5 |
+| Arqueiro | 16 de 48 (33%) | 46 | 43 (93%) | 28 | 25 (89%) | 2 |
+
+Com compras na vila, nas mesmas sementes:
+
+| Condição | Espadachim | Mago | Arqueiro | Meta |
 |---|---|---|---|---|
-| Espadachim | 17 de 48 (35%) | 41 | 19 de 41 (46%) | 77 s |
-| Mago | 26 de 48 (54%) | 38 | 25 de 38 (66%) | 81 s |
-| Arqueiro | 26 de 48 (54%) | 37 | 29 de 37 (78%) | 57 s |
+| +0, sem cartas | 23% | 27% | 33% | 20% a 30% |
+| +4, sem cartas | 44% | 52% | 38% | 45% a 55% |
+| +10, Bulim Dourado, Novelo Dourado, Relojim Dourado e Rei | **96%** | 75% | 69% | até 90% |
 
-- 20% a 60% de vitórias em cada classe, com no máximo 20 pontos entre elas: cumprida (19 pontos, no limite).
-- derrotar o Rei em 40% a 80% das vezes que o encontra: cumprida.
-- luta de 30 a 80 s: **não se cumpre por inteiro**. Só 48 das 73 lutas vencidas ficam nesse intervalo, a do meio dura 74 s e a mais longa, 114 s. O Rei ganhou vida para não cair sempre diante de um herói com itens.
-- embrulhos: 4,4 caem por partida (5 ou 6 nas vitórias), o primeiro entre 1:00 e 2:10, e nenhuma partida ficou sem.
+- A primeira derrota típica vem bem depois de 4:00 (a do meio fica entre 5:30 e 9:00): cumprida.
+- O que não se cumpre por inteiro: o Arqueiro passa 3 pontos do teto sem compras; com +4, o Arqueiro fica 7 pontos abaixo da meta e o Espadachim, 1; o Espadachim com +10 e as quatro melhores cartas quase sempre vence.
+- Dona Fiapo quase sempre cai diante do jogador automático. O Rei é vencido mais que a meta antiga de 80% pelo Arqueiro.
+- Com 48 partidas, a margem é de uns 12 pontos: entre um conjunto de sementes e outro as classes variaram isso.
+- As cartas novas e os itens, um a um, não foram medidos com estas criaturas.
 
-O nível de classe 10 chega entre 1:58 e 2:59, e o 15, por volta de 4:10.
-
-**Cada item sozinho.** A meta é nenhum somar mais de cerca de 15 pontos de vitórias. Cada um foi posto no herói no nível 2 desde o começo, sem embrulhos e com armas +6 (para a base não ficar perto de zero), em 30 partidas por classe (14001 a 14030). Base sem item: 49%.
-
-| Item | Pontos a mais | Item | Pontos a mais |
-|---|---|---|---|
-| Chapéu de Dedal | +10 | Dedeiras | +7 |
-| Touca de Dormir | +11 | Luva de Ímã | +17 |
-| Óculos de Lupa | +11 | Botas de Feltro | +7 |
-| Colete Acolchoado | +17 | Meias Grossas | +17 |
-| Capa de Cortina | +5 | Patins de Carretel | +14 |
-| Avental de Bolsos | +13 | Botão da Sorte | +2 |
-| Luvas de Forno | +7 | Relógio de Bolso | +17 |
-| | | Agulha Dourada | +10 |
-
-Com 90 partidas de cada lado, a margem é de uns 10 pontos. O nível 3 não foi medido sozinho.
-
-Com 2 cartas já encaixadas, nenhuma classe deve passar de cerca de 80% de vitórias. Os pares mais fortes de antes, medidos de novo com os itens em 30 partidas por classe (15001 a 15030):
-
-| Cartas | Espadachim | Mago | Arqueiro |
-|---|---|---|---|
-| Bulim Dourado e Novelo Dourado | 60% | 50% | 77% |
-| Bulim e Novelo Dourado | 57% | 50% | 73% |
-| Bulim Dourado e Relojim | 47% | 40% | 57% |
-| Novelo Dourado e Relojim | 40% | 60% | 57% |
-| Bulim e Relojim | 43% | 40% | 50% |
-| Rei e Bulim | 70% | 43% | 73% |
-| Rei e Bulim Dourado | 70% | 43% | 73% |
-
-Os outros pares não foram medidos de novo.
-
-O custo: com 300 criaturas vivas, os cinco itens especiais ao mesmo tempo (um em cada lugar) levam o passo da simulação de cerca de 0,31 para 0,37 ms, em média, numa máquina sem placa de vídeo.
-
-Para repetir: `npm run balance -- 12001 12048`, com um item só `npm run balance -- 14001 14030 armas=6 itens=meiasGrossas:2`, sem embrulhos `embrulhos=nao`, ou com cartas, `npm run balance -- 15001 15030 cartas=bulim,relojim`.
+Para repetir: `npm run balance -- 51001 51048`, `npm run balance -- 51001 51048 armas=4`, ou com cartas, `npm run balance -- 51001 51048 armas=10 espacos=4 cartas=bulimDourado,noveloDourado,relojimDourado,rei`.
 
 Uma pessoa joga diferente do jogador automático, então a dificuldade ainda precisa ser sentida jogando.
 
@@ -379,19 +359,6 @@ Cada nível de arma dá 5% a mais de dano. Uma partida rende ao jogador automát
 | +10 | 40% | 900 | 4 | 15 | 12.885 | 36 | 31.174 | 70 |
 
 "Esperado" conta as falhas: o preço é pago do mesmo jeito e o nível perdido precisa ser refeito. Com os dois lugares de carta (2.400 de sucata e 25 retalhos), uma classe completa sai em média por 33.600 de sucata e 95 retalhos, o que dá de 35 a 47 partidas conforme a classe e a arma. A primeira melhoria cabe na primeira partida e o +4 leva 3 ou 4. Os retalhos sobram antes da sucata. A sorte pesa: em cada dez jogadores, um chega ao +10 gastando até 10.400 de sucata, a metade com até 24.200 e nove com até 61.450 (mais de 70 partidas), sem contar os lugares.
-
-Vitórias medidas com os itens, em 40 partidas por classe com sementes que não serviram ao ajuste (13001 a 13040):
-
-| Condição | Espadachim | Mago | Arqueiro | Meta |
-|---|---|---|---|---|
-| +4, sem cartas | 60% | 57% | 65% | 55% a 80% |
-| +4, com Bulim e Relojim | 70% | 60% | **83%** | 55% a 80% |
-| +0, Bulim Dourado, Novelo Dourado, Relojim Dourado e Rei | 78% | 55% | 75% | até uns 90% |
-| +10, as mesmas quatro cartas | **98%** | 68% | 88% | até uns 95% |
-
-O que não se cumpre: o Espadachim com +10 e as quatro melhores cartas quase sempre vence (39 de 40), e o Arqueiro com +4 e duas cartas passa um pouco do teto.
-
-Para repetir: `npm run balance -- 13001 13040 armas=4`, ou `npm run balance -- 13001 13040 armas=10 espacos=4 cartas=bulimDourado,noveloDourado,relojimDourado,rei`.
 
 ## Créditos
 
