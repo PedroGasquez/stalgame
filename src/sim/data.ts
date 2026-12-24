@@ -32,7 +32,7 @@ export const ENEMIES = {
   // Its hp does not grow with time, and it never comes with the horde. The rest of it is in KING.
   rei: { hp: 125000, speed: 2.2, damage: 12, xp: 400, radius: 1.7, unlockAt: Infinity, rest: 0, dash: 0 },
   // The same for Dona Fiapo; the rest of her is in PUPPET.
-  marionete: { hp: 55000, speed: 2.6, damage: 16, xp: 200, radius: 1.3, unlockAt: Infinity, rest: 0, dash: 0 },
+  marionete: { hp: 92000, speed: 2.6, damage: 38, xp: 200, radius: 1.3, unlockAt: Infinity, rest: 0, dash: 0 },
 };
 
 /** Valete Rasgado: a row of them marches together, stops, aims (the lane is on the floor) and dashes. */
@@ -115,12 +115,12 @@ export const PUPPET = {
   far: { distance: 11, speed: 2 },
   pause: { calm: 1.1, rage: 0.6 },
   /** Crossing pairs, laid so that few ways out are left: `patterns` are tried, and a person starts to run after `notice`. */
-  threads: { aim: 1, cut: 0.35, pairs: 2, pairsRage: 3, length: 22, width: 1.2, spread: 3, damage: 32, patterns: 16, notice: 0.35 },
+  threads: { aim: 1, cut: 0.35, pairs: 2, pairsRage: 3, length: 22, width: 1.2, spread: 3, damage: 140, patterns: 16, notice: 0.35 },
   /** chase: the second fall of the rage follows the hero, and its shadow stops `lock` seconds before it lands. */
-  yank: { time: 1.1, radius: 3, damage: 40, chase: { time: 1.5, lock: 0.8, radius: 2.6 } },
+  yank: { time: 1.1, radius: 3, damage: 170, chase: { time: 1.5, lock: 0.8, radius: 2.6 } },
   dizzy: { time: 2, damageTaken: 1.5 },
   /** The bound aim and charge like a row of valetes (same lane), then run faster until they are let go. */
-  bind: { count: 6, range: 14, time: 5, speed: 1.6, casting: 1.6, aim: 0.8, damage: 22 },
+  bind: { count: 6, range: 14, time: 5, speed: 1.6, casting: 1.6, aim: 0.8, damage: 90 },
   rage: { at: 0.5, time: 1.4 },
   reward: { sucata: 30, piles: 8, cardChance: 0.2, after: 1.3, cardAt: 3, cardWait: 0.6 },
 };
@@ -148,7 +148,7 @@ export const KING = {
 };
 
 /** The blows of the horde grow by this share every minute from `from` on: the start stays gentle. */
-export const HORDE_DAMAGE_GROWTH = { from: 240, perMinute: 0.36 };
+export const HORDE_DAMAGE_GROWTH = { from: 240, perMinute: 0.27 };
 
 /** Creature HP is multiplied by this every minute. */
 export const ENEMY_HP_GROWTH_PER_MINUTE = 1.41;
@@ -215,7 +215,7 @@ export const CLASSES: Record<ClassId, ClassData> = {
   arqueiro: {
     stat: 'agilidade',
     attack: { range: 10, mult: 1.5, arc: 0 },
-    damageTaken: 0.79,
+    damageTaken: 0.75,
     autos: ['flechaPerfurante', 'lequeDeFlechas'],
     buttons: ['tempestadeDeFlechas', 'ventoAFavor'],
   },
