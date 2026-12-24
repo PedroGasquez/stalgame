@@ -79,8 +79,9 @@ export function createPuppetFx(kit: Kit, danger: MarkBatch, puppet: ReturnType<t
   const landing: Vec = { x: 0, z: 0 };
   let hp = 0;
   let flash = 0;
-  /** How white a hit may make her. */
+  /** How white a hit may make her, and whether she may not tremble. */
   let whitest = 1;
+  let steady = false;
   let yaw = 0;
   /** Units she covered on her feet, and in the latest step. */
   let walked = 0;
@@ -347,7 +348,7 @@ export function createPuppetFx(kit: Kit, danger: MarkBatch, puppet: ReturnType<t
   // -------------------------------------------------------------- Dona Fiapo
 
   function poseOf(w: World, alpha: number): PuppetPose | null {
-    const still = { yaw, walked: walked - (1 - alpha) * stepped, rage: mad, fallen, flash: flash * whitest };
+    const still = { yaw, walked: walked - (1 - alpha) * stepped, rage: mad, fallen, flash: flash * whitest, steady };
     if (beaten < PUPPET_END) return { ...still, ...now, move: 'fim', age: beaten, time: PUPPET_END };
     if (taken < TAKEN) return { ...still, ...now, move: 'leva', age: taken, time: TAKEN };
     if (w.puppetFall) {
@@ -449,8 +450,8 @@ export function createPuppetFx(kit: Kit, danger: MarkBatch, puppet: ReturnType<t
     }
   }
 
-  /** Draws her and everything around her. */
-  function draw(w: World, alpha: number, time: number, flashLimit = 1): void {
+  /** Draws her and everything around her. calm: she does not tremble. */
+  function draw(w: World, alpha: number, time: number, flashLimit = 1, calm = false): void {
     const dt = w.status === 'choosing' ? 0 : time; // she waits for the choice of a level, like the creatures
     if (w.puppetStage === 'aviso' || (w.puppetStage === 'esperando' && w.time > PUPPET.warnAt - 20 && w.time < PUPPET.leaveAt)) puppet.prepare();
     clock += dt;
@@ -469,6 +470,7 @@ export function createPuppetFx(kit: Kit, danger: MarkBatch, puppet: ReturnType<t
     if (w.puppet?.move === 'tonta' && body) drawChance(w, alpha, dt);
     drawDefeat();
     whitest = flashLimit;
+    steady = calm;
     drawHer(w, alpha, dt);
     drawFeelers(w, alpha);
     whips.each(dt, (t) => danger.add(strip(t, t.high, t.from, topOf(t.from)), PUPPET_LOOK.whip, t.age / t.life, THREAD, 1, t.seed));

@@ -22,6 +22,8 @@ export type PuppetPose = {
   fallen: number;
   /** 1 when she was just hit, down to 0. */
   flash: number;
+  /** She does not tremble: "Sem tremor" is on. */
+  steady?: boolean;
 };
 
 /** The pictures of her blows, with the names they have in scripts/bake/marionete.mjs. */
@@ -97,9 +99,9 @@ export const falls = (left: number) => UNSEEN * (1 - (1 - clamp01(left / PLUNGE)
 const settle = (age: number, beat: number, damp: number) => Math.exp(-age * damp) * Math.cos(age * beat);
 
 export function puppetAct(pose: PuppetPose): PuppetAct {
-  const { move, age, time, walked, rage, fallen } = pose;
+  const { move, age, time, walked, rage, fallen, steady } = pose;
   const held = Array.from({ length: COUNT }, (_, i) => (rage && i === THREADS.rightWrist ? null : 1));
-  const act = (more: Partial<PuppetAct>): PuppetAct => ({ high: 0, behind: 0, swing: 0, aside: 0, tall: 1, shake: 0, threads: held, shown: 1, ...more });
+  const act = (more: Partial<PuppetAct>): PuppetAct => ({ high: 0, behind: 0, swing: 0, aside: 0, tall: 1, threads: held, shown: 1, ...more, shake: steady ? 0 : more.shake ?? 0 });
   const blow = (picture: PuppetPicture, more: Partial<PuppetAct> = {}) => act({ picture, ...more });
   /** The same picture with one arm hanging, once its thread is gone. */
   const now = (picture: 'rege' | 'rege2' | 'corta' | 'corta2' | 'junta' | 'lanca' | 'toca'): PuppetPicture =>

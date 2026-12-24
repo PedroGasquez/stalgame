@@ -829,7 +829,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     itemFx.draw(w, heroNow, dt);
     ceremony.draw(heroNow, dt);
     kingFx.draw(w, alpha, dt, flashLimit());
-    puppetFx.draw(w, alpha, dt, flashLimit());
+    puppetFx.draw(w, alpha, dt, flashLimit(), !options.shake);
     tornFx.draw(w, alpha, dt);
     puffSteam(w, dt);
     drawEffects(dt);

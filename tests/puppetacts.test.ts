@@ -100,6 +100,14 @@ describe('Dona Fiapo chega e vai embora', () => {
     expect(taken.at(-1)!.high).toBeGreaterThanOrEqual(UNSEEN);
     expect(taken.every(({ threads, shown }) => shown === 1 && threads.every((tight) => tight === 1))).toBe(true);
   });
+
+  it('com "Sem tremor" nada nela treme, e os golpes têm os mesmos desenhos e a mesma altura', () => {
+    const trembles = (steady: boolean) => [...film('fios', 1, { steady }), ...film('furia', 1.2, { steady }), ...film('fim', 1, { steady })];
+    const [usual, calm] = [trembles(false), trembles(true)];
+    expect(Math.max(...usual.map(({ shake }) => shake))).toBeGreaterThan(0.04);
+    expect(calm.every(({ shake }) => shake === 0)).toBe(true);
+    expect(calm.map(({ picture, high }) => [picture, high])).toEqual(usual.map(({ picture, high }) => [picture, high]));
+  });
 });
 
 describe('figuras de Dona Fiapo', () => {
