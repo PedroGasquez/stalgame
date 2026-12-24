@@ -48,26 +48,26 @@ describe('o que se compra na vila', () => {
   });
 });
 
-// Taken with no gear and no parcel taken, with the creatures of the balance of the items. The rules of the items
-// were first checked against the numbers of the game before them (commit 59452e9), and only then these moved.
+// Taken with no gear and no parcel taken, with the creatures and the balance of the torn deck. It guards against
+// a change to the match that nobody meant: record it again only after one that was.
 describe('sem nada comprado a partida não muda sem se perceber', () => {
   it.each<[number, ClassId, CardId[], object]>([
     [3, 'espadachim', [], {
-      time: 456.8666666665798, baseLevel: 16, classLevel: 19, classTenAt: 123.18333333332762,
-      classFifteenAt: 241.1833333334174, kills: 2050, maxHit: 3408, won: false, cardsFound: 0, kingFight: null,
+      time: 470.966666666567, baseLevel: 18, classLevel: 21, classTenAt: 121.41666666666106,
+      classFifteenAt: 209.5500000000589, kills: 2198, maxHit: 5238, won: false, cardsFound: 2,
+      kingBeaten: false, kingFight: null,
     }],
-    [5, 'mago', ['relojim', 'novelo'], {
-      time: 574.4666666664729, baseLevel: 18, classLevel: 20, classTenAt: 146.40000000000865,
-      classFifteenAt: 248.7500000000901, kills: 2851, maxHit: 1410, won: false, cardsFound: 0,
-      kingBeaten: false, kingFight: 94.46666666658075,
+    [6, 'mago', ['relojim', 'novelo'], {
+      time: 570.966666666476, baseLevel: 19, classLevel: 22, classTenAt: 109.03333333332843,
+      classFifteenAt: 201.9166666667195, kills: 2940, maxHit: 1624, won: false, cardsFound: 4,
+      kingBeaten: true, kingFight: 69.63333333327,
     }],
     [7, 'arqueiro', ['bulimDourado', 'bulim', 'rei'], {
-      time: 600.0166666664496, baseLevel: 18, classLevel: 21, classTenAt: 122.03333333332769,
-      classFifteenAt: 259.100000000093, kills: 3355, maxHit: 5170, won: true, cardsFound: 3,
-      kingBeaten: true, kingFight: 56.949999999948204,
+      time: 592.1666666664568, baseLevel: 20, classLevel: 23, classTenAt: 112.68333333332822,
+      classFifteenAt: 202.10000000005297, kills: 3497, maxHit: 8379, won: false, cardsFound: 3,
+      kingBeaten: true, kingFight: 49.216666666621904,
     }],
   ])('semente %i, %s', (seed, classId, cards, before) => {
-    // The parcels are left on the ground unseen: without any taken, the match is the same as before the items.
     expect(playMatch(seed, classId, cards, undefined, { parcels: false })).toMatchObject(before);
   }, 60_000);
 });

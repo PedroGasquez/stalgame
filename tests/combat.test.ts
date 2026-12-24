@@ -351,7 +351,8 @@ describe('vida e fim de partida', () => {
       expect(amount).toBeCloseTo(ENEMIES.relojim.damage * damageTaken(w));
       return amount;
     };
-    for (const classId of ['aprendiz', 'mago', 'arqueiro'] as const) expect(hit(classId, 0)).toBe(ENEMIES.relojim.damage);
+    for (const classId of ['aprendiz', 'mago'] as const) expect(hit(classId, 0)).toBe(ENEMIES.relojim.damage);
+    expect(hit('arqueiro', 0)).toBeCloseTo(ENEMIES.relojim.damage * CLASSES.arqueiro.damageTaken);
     const { damageTaken: own } = CLASSES.espadachim;
     expect(own).toBeLessThan(1);
     expect(hit('espadachim', 0)).toBeCloseTo(ENEMIES.relojim.damage * own);

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { STEP } from '../src/clock';
 import { hitEnemy } from '../src/sim/combat';
 import {
-  CHAMPION, ENEMIES, LEBRE, LEVEL_PUSH, LUCK, MAGNET, PUDDLE, radiusOf, SOPEIRA, STREAK, VALETE,
+  CHAMPION, ENEMIES, HORDE_DAMAGE_GROWTH, LEBRE, LEVEL_PUSH, LUCK, MAGNET, PUDDLE, radiusOf, SOPEIRA, STREAK, VALETE,
 } from '../src/sim/data';
 import { dropMagnet } from '../src/sim/drops';
 import { addPuddle, spawnChampion, spawnEnemy, spawnRow } from '../src/sim/enemies';
@@ -103,6 +103,20 @@ describe('a Sopeira de Garfos', () => {
     expect(lost(w)).toBeGreaterThan(0);
     run(w, PUDDLE.time);
     expect(w.puddles).toEqual([]);
+  });
+});
+
+describe('os golpes da horda', () => {
+  it('são mansos no começo e crescem a partir do quarto minuto', () => {
+    const touch = (time: number) => {
+      const w = quiet();
+      w.time = time;
+      spawnEnemy(w, 'bulim', { x: 0.6, z: 0 });
+      run(w, STEP);
+      return lost(w);
+    };
+    expect(touch(60)).toBeCloseTo(touch(HORDE_DAMAGE_GROWTH.from - 1));
+    expect(touch(HORDE_DAMAGE_GROWTH.from + 120) / touch(60)).toBeCloseTo(1 + 2 * HORDE_DAMAGE_GROWTH.perMinute, 2);
   });
 });
 

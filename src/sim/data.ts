@@ -30,15 +30,15 @@ export const ENEMIES = {
   lebre: { hp: 40, speed: 2.8, damage: 7, xp: 8, radius: 0.55, unlockAt: 150, rest: 0, dash: 0 },
   sopeira: { hp: 200, speed: 1.1, damage: 12, xp: 30, radius: 0.95, unlockAt: 240, rest: 0, dash: 0 },
   // Its hp does not grow with time, and it never comes with the horde. The rest of it is in KING.
-  rei: { hp: 100000, speed: 2.2, damage: 12, xp: 400, radius: 1.7, unlockAt: Infinity, rest: 0, dash: 0 },
+  rei: { hp: 125000, speed: 2.2, damage: 12, xp: 400, radius: 1.7, unlockAt: Infinity, rest: 0, dash: 0 },
   // The same for Dona Fiapo; the rest of her is in PUPPET.
-  marionete: { hp: 30000, speed: 2.6, damage: 12, xp: 200, radius: 1.3, unlockAt: Infinity, rest: 0, dash: 0 },
+  marionete: { hp: 55000, speed: 2.6, damage: 16, xp: 200, radius: 1.3, unlockAt: Infinity, rest: 0, dash: 0 },
 };
 
 /** Valete Rasgado: a row of them marches together, stops, aims (the lane is on the floor) and dashes. */
 export const VALETE = {
   /** Seconds between two rows, and how that gap shrinks every minute, down to least. */
-  every: 22, faster: 1.5, least: 11,
+  every: 18, faster: 2, least: 8,
   row: 5,
   spacing: 1.15,
   /** The row stops this far from the hero. */
@@ -54,7 +54,7 @@ export const VALETE = {
 
 /** Lebre Remendada: it leaps onto a circle shown on the floor. */
 export const LEBRE = {
-  every: 12, faster: 1, least: 5,
+  every: 9, faster: 1, least: 3,
   /** It leaps from this close. */
   range: 9,
   /** Seconds from the circle to the landing; in the last `flight` of them it is in the air. */
@@ -71,13 +71,13 @@ export const LEBRE = {
 
 /** Sopeira de Garfos: slow and hard to kill. It leaves boiling puddles. */
 export const SOPEIRA = {
-  every: 30, faster: 2.5, least: 16,
+  every: 24, faster: 3, least: 10,
   most: 6,
   /** Seconds between two puddles. */
   puddle: 4.5,
 };
 
-export const PUDDLE = { radius: 2.2, time: 4.6, arm: 0.6, damage: 7, every: 0.5, most: 24 };
+export const PUDDLE = { radius: 2.2, time: 4.6, arm: 0.6, damage: 11, every: 0.5, most: 24 };
 
 /** A crowned creature, every so often. */
 export const CHAMPION = {
@@ -114,8 +114,8 @@ export const PUPPET = {
   spawnShare: 0.5,
   far: { distance: 11, speed: 2 },
   pause: { calm: 2.2, rage: 1.4 },
-  threads: { aim: 1, cut: 0.35, count: 4, countRage: 6, length: 22, width: 1.2, spread: 3.5, damage: 18 },
-  yank: { time: 1.1, radius: 3, damage: 24 },
+  threads: { aim: 1, cut: 0.35, count: 4, countRage: 6, length: 22, width: 1.2, spread: 3.5, damage: 32 },
+  yank: { time: 1.1, radius: 3, damage: 40 },
   dizzy: { time: 2, damageTaken: 1.5 },
   bind: { count: 6, range: 14, time: 5, speed: 1.6, casting: 1 },
   rage: { at: 0.5, time: 1.4 },
@@ -144,8 +144,11 @@ export const KING = {
   reward: { sucata: 40, piles: 10, cardChance: 0.2, after: 1.3, cardAt: 3.2, cardWait: 0.6 },
 };
 
+/** The blows of the horde grow by this share every minute from `from` on: the start stays gentle. */
+export const HORDE_DAMAGE_GROWTH = { from: 240, perMinute: 0.36 };
+
 /** Creature HP is multiplied by this every minute. */
-export const ENEMY_HP_GROWTH_PER_MINUTE = 1.39;
+export const ENEMY_HP_GROWTH_PER_MINUTE = 1.41;
 
 export const SPAWN = {
   /** Creatures per second at the start, and how much that grows every minute. */
@@ -195,7 +198,7 @@ export const CLASSES: Record<ClassId, ClassData> = {
   espadachim: {
     stat: 'forca',
     attack: { range: 3, mult: 1.4, arc: 2.4 },
-    damageTaken: 0.55,
+    damageTaken: 0.41,
     autos: ['redemoinho', 'corteDeVento'],
     buttons: ['pancada', 'muralha'],
   },
@@ -209,7 +212,7 @@ export const CLASSES: Record<ClassId, ClassData> = {
   arqueiro: {
     stat: 'agilidade',
     attack: { range: 10, mult: 1.5, arc: 0 },
-    damageTaken: 1,
+    damageTaken: 0.79,
     autos: ['flechaPerfurante', 'lequeDeFlechas'],
     buttons: ['tempestadeDeFlechas', 'ventoAFavor'],
   },
@@ -272,7 +275,7 @@ export const SKILLS = {
     hitsPerLevel: 1,
     /** Between the hits of one burst. */
     interval: 0.1,
-    mult: 0.8,
+    mult: 0.74,
   },
   vagalumes: {
     count: 2,
@@ -286,7 +289,7 @@ export const SKILLS = {
      */
     contactRadius: 1.4,
     interval: 0.5,
-    mult: 0.6,
+    mult: 0.58,
   },
   chuvaDeBrasas: {
     cooldown: 12,

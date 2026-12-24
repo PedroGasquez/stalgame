@@ -8,6 +8,7 @@ import {
   ENEMY_HP_GROWTH_PER_MINUTE,
   HERO,
   HERO_RADIUS,
+  HORDE_DAMAGE_GROWTH,
   isBoss,
   KING,
   LEBRE,
@@ -165,7 +166,9 @@ function setPhase(e: Enemy, phase: Enemy['phase'], time: number): void {
 }
 
 /** What a blow of this creature takes. */
-const blow = (e: Enemy, damage: number) => damage * (e.champion ? CHAMPION.damage : 1);
+const grown = (w: World) =>
+  1 + HORDE_DAMAGE_GROWTH.perMinute * Math.max(0, (w.time - HORDE_DAMAGE_GROWTH.from) / 60);
+const blow = (w: World, e: Enemy, damage: number) => damage * grown(w) * (e.champion ? CHAMPION.damage : 1);
 
 /** The row walks as one towards the hero, each back to its place in it. */
 function march(w: World, row: Enemy[], dt: number): void {
@@ -214,7 +217,7 @@ function lunge(w: World, e: Enemy, row: Enemy[], dt: number): void {
   if (off > (VALETE.width / 2) * (e.champion ? CHAMPION.size : 1)) return;
   for (const other of row) other.struck = true;
   e.contactTimer = CONTACT_COOLDOWN;
-  hurtHero(w, blow(e, VALETE.damage));
+  hurtHero(w, blow(w, e, VALETE.damage));
 }
 
 function updateRows(w: World, horde: Enemy[], dt: number): void {
@@ -278,7 +281,7 @@ function leap(w: World, e: Enemy, move: Vec, dt: number): void {
   if (e.left > EPSILON) return;
   setPhase(e, 'descansa', LEBRE.rest);
   w.events.push({ type: 'leapLand', enemyId: e.id, pos: { ...e.pos }, radius });
-  if (gapTo(e.pos, hero) <= radius) hurtHero(w, blow(e, LEBRE.damage));
+  if (gapTo(e.pos, hero) <= radius) hurtHero(w, blow(w, e, LEBRE.damage));
 }
 
 /** Slow, and every so often it leaves a puddle where it is. */
@@ -305,7 +308,7 @@ function updatePuddles(w: World, dt: number): void {
   const hero = w.player.pos;
   if (!w.puddles.some((p) => p.left <= p.time - PUDDLE.arm && gapTo(p.pos, hero) <= p.radius)) return;
   w.puddleTimer = PUDDLE.every;
-  hurtHero(w, PUDDLE.damage);
+  hurtHero(w, PUDDLE.damage * grown(w));
 }
 
 /** In the air or on its lane, a creature is moved by nobody else. */
@@ -414,7 +417,7 @@ function touch(w: World, e: Enemy, dt: number): void {
   const distance = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
   if (distance > radiusOf(e) + HERO_RADIUS + CONTACT_SLACK) return;
   e.contactTimer = CONTACT_COOLDOWN;
-  hurtHero(w, blow(e, ENEMIES[e.kind].damage), true);
+  hurtHero(w, blow(w, e, ENEMIES[e.kind].damage), true);
 }
 
 /** Spawns, moves and separates the creatures, then applies contact damage. The bosses are left to their files. */
