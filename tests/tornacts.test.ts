@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { DOWN as HOP_DOWN, STRIDE as HOP } from '../scripts/bake/lebre.mjs';
 import { STRIDE } from '../scripts/bake/valete.mjs';
-import { VALETE } from '../src/sim/data';
+import { LEBRE, VALETE } from '../src/sim/data';
 import type { Enemy, EnemyPhase } from '../src/sim/types';
-import { type Act, tornAct, VALETE_STRIDE, VALETE_TALL } from '../src/view/tornacts';
+import { type Act, LEBRE_DOWN, LEBRE_STRIDE, LEBRE_TALL, tornAct, VALETE_STRIDE, VALETE_TALL } from '../src/view/tornacts';
 
 const creature = (kind: 'valete' | 'lebre' | 'sopeira', phase: EnemyPhase, time = 0, left = time): Enemy =>
   ({ id: 4, kind, phase, time, left, timer: 0, calm: false, champion: false, aim: { x: 0, z: 0 }, pos: { x: 0, z: 0 }, from: { x: 0, z: 0 } }) as Enemy;
@@ -35,6 +36,44 @@ describe('Valete', () => {
 
   it('só treme na mira para quem deixa a tela tremer', () => {
     const shaken = (still: boolean) => new Set(phaseOf('valete', 'mira', VALETE.aim, still).map(({ aside }) => aside)).size;
+    expect(shaken(false)).toBeGreaterThan(1);
+    expect(shaken(true)).toBe(1);
+  });
+});
+
+describe('Lebre', () => {
+  it('pula com os dois pés: no chão enquanto as botas pisam, no ar no resto do pulo', () => {
+    expect(LEBRE_STRIDE).toBeCloseTo(HOP * LEBRE_TALL, 6);
+    expect(LEBRE_DOWN).toBe(HOP_DOWN);
+    const hop = Array.from({ length: 80 }, (_, i) => tornAct(creature('lebre', 'anda'), (i / 80) * LEBRE_STRIDE, false));
+    expect(new Set(hop.map(({ frame }) => frame))).toEqual(new Set([0, 1, 2, 3, 4, 5, 6, 7]));
+    expect(hop.every(({ sheet }) => sheet === 0)).toBe(true);
+    // The pictures with the boots on the ground are never lifted, and the others always are.
+    const planted = Math.floor(HOP_DOWN * 8);
+    for (const { frame, high } of hop) if (frame < planted) expect(high).toBe(0);
+    for (const { frame, high } of hop) if (frame > planted) expect(high).toBeGreaterThan(0);
+  });
+
+  it('encolhe enquanto o círculo avisa, só sai do chão quando as regras a fazem voar e volta a ele no fim', () => {
+    const leap = phaseOf('lebre', 'salta', LEBRE.warn);
+    const flies = Math.round((LEBRE.warn - LEBRE.flight) * 60);
+    expect(leap.slice(0, flies).every(({ high, frame }) => high === 0 && frame < 2)).toBe(true);
+    const air = leap.slice(flies + 1);
+    expect(air.every(({ high }) => high > 0)).toBe(true);
+    expect(Math.max(...air.map(({ high }) => high))).toBeGreaterThan(2);
+    expect(air.at(-1)!.high).toBeLessThan(0.6);
+    expect([air[0].frame, air.at(-1)!.frame]).toEqual([2, 3]);
+  });
+
+  it('cai achatada, com os ganchos no chão, e descansa sem fôlego', () => {
+    const rest = phaseOf('lebre', 'descansa', LEBRE.rest);
+    expect(rest[0].frame).toBe(4);
+    expect(rest[0].tall).toBeLessThan(rest[0].wide);
+    expect(new Set(rest.map(({ frame }) => frame))).toEqual(new Set([4, 5, 6]));
+  });
+
+  it('só treme encolhida para quem deixa a tela tremer', () => {
+    const shaken = (still: boolean) => new Set(phaseOf('lebre', 'salta', LEBRE.warn, still).map(({ aside }) => aside)).size;
     expect(shaken(false)).toBeGreaterThan(1);
     expect(shaken(true)).toBe(1);
   });

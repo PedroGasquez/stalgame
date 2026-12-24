@@ -503,7 +503,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     const act = isTorn(e.kind) ? tornAct(e, view.walked - (1 - alpha) * view.stepped, !options.shake, alpha) : null;
     if (e.phase === 'avanca') tornFx.lunge(e, x, z);
     const sprites = creatureArt[e.kind].current;
-    if (e.champion) tornFx.crown(e.kind, e.id, x, z, (tall / size) * (act?.tall ?? 1), (act?.high ?? 0) * size);
+    if (e.champion) tornFx.crown(e.kind, e.id, x, z, yaw, (tall / size) * (act?.tall ?? 1), (act?.high ?? 0) * size);
     if (sprites) {
       spot.x = x + Math.cos(yaw) * (act?.aside ?? 0);
       spot.z = z - Math.sin(yaw) * (act?.aside ?? 0);

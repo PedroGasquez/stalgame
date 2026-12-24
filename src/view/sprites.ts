@@ -30,6 +30,10 @@ import noveloSheet from '../assets/novelo.json';
 import noveloPicture from '../assets/novelo.webp';
 import relojimSheet from '../assets/relojim.json';
 import relojimPicture from '../assets/relojim.webp';
+import lebreSheet from '../assets/lebre.json';
+import lebrePicture from '../assets/lebre.webp';
+import lebreLeapSheet from '../assets/lebre-salto.json';
+import lebreLeapPicture from '../assets/lebre-salto.webp';
 import valeteSheet from '../assets/valete.json';
 import valetePicture from '../assets/valete.webp';
 import valeteBlowSheet from '../assets/valete-golpe.json';
@@ -362,8 +366,8 @@ const CREATURES: Record<HordeKind, Picture[]> = {
   novelo: [[noveloPicture, noveloSheet]],
   relojim: [[relojimPicture, relojimSheet]],
   valete: [[valetePicture, valeteSheet], [valeteBlowPicture, valeteBlowSheet]],
-  // Placeholders until their sheets are baked.
-  lebre: [[noveloPicture, noveloSheet]],
+  lebre: [[lebrePicture, lebreSheet], [lebreLeapPicture, lebreLeapSheet]],
+  // A placeholder until its sheet is baked.
   sopeira: [[bulimPicture, bulimSheet]],
 };
 

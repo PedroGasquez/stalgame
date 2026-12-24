@@ -24,8 +24,10 @@ const CHINAS = [0xf7f1e2, 0xe8e2d0, 0xffffff].map(color);
 const SILVER = color(0xc3cad2);
 const BROTH = [color(0x8a3fb0), color(0x5d2a78), color(0xffb347)];
 
-/** Height of the top of the head of each kind, where a crown sits. */
-const HEADS: Record<HordeKind, number> = { bulim: 1.22, novelo: 0.98, relojim: 1.18, valete: 1.62, lebre: 1.42, sopeira: 1.55 };
+/** Where the top of the head of each kind is, for its crown: how high, and how far ahead of its middle. */
+const HEADS: Record<HordeKind, [up: number, ahead: number]> = {
+  bulim: [1.22, 0], novelo: [0.98, 0], relojim: [1.18, 0], valete: [1.62, 0], lebre: [1.72, 0.42], sopeira: [1.55, 0],
+};
 /** Seconds that a puddle takes to dry, at the end of its time. */
 const DRYING = 0.8;
 /** With more of them falling apart in one step than this, each one leaves less behind. */
@@ -220,14 +222,19 @@ export function createTornFx(kit: Kit, danger: MarkBatch) {
     afterStep,
     scatter,
     /**
-     * What a champion wears, and the light at its feet. tall is how high its body is now, in times its usual
-     * height, and high how far it is above the ground.
+     * What a champion wears, and the light at its feet. yaw: where it goes. tall is how high its body is now, in
+     * times its usual height, and high how far it is above the ground.
      */
-    crown(kind: HordeKind, id: number, x: number, z: number, tall: number, high: number): void {
+    crown(kind: HordeKind, id: number, x: number, z: number, yaw: number, tall: number, high: number): void {
       const nod = Math.sin(clock * 5 + id);
-      const y = HEADS[kind] * CHAMPION.size * tall + high + 0.24;
+      const [up, ahead] = HEADS[kind];
+      const y = up * CHAMPION.size * tall + high + 0.24;
+      const far = ahead * CHAMPION.size;
       marks.add(pose(x, 0.05, z, 2.1 + 0.12 * nod), LOOK.glow, 0, GOLD, 0.75 * strong());
-      danger.add(pose(x, y + 0.03 * nod, z, 0.5, 1.5, 0.5, FACING), TORN_LOOK.coronet, 0, GOLD, 1, 0.1 * nod);
+      danger.add(
+        pose(x + Math.sin(yaw) * far, y + 0.03 * nod, z + Math.cos(yaw) * far, 0.5, 1.5, 0.5, FACING),
+        TORN_LOOK.coronet, 0, GOLD, 1, 0.1 * nod,
+      );
     },
     /** What the needle leaves in the air while he dashes. */
     lunge(e: Enemy, x: number, z: number): void {

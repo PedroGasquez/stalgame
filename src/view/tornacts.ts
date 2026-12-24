@@ -1,4 +1,5 @@
 import { STEP } from '../clock';
+import { LEBRE } from '../sim/data';
 import type { Enemy, EnemyKind } from '../sim/types';
 
 // How the creatures of the torn deck act: from what the rules say they are doing to a picture of
@@ -51,11 +52,48 @@ function valete({ id, phase, time }: Enemy, age: number, walked: number, still: 
   }
 }
 
+/** What was 1 in its file, and what it covers with one hop: STRIDE in scripts/bake/lebre.mjs, for that height. */
+export const LEBRE_TALL = 1.95;
+export const LEBRE_STRIDE = 0.86 * LEBRE_TALL;
+const HOPS = 8;
+/** Share of a hop that its boots are on the ground (DOWN in the same file), and how high it goes in the rest. */
+export const LEBRE_DOWN = 0.42;
+const HOP_HIGH = 0.4;
+/** Seconds it takes to crouch, and that it stays flat where it lands, and how high it leaps. */
+const CROUCH = 0.12;
+const FLAT = 0.13;
+const LEAP_HIGH = 2.6;
+const PANT = 0.16;
+
+const arc = (t: number) => 4 * t * (1 - t);
+
+function lebre({ id, phase, time }: Enemy, age: number, walked: number, still: boolean): Act {
+  switch (phase) {
+    case 'salta': {
+      const crouched = time - LEBRE.flight;
+      if (age < CROUCH) return act(1, 0);
+      if (age < crouched) return act(1, 1, { aside: still ? 0 : 0.03 * (age / crouched) ** 2 * Math.sin(age * 75) });
+      const t = Math.min(1, (age - crouched) / LEBRE.flight);
+      // As long as it can be on the way up, and its hooks over its head on the way down.
+      return act(1, t < 0.5 ? 2 : 3, { high: LEAP_HIGH * arc(t) });
+    }
+    case 'descansa':
+      if (age < FLAT) return act(1, 4, { wide: 1.12 - (0.12 * age) / FLAT, tall: 0.86 + (0.14 * age) / FLAT });
+      return act(1, 5 + (Math.floor((age - FLAT) / PANT) % 2));
+    default: {
+      // None of them hops with another.
+      const share = (((walked / LEBRE_STRIDE + id * 0.37) % 1) + 1) % 1;
+      const t = (share - LEBRE_DOWN) / (1 - LEBRE_DOWN);
+      return act(0, Math.floor(share * HOPS) % HOPS, { high: t > 0 ? HOP_HIGH * arc(t) : 0 });
+    }
+  }
+}
+
 /**
  * What a creature of the torn deck shows. walked: units of ground it covered since it was born.
  * still: for who asked for less movement, nothing trembles. alpha: how far between two steps.
  */
 export function tornAct(e: Enemy, walked: number, still: boolean, alpha = 1): Act {
   const age = Math.max(0, e.time - e.left - (1 - alpha) * STEP);
-  return valete(e, age, walked, still);
+  return (e.kind === 'lebre' ? lebre : valete)(e, age, walked, still);
 }

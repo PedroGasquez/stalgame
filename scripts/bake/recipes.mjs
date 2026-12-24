@@ -7,6 +7,7 @@ import { bulim } from './bulim.mjs';
 import { rehearse } from './cloth.mjs';
 import { dedal } from './dedal.mjs';
 import { fita } from './fita.mjs';
+import { lebre, lebreSalto } from './lebre.mjs';
 import { fiapoAnda, fiapoCena, fiapoManca } from './marionete.mjs';
 import { novelo } from './novelo.mjs';
 import * as outfits from './outfits.mjs';
@@ -69,6 +70,10 @@ const creature = (name, size, make) => async () => [{ name, size, subject: make 
 
 /** The torn deck, from the models of Tripo. There are many pictures, so each one is lighter than those of the first creatures. */
 const TORN = 0.5;
+const hare = async () => [
+  { name: 'lebre', size: 144, quality: TORN, subject: () => lebre(`${MODELS}/lebre.glb`) },
+  { name: 'lebre-salto', size: 160, quality: TORN, subject: () => lebreSalto(`${MODELS}/lebre.glb`) },
+];
 const card = async () => [
   { name: 'valete', size: LARGE, quality: TORN, subject: () => valete(`${MODELS}/valete.glb`) },
   { name: 'valete-golpe', size: 160, quality: TORN, subject: () => valeteBlow(`${MODELS}/valete.glb`) },
@@ -137,6 +142,7 @@ export const RECIPES = {
   novelo: creature('novelo', SMALL, novelo),
   relojim: creature('relojim', LARGE, relojim),
   valete: card,
+  lebre: hare,
   rei: boss,
   fiapo: puppet,
   moradores: folk,

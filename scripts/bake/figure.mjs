@@ -21,6 +21,26 @@ export function grime({ x, y, z }, grain) {
   return clamp(wave / 5 + 0.5, 0, 1);
 }
 
+/**
+ * Space broken in pieces of about this size, without order: how far a place is from the edge of its piece, and a
+ * number between 0 and 1 that all of the piece has.
+ */
+export function cellAt({ x, y, z }, size) {
+  const [a, b, c] = [x, y, z].map((value) => value / size);
+  let [first, second, which] = [Infinity, Infinity, 0];
+  for (let i = Math.floor(a) - 1; i <= Math.floor(a) + 1; i++) {
+    for (let j = Math.floor(b) - 1; j <= Math.floor(b) + 1; j++) {
+      for (let k = Math.floor(c) - 1; k <= Math.floor(c) + 1; k++) {
+        const chance = (n) => Math.abs(Math.sin(i * 127.1 + j * 311.7 + k * 74.7 + n * 53.3) * 43758.5453) % 1;
+        const away = Math.hypot(i + chance(1) - a, j + chance(2) - b, k + chance(3) - c);
+        if (away < first) [first, second, which] = [away, first, chance(4)];
+        else if (away < second) second = away;
+      }
+    }
+  }
+  return { edge: (second - first) * size, which };
+}
+
 /** Fewer triangles than this are a crumb. */
 const CRUMB = 60;
 
@@ -164,6 +184,48 @@ export function joint(parent, ...inside) {
   parent.add(group);
   if (inside.length) group.add(...inside);
   return group;
+}
+
+/** Lays a limb from a place along a direction, with its front to another. */
+export function lay(group, at, way, front = vec(0, 0, 1)) {
+  const up = way.clone().normalize().negate();
+  const ahead = front.clone().addScaledVector(up, -up.dot(front));
+  if (ahead.lengthSq() < 1e-6) ahead.set(0, 1, 0).addScaledVector(up, -up.y);
+  ahead.normalize();
+  group.position.copy(at);
+  group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(vec().crossVectors(up, ahead), up, ahead));
+  group.updateMatrix();
+  group.updateWorldMatrix(false, false);
+}
+
+/** Where the joint between two limbs is, when they go from one place to another: on the side of hint. */
+export function between(from, to, first, second, hint) {
+  const way = to.clone().sub(from);
+  const far = Math.min(way.length(), (first + second) * 0.999);
+  way.normalize();
+  const t = (first ** 2 - second ** 2 + far ** 2) / (2 * far);
+  const out = hint.clone().addScaledVector(way, -hint.dot(way)).normalize();
+  return from.clone().addScaledVector(way, t).addScaledVector(out, Math.sqrt(Math.max(0, first ** 2 - t ** 2)));
+}
+
+/** The same share of a cycle, between 0 and 1. */
+export const cycle = (share) => ((share % 1) + 1) % 1;
+
+/**
+ * What hangs from something that moves as told: it starts late, goes too far and swings back. beat is
+ * how many times it swings by itself in a cycle, and damp how soon it stops.
+ */
+export function late(told, beat, damp = 0.3) {
+  const steps = 240;
+  const w = TAU * beat;
+  let [x, v] = [told(0), 0];
+  const kept = [];
+  for (let i = 0; i < steps * 9; i++) {
+    v += (w * w * (told(cycle(i / steps)) - x) - 2 * damp * w * v) / steps;
+    x += v / steps;
+    if (i >= steps * 8) kept.push(x);
+  }
+  return (share) => kept[Math.floor(cycle(share) * steps)];
 }
 
 export { place };
