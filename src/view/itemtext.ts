@@ -25,7 +25,7 @@ const LINES: Record<keyof ItemEffect, (v: Value) => string> = {
   magnet: (v) => `alcance para puxar itens do chão: ${v((e) => e.magnet!, (n) => `+${decimal(n)}`)}`,
   lupa: (v) =>
     `o golpe crítico também fere quem está perto (raio: ${v((e) => e.lupa!.radius, decimal)} passos; ` +
-    `força: ${v((e) => e.lupa!.share, percent)})`,
+    `força: ${v((e) => e.lupa!.share, percent)}; alvos: até ${v((e) => e.lupa!.most, decimal)})`,
   recharge: (v) => `cada poção pega encurta a espera das skills: ${v((e) => e.recharge!, percent)}`,
   trail: (v) =>
     `deixa um rastro que fere (força: ${v((e) => e.trail!.mult, percent)} do golpe; ` +

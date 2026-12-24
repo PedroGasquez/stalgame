@@ -33,6 +33,12 @@ describe('o que cada item faz', () => {
     }
   });
 
+  it('os Óculos de Lupa dizem quantos o golpe alcança', () => {
+    for (const level of [1, 2, 3]) {
+      expect(describeItem('oculosDeLupa', level)).toContain(`alvos: até ${ITEMS.oculosDeLupa.levels[level - 1].lupa!.most}`);
+    }
+  });
+
   it('numa melhoria mostra de que valor para qual', () => {
     for (const id of ids) {
       for (const level of [2, 3]) {
