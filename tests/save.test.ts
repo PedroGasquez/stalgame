@@ -316,3 +316,17 @@ describe('o que a vila guarda', () => {
     expect([player.slots, player.weapons, player.cards.length]).toEqual([3, weapons(4), 3]);
   });
 });
+
+describe('o save de antes do baralho', () => {
+  it('continua valendo, e as cartas novas começam do zero', () => {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 3, album: { bulim: 2, rei: 1 }, equipped: ['rei'], sucata: 40 }));
+    const save = createSave();
+    expect([save.count('bulim'), save.count('rei'), save.count('valete'), save.count('marionete'), save.sucata])
+      .toEqual([2, 1, 0, 0, 40]);
+    expect(save.equipped).toEqual(['rei']);
+    save.found('marionete', false);
+    save.found('marionete', false);
+    expect(createSave().count('marionete')).toBe(2);
+    expect(save.scrap('marionete', 1)).toBe(SCRAP.marionete);
+  });
+});
