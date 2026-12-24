@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { LEVELING } from '../src/sim/data';
+import { CHAMPION, LEVELING } from '../src/sim/data';
 import type { CardId, SkillId, World } from '../src/sim/types';
 import { spawnEnemy } from '../src/sim/enemies';
 import { createWorld } from '../src/sim/world';
 import { hopping } from '../src/view/carddrops';
 import { LOOK, MarkBatch } from '../src/view/marks';
 import { createScene } from '../src/view/scene';
-import { directionIndex, HeroMotion, HeroSprite, SpriteBatch } from '../src/view/sprites';
+import { directionIndex, HeroMotion, HeroSprite, RIM, SpriteBatch } from '../src/view/sprites';
 
 /** Where the camera was in each picture. */
 const views = vi.hoisted(() => [] as number[][]);
@@ -34,7 +34,7 @@ vi.mock('../src/view/sprites', async (original) => {
   return {
     ...(await original<typeof import('../src/view/sprites')>()),
     loadHero: async () => ({ parado: art, correr: art, atacar: art }),
-    loadCreature: async () => art,
+    loadCreature: async () => [art, art],
   };
 });
 
@@ -150,6 +150,42 @@ it('criatura calma olha para onde passeia, e brava olha para o herói', async ()
   expect(row(true)).toBe(directionIndex(0, -1));
   expect(row(false)).toBe(directionIndex(-Math.PI / 2, -1));
   add.mockRestore();
+});
+
+describe('baralho rasgado', () => {
+  /** What was drawn of a creature after one step, as SpriteBatch.add got it, and from which sheet. */
+  const drawn = async (kind: 'valete' | 'bulim', change: (e: ReturnType<typeof spawnEnemy>) => void) => {
+    await vi.waitFor(() => expect(scene.sprites[kind].current).toBeDefined());
+    const add = vi.spyOn(SpriteBatch.prototype, 'add');
+    world.enemies = [];
+    const e = spawnEnemy(world, kind, { x: 5, z: 0 });
+    e.calm = false;
+    change(e);
+    // It has finished growing out of the floor.
+    for (let i = 0; i < 60; i++) scene.render(world, []);
+    scene.beforeStep(world);
+    scene.afterStep(world);
+    scene.render(world, []);
+    const [, row, frame, , wide, , , rim] = add.mock.calls.at(-1)!;
+    const sheet = scene.sprites[kind].current!.indexOf(add.mock.contexts.at(-1) as SpriteBatch);
+    add.mockRestore();
+    return { sheet, row, frame, wide, rim };
+  };
+
+  it('o valete avança com a folha do golpe, virado para onde mirou', async () => {
+    const aim = { x: 0, z: 1 };
+    expect(await drawn('valete', (e) => Object.assign(e, { phase: 'avanca', time: 0.6, left: 0.3, aim, from: { ...e.pos } })))
+      .toMatchObject({ sheet: 1, row: directionIndex(0, -1) });
+    expect(await drawn('valete', () => {})).toMatchObject({ sheet: 0 });
+  });
+
+  it('o campeão é maior e tem contorno de ouro, e quem Dona Fiapo amarra tem o contorno do fio', async () => {
+    const plain = await drawn('bulim', () => {});
+    const champion = await drawn('bulim', (e) => { e.champion = true; });
+    expect(plain).toMatchObject({ rim: RIM.none, wide: 1 });
+    expect(champion).toMatchObject({ rim: RIM.gold, wide: CHAMPION.size });
+    expect(await drawn('bulim', (e) => { e.bound = 3; })).toMatchObject({ rim: RIM.thread });
+  });
 });
 
 describe('carta no chão', () => {

@@ -30,6 +30,10 @@ import noveloSheet from '../assets/novelo.json';
 import noveloPicture from '../assets/novelo.webp';
 import relojimSheet from '../assets/relojim.json';
 import relojimPicture from '../assets/relojim.webp';
+import valeteSheet from '../assets/valete.json';
+import valetePicture from '../assets/valete.webp';
+import valeteBlowSheet from '../assets/valete-golpe.json';
+import valeteBlowPicture from '../assets/valete-golpe.webp';
 import { ENEMIES } from '../sim/data';
 import type { ClassId, Enemy, HordeKind, Vec } from '../sim/types';
 import { CLASS_COLORS, TAU } from './shapes';
@@ -126,18 +130,26 @@ export async function loadSheet([url, sheet]: Picture, upload?: Upload): Promise
 /** Address of a picture and what the bake wrote about it. */
 export type Picture = [url: string, sheet: unknown];
 
+/** A line of light around a creature: of gold for the crowned ones, violet for those that Dona Fiapo pulls. */
+export const RIM = { none: 0, gold: 1, thread: 2 } as const;
+/** How wide it is, in pixels of the sheet. Every frame has room for it, but at its widest. */
+const RIM_WIDTH = 2.4;
+
 const VERTEX = /* glsl */ `
   uniform float roll;
   attribute float nearer;
   attribute vec4 place; // x and z on the ground, width and height
   attribute vec3 look;  // corner of the frame in the sheet, flash
+  attribute vec2 more;  // units above the ground, rim
   varying vec2 vUv;
   varying float vFlash;
+  flat varying float vRim;
   #include <fog_pars_vertex>
   void main() {
     vUv = uv + look.xy;
     vFlash = look.z;
-    vec4 mvPosition = viewMatrix * vec4(place.x, 0.0, place.y, 1.0);
+    vRim = more.y;
+    vec4 mvPosition = viewMatrix * vec4(place.x, more.x, place.y, 1.0);
     vec2 corner = position.xy * place.zw;
     mvPosition.xy += mat2(cos(roll), sin(roll), -sin(roll), cos(roll)) * corner;
     gl_Position = projectionMatrix * mvPosition;
@@ -156,8 +168,10 @@ const VERTEX = /* glsl */ `
 const FRAGMENT = /* glsl */ `
   uniform sampler2D map;
   uniform vec3 tint;
+  uniform vec2 rim;
   varying vec2 vUv;
   varying float vFlash;
+  flat varying float vRim;
   #include <common>
   #include <fog_pars_fragment>
   #ifdef HERO
@@ -181,6 +195,15 @@ const FRAGMENT = /* glsl */ `
       if (texel.a < 0.02) discard;
       if (dressed) texel.rgb = dress(texel.rgb);
     #else
+      if (vRim > 0.5) {
+        float around = 0.0;
+        for (int i = 0; i < 8; i++) {
+          float angle = float(i) * 0.7853982;
+          around = max(around, texture2D(map, vUv + rim * vec2(cos(angle), sin(angle)), -0.5).a);
+        }
+        vec3 light = vRim > 1.5 ? vec3(0.56, 0.16, 0.95) : vec3(1.0, 0.62, 0.08);
+        texel = vec4(mix(light, texel.rgb, smoothstep(0.4, 0.7, texel.a)), max(texel.a, around));
+      }
       #ifdef ALPHA_TO_COVERAGE
         // The share of the pixel that is covered, for the antialiasing of the screen.
         texel.a = (texel.a - 0.5) / max(fwidth(texel.a), 0.0001) + 0.5;
@@ -204,6 +227,7 @@ function spriteMaterial(texture: THREE.Texture, settings: THREE.ShaderMaterialPa
       map: { value: texture },
       tint: { value: new THREE.Color(1, 1, 1) },
       roll: { value: 0 },
+      rim: { value: new THREE.Vector2() },
     },
     fog: true,
     ...settings,
@@ -251,7 +275,7 @@ function spriteGeometry({ frame, frames, directions, unitsPerFrame, anchor }: Sh
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setAttribute('nearer', new THREE.Float32BufferAttribute(nearer, 1));
-  for (const [name, size] of [['place', 4], ['look', 3]] as const) {
+  for (const [name, size] of [['place', 4], ['look', 3], ['more', 2]] as const) {
     const attribute = new THREE.InstancedBufferAttribute(new Float32Array(max * size), size);
     geometry.setAttribute(name, attribute.setUsage(THREE.DynamicDrawUsage));
   }
@@ -263,6 +287,7 @@ export class SpriteBatch {
   private readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private readonly place: THREE.BufferAttribute;
   private readonly look: THREE.BufferAttribute;
+  private readonly more: THREE.BufferAttribute;
   private readonly frames: number;
   private readonly rows: number;
   private count = 0;
@@ -279,6 +304,9 @@ export class SpriteBatch {
     this.rows = sheet.directions;
     this.place = geometry.getAttribute('place') as THREE.BufferAttribute;
     this.look = geometry.getAttribute('look') as THREE.BufferAttribute;
+    this.more = geometry.getAttribute('more') as THREE.BufferAttribute;
+    const wide = RIM_WIDTH / sheet.frame;
+    material.uniforms.rim.value.set(wide / sheet.frames, wide / sheet.directions);
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
@@ -296,13 +324,17 @@ export class SpriteBatch {
     this.mesh.material.uniforms.roll.value = value;
   }
 
-  /** flash goes from 0 (its own colours) to 1 (white). tall is the height, when it is not the same as the width. */
-  add(pos: Vec, direction: number, frame: number, flash: number, scale: number, tall = scale): void {
+  /**
+   * flash goes from 0 (its own colours) to 1 (white). tall is the height, when it is not the same as the width,
+   * high how far it is above the ground and rim one of RIM.
+   */
+  add(pos: Vec, direction: number, frame: number, flash: number, scale: number, tall = scale, high = 0, rim: number = RIM.none): void {
     if (this.count >= this.max) return;
     // Seen from above, a squashed body still shows its width: this is how high a ball would look.
     const height = Math.hypot(tall * Math.cos(TILT), scale * Math.sin(TILT));
     this.place.setXYZW(this.count, pos.x, pos.z, scale, height);
     this.look.setXYZ(this.count, frame / this.frames, direction / this.rows, flash);
+    this.more.setXY(this.count, high, rim);
     this.count++;
   }
 
@@ -311,6 +343,7 @@ export class SpriteBatch {
     this.mesh.visible = this.count > 0;
     this.place.needsUpdate = true;
     this.look.needsUpdate = true;
+    this.more.needsUpdate = true;
   }
 
   /** Leaves the scene and gives back what it has in the graphics card, but the picture is of who brought it. */
@@ -323,17 +356,19 @@ export class SpriteBatch {
 
 // ---------------------------------------------------------------- creatures
 
-const CREATURES: Record<HordeKind, Picture> = {
-  bulim: [bulimPicture, bulimSheet],
-  novelo: [noveloPicture, noveloSheet],
-  relojim: [relojimPicture, relojimSheet],
+/** Those of the torn deck may have two: the walk and the blow. */
+const CREATURES: Record<HordeKind, Picture[]> = {
+  bulim: [[bulimPicture, bulimSheet]],
+  novelo: [[noveloPicture, noveloSheet]],
+  relojim: [[relojimPicture, relojimSheet]],
+  valete: [[valetePicture, valeteSheet], [valeteBlowPicture, valeteBlowSheet]],
   // Placeholders until their sheets are baked.
-  valete: [relojimPicture, relojimSheet],
-  lebre: [noveloPicture, noveloSheet],
-  sopeira: [bulimPicture, bulimSheet],
+  lebre: [[noveloPicture, noveloSheet]],
+  sopeira: [[bulimPicture, bulimSheet]],
 };
 
-export const loadCreature = (kind: HordeKind, upload?: Upload): Promise<SheetArt> => loadSheet(CREATURES[kind], upload);
+export const loadCreature = (kind: HordeKind, upload?: Upload): Promise<SheetArt[]> =>
+  Promise.all(CREATURES[kind].map((picture) => loadSheet(picture, upload)));
 
 /**
  * A walk in a sheet: its columns, from the first one, and how many it shows per second. The

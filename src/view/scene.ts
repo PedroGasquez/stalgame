@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { STEP } from '../clock';
-import { DROPS, ENEMIES, LEVELING, SPAWN } from '../sim/data';
+import { CHAMPION, DROPS, ENEMIES, LEVELING, SPAWN } from '../sim/data';
 import { CLASS_NAMES, SKILL_NAMES } from '../sim/names';
 import type { ClassId, Drop, Enemy, HordeKind, Vec, World } from '../sim/types';
 import { Batch, FlashBatch, flashMaterial, newBolt, newGhost, newParticle, newPop, newRing, Pool } from './batches';
@@ -12,7 +12,6 @@ import { createField } from './ground';
 import { createItemFx } from './itemfx';
 import { createKing, KING_TOP } from './king';
 import { createKingFx } from './kingfx';
-import { KING_PICTURES } from './kingmarks';
 import { createKingSigns, placeLabel, underTheBar } from './kingsigns';
 import { Pace } from './pace';
 import { addLight, DUSK, HAZE } from './light';
@@ -41,19 +40,23 @@ import {
 } from './shapes';
 import { createSkillFx, FACING, type Kit } from './skillfx';
 import {
-  creatureFrame, creatureMaterial, directionIndex, HERO_ORDER, HERO_TOP, HeroSprite, loadCreature, SpriteBatch,
+  creatureFrame, creatureMaterial, directionIndex, HERO_ORDER, HERO_TOP, HeroSprite, loadCreature, RIM, SpriteBatch,
   SpriteSource, TILT,
 } from './sprites';
+import { isTorn, tornAct } from './tornacts';
+import { createTornFx } from './tornfx';
+import { DANGER_PICTURES } from './tornmarks';
 import { clothesOf } from './wardrobe';
 import { HeldWeapon } from './weapons';
 
 /**
  * What the view remembers about a creature between frames. direction is the row of its sprite,
  * yaw is where it was last seen going, flash goes from 1 to 0 after a hit and glare is how white
- * it gets.
+ * it gets. walked is the ground it covered, and stepped how much of it in the latest step.
  */
 type EnemyView = {
   x: number; z: number; hp: number; flash: number; glare: number; age: number; direction: number; yaw: number;
+  walked: number; stepped: number;
 };
 
 export type SceneOptions = { shake: boolean; glow: boolean };
@@ -93,6 +96,12 @@ const ZOOM = 0.24;
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const randomBetween = (a: number, b: number) => a + (b - a) * Math.random();
+
+/** Turns to a heading by the shortest way, share of it at a time. */
+function turnTo(view: { yaw: number }, heading: number, share: number): void {
+  const turn = heading - view.yaw;
+  view.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, share);
+}
 
 /** Overshoots a little before settling at 1. */
 const popIn = (t: number) => (t >= 1 ? 1 : 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2);
@@ -144,8 +153,8 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const marks = new MarkBatch(scene, 360, 3);
   const behind = new MarkBatch(scene, 32, HERO_ORDER - 2, false);
   const over = new MarkBatch(scene, 140, HERO_ORDER + 3);
-  /** What the Rei does, over the other marks. */
-  const danger = new MarkBatch(scene, 260, 4, true, KING_PICTURES);
+  /** Where the creatures and the bosses are about to hit, over the other marks, and what flies out of them. */
+  const danger = new MarkBatch(scene, 520, 4, true, DANGER_PICTURES);
   const ribbons = new RibbonBatch(scene, 24);
   const particles = new Batch(scene, box(), plain, 700);
 
@@ -164,11 +173,11 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     KINDS.map((kind) => [
       kind,
       new SpriteSource(async () => {
-        const { sheet, texture } = await loadCreature(kind, upload);
-        return new SpriteBatch(scene, sheet, SPAWN.maxAlive + GHOSTS, creatureMaterial(texture, antialiased));
+        const sheets = await loadCreature(kind, upload);
+        return sheets.map(({ sheet, texture }) => new SpriteBatch(scene, sheet, SPAWN.maxAlive + GHOSTS, creatureMaterial(texture, antialiased)));
       }),
     ]),
-  ) as Record<HordeKind, SpriteSource<SpriteBatch>>;
+  ) as Record<HordeKind, SpriteSource<SpriteBatch[]>>;
   for (const art of [heroArt, ...Object.values(creatureArt)]) art.enabled = true;
 
   const heroShapes = Object.fromEntries(
@@ -254,7 +263,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     let view = enemyViews.get(e);
     if (!view) {
       const yaw = Math.random() * TAU;
-      view = { x: e.pos.x, z: e.pos.z, hp: e.hp, flash: 0, glare: 1, age: 0, direction: -1, yaw };
+      view = { x: e.pos.x, z: e.pos.z, hp: e.hp, flash: 0, glare: 1, age: 0, direction: -1, yaw, walked: 0, stepped: 0 };
       enemyViews.set(e, view);
     }
     return view;
@@ -301,6 +310,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   const kingFx = createKingFx(kit, danger, createKing(scene, renderer));
   const cards = createCardDrops(scene, kit, upload);
   const itemFx = createItemFx(kit);
+  const tornFx = createTornFx(kit, danger);
 
   /** A quick streak of light from the lantern to where the hit landed. */
   function bolt(to: Vec, color: THREE.Color, thickness: number): void {
@@ -350,6 +360,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
   /** Turns the events of the latest step into effects. */
   function afterStep(w: World): void {
     kingFx.afterStep(w);
+    tornFx.afterStep(w);
     for (const e of w.events) {
       switch (e.type) {
         case 'attack': {
@@ -438,10 +449,29 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
         view.glare = glare;
       }
       view.hp = e.hp;
+      // Only the ground it covered on its own feet: a push does not make it walk.
+      view.stepped = Math.max(0, (e.pos.x - view.x) * Math.sin(view.yaw) + (e.pos.z - view.z) * Math.cos(view.yaw));
+      view.walked += view.stepped;
     }
   }
 
   // -------------------------------------------------------------- drawing
+
+  /** Turns a creature to where it looks. */
+  function look({ kind, calm, phase, pos, aim, from }: Enemy, view: EnemyView, dt: number): void {
+    const goX = pos.x - view.x;
+    const goZ = pos.z - view.z;
+    if (phase === 'descansa') return; // to where it leapt
+    if (phase === 'salta') view.yaw = Math.atan2(aim.x - from.x, aim.z - from.z);
+    else if (phase !== 'anda') view.yaw = Math.atan2(aim.x, aim.z);
+    else if (kind === 'valete') {
+      // A row looks ahead, and does not turn with each small step that keeps it straight.
+      if (Math.hypot(goX, goZ) > 0.01) turnTo(view, Math.atan2(goX, goZ), dt * 9);
+    }
+    // Calm ones look where they stroll; the others only have eyes for the hero.
+    else if (!calm) view.yaw = Math.atan2(heroNow.x - view.x, heroNow.z - view.z);
+    else if (Math.abs(goX) + Math.abs(goZ) > 1e-4) view.yaw = Math.atan2(goX, goZ);
+  }
 
   function drawCreature(e: Enemy, alpha: number, dt: number): void {
     if (e.kind === 'rei' || e.kind === 'marionete' || kingFx.isFlying(e)) return; // both are drawn by kingfx.ts
@@ -452,28 +482,32 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     const awayX = view.x - heroNow.x;
     const awayZ = view.z - heroNow.z;
     const away = Math.hypot(awayX, awayZ) || 1;
-    // Calm ones look where they stroll; the others only have eyes for the hero.
-    const goX = e.pos.x - view.x;
-    const goZ = e.pos.z - view.z;
-    if (!e.calm) view.yaw = Math.atan2(-awayX, -awayZ);
-    else if (Math.abs(goX) + Math.abs(goZ) > 1e-4) view.yaw = Math.atan2(goX, goZ);
+    look(e, view, dt);
     const { yaw } = view;
     // A hit squashes the creature and throws it back for a moment (only on screen).
     const f = view.flash;
     const recoil = (0.22 * f) / away;
     const x = lerp(view.x, e.pos.x, alpha) + awayX * recoil;
     const z = lerp(view.z, e.pos.z, alpha) + awayZ * recoil;
-    const grow = popIn(view.age / SPAWN_TIME);
+    const size = e.champion ? CHAMPION.size : 1;
+    const grow = popIn(view.age / SPAWN_TIME) * size;
     const t = e.timer - (1 - alpha) * STEP;
     let wide = grow * (1 + 0.3 * f);
     let tall = grow * (1 - 0.3 * f);
+    const act = isTorn(e.kind) ? tornAct(e, view.walked - (1 - alpha) * view.stepped, !options.shake, alpha) : null;
+    if (e.phase === 'avanca') tornFx.lunge(e, x, z);
     const sprites = creatureArt[e.kind].current;
+    if (e.champion) tornFx.crown(e.kind, e.id, x, z, (tall / size) * (act?.tall ?? 1), (act?.high ?? 0) * size);
     if (sprites) {
-      spot.x = x;
-      spot.z = z;
+      spot.x = x + Math.cos(yaw) * (act?.aside ?? 0);
+      spot.z = z - Math.sin(yaw) * (act?.aside ?? 0);
       view.direction = directionIndex(yaw, view.direction);
-      sprites.add(spot, view.direction, creatureFrame(e, t), f * view.glare * flashLimit(), wide, tall);
-      shadow(x, z, radius * 1.15 * grow);
+      const high = (act?.high ?? 0) * size;
+      sprites[act?.sheet ?? 0].add(
+        spot, view.direction, act?.frame ?? creatureFrame(e, t), f * view.glare * flashLimit(), wide * (act?.wide ?? 1), tall * (act?.tall ?? 1),
+        high, e.champion ? RIM.gold : e.bound > 0 ? RIM.thread : RIM.none,
+      );
+      shadow(x, z, radius * 1.15 * grow * (1 - 0.12 * Math.min(4, high)));
       return;
     }
     let long = wide;
@@ -637,7 +671,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
       const wide = 1 + 0.6 * t;
       const sprites = creatureArt[g.kind].current;
       if (sprites) {
-        sprites.add(g, directionIndex(g.yaw, -1), 0, white, wide, 1 - 0.85 * t);
+        sprites[0].add(g, directionIndex(g.yaw, -1), 0, white, wide, 1 - 0.85 * t);
         return;
       }
       const y = g.kind === 'novelo' ? ENEMIES.novelo.radius * (1 - t) : 0;
@@ -752,7 +786,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
    */
   function render(w: World, numbers: NumberItem[], alpha = 1, dt = STEP): void {
     clock += dt;
-    for (const kind of KINDS) creatureArt[kind].loaded?.begin();
+    for (const kind of KINDS) for (const batch of creatureArt[kind].loaded ?? []) batch.begin();
     heroNow.x = lerp(heroBefore.x, w.player.pos.x, alpha);
     heroNow.z = lerp(heroBefore.z, w.player.pos.z, alpha);
     drawHero(w, dt);
@@ -765,11 +799,12 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     itemFx.draw(w, heroNow, dt);
     ceremony.draw(heroNow, dt);
     kingFx.draw(w, alpha, dt, flashLimit());
+    tornFx.draw(w, alpha, dt);
     puffSteam(w, dt);
     drawEffects(dt);
     for (const kind of KINDS) {
       creatures[kind].flush();
-      creatureArt[kind].loaded?.end();
+      for (const batch of creatureArt[kind].loaded ?? []) batch.end();
     }
     for (const kind of DROP_KINDS) drops[kind].flush();
     cards.flush(dt);
@@ -820,7 +855,7 @@ export function createScene(canvas: HTMLCanvasElement, isPhone: boolean) {
     cameraFollows = false;
     heroArt.loaded?.reset();
     held.reset();
-    for (const part of [fx, castFx, ceremony, kingFx, kingSigns, totals, cards, itemFx, parcelSigns]) part.clear();
+    for (const part of [fx, castFx, ceremony, kingFx, kingSigns, totals, cards, itemFx, parcelSigns, tornFx]) part.clear();
   }
 
   resize();

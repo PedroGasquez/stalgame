@@ -67,7 +67,7 @@ function hero(who) {
 const creature = (name, size, make) => async () => [{ name, size, subject: make }];
 
 /** The torn deck, from the models of Tripo. There are many pictures, so each one is lighter than those of the first creatures. */
-const TORN = 0.6;
+const TORN = 0.5;
 const card = async () => [
   { name: 'valete', size: LARGE, quality: TORN, subject: () => valete(`${MODELS}/valete.glb`) },
   { name: 'valete-golpe', size: 160, quality: TORN, subject: () => valeteBlow(`${MODELS}/valete.glb`) },
