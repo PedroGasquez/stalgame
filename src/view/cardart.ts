@@ -1,38 +1,15 @@
 import { isBoss, CARDS } from '../sim/data';
-import type { CardId, EnemyKind, HordeKind } from '../sim/types';
+import type { BossKind, CardId, EnemyKind, HordeKind } from '../sim/types';
+import {
+  all, at, cloud, cord, daisy, dot, halo, hill, INK, inked, line, linear, LINEN, type Paint, poppy, rays, round, shadow, shape, spark, steam,
+  tuft, twice,
+} from './cardkit';
+import { TORN, TORN_DAY, TORN_FEET, TORN_GREAT, TORN_STAND } from './torncards';
 
-// The seven cards, drawn as SVG text. A common card is a window of cloth over a day of its creature;
-// a golden one has no window: the picture takes the whole card. The one of the Rei has velvet, ermine
-// and gold around it, and he does not fit inside. A card not found yet is a sewing pattern: the
-// outline of the creature on brown paper, waiting to be made.
-
-const INK = '#45220f';
-const LINEN = '#fbf0d6';
-
-/** The ids inside a drawing start with `id`, so that no two drawings of the page share one. */
-type Paint = { id: string; golden: boolean };
-
-const shape = (d: string, fill: string, more = '') => `<path d="${d}" fill="${fill}" ${more}/>`;
-const line = (d: string, color: string, width: number, more = '') =>
-  `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" ${more}/>`;
-const dot = (x: number, y: number, rx: number, ry: number, fill: string, more = '') =>
-  `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${fill}" ${more}/>`;
-/** Everything inside has the outline of the drawing. */
-const inked = (inside: string, width = 3) =>
-  `<g stroke="${INK}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round">${inside}</g>`;
-const at = (x: number, y: number, inside: string, size = 1, turn = 0) =>
-  `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${size})">${inside}</g>`;
-
-const linear = (id: string, stops: string[], vertical = true) =>
-  `<linearGradient id="${id}" x1="0" y1="0" x2="${vertical ? 0 : 1}" y2="${vertical ? 1 : 0.35}">${stops
-    .map((color, i) => `<stop offset="${i / (stops.length - 1)}" stop-color="${color}"/>`).join('')}</linearGradient>`;
-/** A ball lit from the upper left. */
-const round = (id: string, stops: string[]) =>
-  `<radialGradient id="${id}" cx=".36" cy=".26" r=".82">${stops
-    .map((color, i) => `<stop offset="${i / (stops.length - 1)}" stop-color="${color}"/>`).join('')}</radialGradient>`;
-/** Light that ends in nothing. */
-const halo = (id: string, color: string) =>
-  `<radialGradient id="${id}"><stop offset="0" stop-color="${color}"/><stop offset=".45" stop-color="${color}" stop-opacity=".55"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`;
+// The cards, drawn as SVG text. A common card is a window of cloth over a day of its creature; a
+// golden one has no window: the picture takes the whole card. Those of the bosses have velvet and a
+// trim around them, and their bosses do not fit inside. A card not found yet is a sewing pattern: the
+// outline of the creature on brown paper, waiting to be made. The torn deck is in torncards.ts.
 
 // ---------------------------------------------------------------- creatures
 
@@ -50,10 +27,6 @@ function face(x: number, y: number, apart: number, size: number, mouth = 'M-6 0q
     dot(x + apart * 1.62, y + 17 * size, 7.5 * size, 4.6 * size, '#ff8f86', 'opacity=".8"') +
     `<g transform="translate(${x} ${y + 17 * size}) scale(${size})">${line(mouth, INK, 3, 'stroke-linecap="round" stroke-linejoin="round"')}</g>`;
 }
-
-/** A thick line with an edge on both sides: handles, legs, threads. */
-const cord = (d: string, color: string, width: number, edge = 3) =>
-  `<g stroke-linecap="round" stroke-linejoin="round">${line(d, INK, width + edge * 2)}${line(d, color, width)}</g>`;
 
 /** A teapot that walks. Its middle is on 0 and it is about 180 wide. */
 function bulim({ id, golden }: Paint): string {
@@ -152,8 +125,6 @@ function relojim({ id, golden }: Paint): string {
     ${face(43, 18, 18, 0.95, 'M-8 0q8 9 16 0')}`;
 }
 
-/** What is on one side of the king is on the other too. */
-const twice = (inside: string) => `${inside}<g transform="scale(-1 1)">${inside}</g>`;
 /** A coat hanger of gold, standing on its bar. */
 const hanger = (x: number, y: number, size: number, turn = 0) =>
   at(x, y, cord('M0-12V-16C0-20 6-19 6-24C6-29-2-30-4-25', '#ffe08a', 3.4, 2.6) + cord('M-15 0L0-12L15 0z', '#f0b440', 4, 2.6), size, turn);
@@ -204,38 +175,9 @@ function rei({ id, golden }: Paint): string {
     ${line('M-34-73.5C-17-64 17-64 34-73.5M-32-58.5C-16-49.5 16-49.5 32-58.5', '#d98f1c', 2.6)}`;
 }
 
-// Placeholders for the new creatures until their drawings exist.
-const CREATURES: Record<EnemyKind, (paint: Paint) => string> = {
-  bulim, novelo, relojim, rei, valete: relojim, lebre: novelo, sopeira: bulim, marionete: rei,
-};
+const CREATURES: Record<EnemyKind, (paint: Paint) => string> = { bulim, novelo, relojim, rei, ...TORN };
 
 // ---------------------------------------------------------------- places
-
-const tuft = (x: number, y: number, size: number, color: string) =>
-  at(x, y, shape('M-9 0C-9-6-11-10-14-13C-8-12-6-8-4-4C-4-10-3-15 0-20C3-15 4-10 4-4C6-8 8-12 14-13C11-10 9-6 9 0z', color), size);
-const daisy = (x: number, y: number, size: number, petal = '#fffdf2', heart = '#ffc53d') =>
-  at(x, y, [0, 60, 120].map((turn) => dot(0, 0, 9, 3.5, petal, `transform="rotate(${turn})"`)).join('') + dot(0, 0, 3.4, 3.2, heart), size);
-const poppy = (x: number, y: number, size: number) =>
-  at(x, y, line('M0 0Q2 12-1 22', '#4f8a3a', 2.6) + shape('M0 3C-12 3-13-10-6-12Q0-15 6-12C13-10 12 3 0 3z', '#ee4b3a') +
-    shape('M0 3C-6-1-6-9 0-13C6-9 6-1 0 3z', '#ff7a5c') + dot(0, 1, 2.8, 2.2, '#5b1a1a'), size);
-const cloud = (x: number, y: number, size: number, color = '#fff', stitch = '#bfe3ea') =>
-  at(x, y, shape('M-34 8C-46 8-44-8-32-8C-30-22-10-24-4-13C4-22 22-18 20-6C34-8 36 8 24 8z', color, 'opacity=".95"') +
-    line('M-30 3H20', stitch, 2, 'stroke-dasharray="6 5"'), size);
-/** Four points of light. */
-const spark = (x: number, y: number, size: number, color = '#fffbe0') =>
-  at(x, y, shape('M0-10C1.4-2.4 2.4-1.4 10 0C2.4 1.4 1.4 2.4 0 10C-1.4 2.4-2.4 1.4-10 0C-2.4-1.4-1.4-2.4 0-10z', color), size);
-/** Rays of light that open from a point. */
-const rays = (x: number, y: number, count: number, reach: number, color: string, opacity: number) =>
-  `<path d="${Array.from({ length: count }, (_, i) => {
-    const [a, b] = [(i / count) * Math.PI * 2, ((i + 0.46) / count) * Math.PI * 2];
-    const end = (turn: number) => `${(x + Math.sin(turn) * reach).toFixed(1)} ${(y - Math.cos(turn) * reach).toFixed(1)}`;
-    return `M${x} ${y}L${end(a)}L${end(b)}z`;
-  }).join('')}" fill="${color}" opacity="${opacity}"/>`;
-const all = (color: string) => `<path d="M0 0H200V280H0z" fill="${color}"/>`;
-const hill = (d: string, fill: string, edge: string) => shape(`${d}V280H0z`, fill) + line(d, edge, 3, 'opacity=".8"');
-/** A curl of steam. */
-const steam = (x: number, y: number, size: number, turn = 0) =>
-  at(x, y, `<g opacity=".92" stroke-linecap="round">${line('M0 0C-12-8 10-16-1-26C-10-34 2-44 9-38C13-33 7-28 3-31', '#fff', 6)}</g>`, size, turn);
 
 /** The place of each common card: the meadow by day. */
 const DAY: Record<HordeKind, (id: string) => string> = {
@@ -260,9 +202,7 @@ const DAY: Record<HordeKind, (id: string) => string> = {
     ${line('M12 166H40M36 176H60M140 162H168M158 174H188', '#fff', 2.6, 'opacity=".85" stroke-linecap="round"')}
     ${line('M178 176C180 150 176 138 182 120M190 178C190 154 194 144 192 130', '#3f8436', 3)}${dot(182, 116, 4, 10, '#8a4f24')}${dot(192, 126, 3.6, 9, '#8a4f24')}
     ${hill('M0 184C50 174 140 196 200 180', `url(#${id}near)`, '#d3ec94')}${daisy(26, 146, 0.7, '#ffe3ee', '#e7669a')}${daisy(160, 143, 0.7, '#ffe3ee', '#e7669a')}`,
-  valete: (id) => DAY.relojim(id),
-  lebre: (id) => DAY.novelo(id),
-  sopeira: (id) => DAY.bulim(id),
+  ...TORN_DAY,
 };
 
 /** The place of each golden card: one great light behind the creature. */
@@ -312,10 +252,7 @@ const GREAT: Record<EnemyKind, (id: string) => string> = {
       ${inked(shape('M66 206H134L166 284H34z', '#b3213f'))}${line('M73 206L45 284M127 206L155 284', '#ffd76a', 3.4)}
       ${side}<g transform="translate(200 0) scale(-1 1)">${side}</g>`;
   },
-  valete: (id) => GREAT.relojim(id),
-  lebre: (id) => GREAT.novelo(id),
-  sopeira: (id) => GREAT.bulim(id),
-  marionete: (id) => GREAT.rei(id),
+  ...TORN_GREAT,
 };
 
 /** Where each creature stands on its card, and how large. */
@@ -324,39 +261,49 @@ const STAND: Record<EnemyKind, { day: [number, number, number]; great: [number, 
   novelo: { day: [98, 144, 1.02], great: [98, 176, 1.2] },
   relojim: { day: [103, 146, 0.88], great: [104, 180, 0.94] },
   rei: { day: [100, 154, 1], great: [100, 157, 0.96] },
-  valete: { day: [103, 146, 0.88], great: [104, 180, 0.94] },
-  lebre: { day: [98, 144, 1.02], great: [98, 176, 1.2] },
-  sopeira: { day: [101, 150, 0.88], great: [99, 178, 0.98] },
-  marionete: { day: [100, 154, 1], great: [100, 157, 0.96] },
+  ...TORN_STAND,
 };
+
+/** How far under its middle each one touches the ground. */
+const FEET: Record<EnemyKind, number> = { bulim: 56, novelo: 56, relojim: 56, rei: 82, ...TORN_FEET };
 
 /** The cloth of the frame, its shade and the stitches. */
 const CLOTH: Record<HordeKind, [string, string, string]> = {
   bulim: ['#2f9aa2', '#125463', '#ffeec8'],
   novelo: ['#e2617c', '#962a48', '#fff0dc'],
   relojim: ['#6a70cc', '#2f3180', '#ffdf8a'],
-  valete: ['#6a70cc', '#2f3180', '#ffdf8a'],
-  lebre: ['#e2617c', '#962a48', '#fff0dc'],
-  sopeira: ['#2f9aa2', '#125463', '#ffeec8'],
+  valete: ['#a8433f', '#521522', '#ffdf9e'],
+  lebre: ['#c98f45', '#74451c', '#fff0d0'],
+  sopeira: ['#8f62bd', '#44206c', '#f6e4ff'],
 };
 
-/** What is sewn on the label: a cup, a spool of thread, a cog. */
+/** What is sewn on the label: a cup, a spool of thread, a cog, a heart with a needle through it, a hook, a fork and a drop. */
 const EMBLEM: Record<HordeKind, string> = {
   bulim: `<path d="M-12-7H9C9 5 4 9-1.5 9S-12 5-12-7z"/><path d="M9-4C18-6 18 5 7 4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M-14 12H11" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>`,
   novelo: `<path d="M-11-14H11V-9H-11zM-11 9H11V14H-11z"/><path d="M-7-7H7V7H-7z"/><path d="M-7-3.500L7-6M-7 1.500L7-1M-7 6L7 4" stroke="${LINEN}" stroke-width="1.8"/><path d="M7 4C16 6 22-2 17-7C13-10 11-3 17 0" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>`,
   relojim: `<path fill-rule="evenodd" d="M-3-14H3L4-9L8-12L12-8L9-4L14-3V3L9 4L12 8L8 12L4 9L3 14H-3L-4 9L-8 12L-12 8L-9 4L-14 3V-3L-9-4L-12-8L-8-12L-4-9zM0-5A5 5 0 1 0 0 5A5 5 0 1 0 0-5z"/>`,
-  valete: '',
-  lebre: '',
-  sopeira: '',
+  valete: `<path d="M0 13C-19 1-14-13-5-11C-2-10 0-8 0-6C0-8 2-10 5-11C14-13 19 1 0 13z"/><path d="M-20 9L20-9" stroke="${LINEN}" stroke-width="6"/><path d="M-20 9L20-9M14-10L20-9L17-4" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"/>`,
+  lebre: `<path d="M-15-10H1C15-10 17 11 2 11C-6 11-8 4-5 0" fill="none" stroke="currentColor" stroke-width="4.600" stroke-linecap="round"/><path d="M-9 5L-5-2L0 4z"/><circle cx="-17" cy="-10" r="4.500"/>`,
+  sopeira: `<path d="M-18-3H-3C1-3 2-10 6-10H17V-6.500H8V-3.200H17V0H8V3.200H17V6.500H6C2 6.500 1 0-3 0H-18z" transform="translate(4 1)"/><path d="M-17 13C-22 13-21 7-17 3C-13 7-12 13-17 13z" transform="translate(-3 -1)"/>`,
 };
 
-/** And on the one of the king, a crown of hangers. */
-const CREST = `<path d="M-18 11H18V6H-18z"/><path d="M-20-6L-10 0L0-7L10 0L20-6L17 3H-17z"/><path d="M-19-6C-19-9-14-9-14-12C-14-15-19-15-20-13M0-7V-9C0-12 5-12 5-15C5-19-2-19-3-16M19-6C19-9 24-9 24-12C24-15 19-15 18-13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>`;
+/** What is around each boss, who is at its feet, and what the label has: a crown of hangers, or the cross that threads hang from. */
+type Court = { velvet: string[]; gem: string; trim: string; label: string; paper: [string, string, string]; at: [HordeKind, number, number, number][]; crest: string };
+const COURTS: Record<BossKind, Court> = {
+  rei: {
+    velvet: ['#d8324f', '#8e1836', '#4f0d28'], gem: '#23a3a6', trim: '#6b4a3a', label: '#7c1431', paper: ['#c4566c', '#7a2440', '#430f24'],
+    at: [['bulim', 42, 230, 0.27], ['novelo', 160, 229, 0.34]],
+    crest: `<path d="M-18 11H18V6H-18z"/><path d="M-20-6L-10 0L0-7L10 0L20-6L17 3H-17z"/><path d="M-19-6C-19-9-14-9-14-12C-14-15-19-15-20-13M0-7V-9C0-12 5-12 5-15C5-19-2-19-3-16M19-6C19-9 24-9 24-12C24-15 19-15 18-13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>`,
+  },
+  marionete: {
+    velvet: ['#7a4a96', '#3d2058', '#1a0b2a'], gem: '#ffae2e', trim: '#8f6fa6', label: '#3d1a52', paper: ['#8f70a6', '#472a60', '#1f0d30'],
+    at: [['valete', 43, 222, 0.27], ['lebre', 158, 223, 0.25]],
+    crest: `<path d="M-21-7L-19-11L21 5L19 9zM-21 5L-19 9L21-7L19-11z"/><path d="M-19-7V9M-7-3V11M7-3V11M19-7V9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="-19" cy="9" r="2.500"/><circle cx="-7" cy="11" r="2.500"/><circle cx="7" cy="11" r="2.500"/><circle cx="19" cy="9" r="2.500"/>`,
+  },
+};
 
 const box = (inset: number, radius: number, more: string) =>
   `<rect x="${inset}" y="${inset}" width="${200 - inset * 2}" height="${280 - inset * 2}" rx="${radius}" ${more}/>`;
-const shadow = (x: number, y: number, size: number) => dot(x, y, 74 * size, 13 * size, '#0c2b22', 'opacity=".32"');
-
 function common(from: HordeKind, id: string): string {
   const [cloth, shade, thread] = CLOTH[from];
   const [x, y, size] = STAND[from].day;
@@ -366,7 +313,7 @@ function common(from: HordeKind, id: string): string {
   return `<defs>${linear(`${id}cloth`, [cloth, shade])}<clipPath id="${id}window">${window}/></clipPath></defs>
     ${box(3, 17, `fill="url(#${id}cloth)" stroke="${INK}" stroke-width="5"`)}
     ${box(10.5, 12, `fill="none" stroke="${thread}" stroke-width="2.6" stroke-dasharray="9 6"`)}
-    <g clip-path="url(#${id}window)">${DAY[from](id)}${shadow(x, y + 56 * size, size)}</g>
+    <g clip-path="url(#${id}window)">${DAY[from](id)}${shadow(x, y + FEET[from] * size, size)}</g>
     ${window} fill="none" stroke="${INK}" stroke-width="9"/>${window} fill="none" stroke="${LINEN}" stroke-width="5.5"/>
     ${inked(shape('M30 230L18 222V252L30 246zM170 230L182 222V252L170 246z', '#e9cf9c') + `<rect x="28" y="221" width="144" height="38" rx="7" fill="${LINEN}"/>`)}
     ${line('M36 228H164M36 252H164', cloth, 2, 'stroke-dasharray="6 5"')}
@@ -383,7 +330,7 @@ function golden(from: HordeKind, id: string): string {
     at(cx, cy, inked([12, 78, 45].map((way) => dot(19, 0, 15, 6.5, `url(#${id}gold)`, `transform="rotate(${way})"`)).join('') + '<circle r="9.5" fill="#ff8f6b"/>', 2.4) +
       dot(-2.5, -3, 3, 2.4, '#fff', 'opacity=".85"'), 1, turn);
   return `<defs>${linear(`${id}gold`, ['#fff6bd', '#f7bd3a', '#c77d16', '#ffe58a', '#b86a10'], false)}<clipPath id="${id}window">${box(8, 14, '')}</clipPath></defs>
-    <g clip-path="url(#${id}window)">${GREAT[from](id)}${shadow(x, y + 56 * size, size)}</g>
+    <g clip-path="url(#${id}window)">${GREAT[from](id)}${shadow(x, y + FEET[from] * size, size)}</g>
     ${box(7.5, 15, `fill="none" stroke="${INK}" stroke-width="15"`)}${box(7.5, 15, `fill="none" stroke="url(#${id}gold)" stroke-width="10"`)}
     ${box(7.5, 15, 'fill="none" stroke="#fffbe0" stroke-width="2.2" stroke-dasharray="3 7" stroke-linecap="round"')}
     ${corner(12, 12, 0)}${corner(188, 12, 90)}${corner(188, 268, 180)}${corner(12, 268, 270)}
@@ -391,38 +338,39 @@ function golden(from: HordeKind, id: string): string {
     ${spark(166, 116, 1.3)}${spark(34, 160, 0.8)}${spark(176, 158, 0.6)}${spark(120, 34, 0.6)}`;
 }
 
-/** The card of the king. */
-function royal(id: string): string {
-  const [x, y, size] = STAND.rei.great;
+/** The card of a boss. */
+function royal(from: BossKind, id: string): string {
+  const { velvet, gem, trim, label, at: court, crest } = COURTS[from];
+  const [x, y, size] = STAND[from].great;
   const gold = `url(#${id}gold)`;
-  // The small dark tails of the ermine, all around.
+  // The small dark tails of the ermine, or the stitches of a lace, all around.
   const tails = [...Array.from({ length: 8 }, (_, i) => [[37 + i * 18, 17.5], [37 + i * 18, 262.5]]), ...Array.from({ length: 12 }, (_, i) => [[17.5, 41 + i * 18], [182.5, 41 + i * 18]])]
     .flat().map(([tx, ty]) => `M${tx} ${ty - 1.6}v3.2`).join('');
   const corner = (cx: number, cy: number, turn: number) =>
-    at(cx, cy, inked([0, 90, 22, 68].map((way) => dot(17, 0, 13, 5.5, gold, `transform="rotate(${way})"`)).join('') + dot(20, 0, 15, 7.5, gold, 'transform="rotate(45)"') + '<circle r="10.5" fill="#23a3a6"/>', 2.4) +
+    at(cx, cy, inked([0, 90, 22, 68].map((way) => dot(17, 0, 13, 5.5, gold, `transform="rotate(${way})"`)).join('') + dot(20, 0, 15, 7.5, gold, 'transform="rotate(45)"') + `<circle r="10.5" fill="${gem}"/>`, 2.4) +
       dot(-3, -3.5, 3.4, 2.6, '#fff', 'opacity=".9"'), 1, turn);
-  const court = (kind: HordeKind, cx: number, cy: number, tall: number) => shadow(cx, cy + 52 * tall, tall * 0.8) + at(cx, cy, CREATURES[kind]({ id: `${id}${kind}`, golden: false }), tall);
-  return `<defs>${linear(`${id}gold`, ['#fff6bd', '#f7bd3a', '#c77d16', '#ffe58a', '#b86a10'], false)}${linear(`${id}cloth`, ['#d8324f', '#8e1836', '#4f0d28'])}<clipPath id="${id}window">${box(17.5, 9, '')}</clipPath></defs>
+  const small = ([kind, cx, cy, tall]: Court['at'][number]) => shadow(cx, cy + (FEET[kind] - 4) * tall, tall * 0.8) + at(cx, cy, CREATURES[kind]({ id: `${id}${kind}`, golden: false }), tall);
+  return `<defs>${linear(`${id}gold`, ['#fff6bd', '#f7bd3a', '#c77d16', '#ffe58a', '#b86a10'], false)}${linear(`${id}cloth`, velvet)}<clipPath id="${id}window">${box(17.5, 9, '')}</clipPath></defs>
     ${box(3, 17, `fill="url(#${id}cloth)" stroke="${INK}" stroke-width="5"`)}${box(8.5, 13, `fill="none" stroke="${gold}" stroke-width="3" stroke-dasharray="1 6" stroke-linecap="round"`)}
-    <g clip-path="url(#${id}window)">${GREAT.rei(id)}${shadow(x, y + 82 * size, size)}</g>
+    <g clip-path="url(#${id}window)">${GREAT[from](id)}${shadow(x, y + FEET[from] * size, size)}</g>
     ${box(17.5, 9, `fill="none" stroke="${INK}" stroke-width="14"`)}${box(17.5, 9, `fill="none" stroke="${gold}" stroke-width="10.5"`)}${box(17.5, 9, 'fill="none" stroke="#fff6e2" stroke-width="7"')}
-    ${line(tails, '#6b4a3a', 2.6, 'stroke-linecap="round"')}
+    ${line(tails, trim, 2.6, 'stroke-linecap="round"')}
     ${corner(14, 14, 0)}${corner(186, 14, 90)}${corner(186, 266, 180)}${corner(14, 266, 270)}
-    ${at(x, y, CREATURES.rei({ id, golden: true }), size)}
-    ${court('bulim', 42, 230, 0.27)}${court('novelo', 160, 229, 0.34)}
+    ${at(x, y, CREATURES[from]({ id, golden: true }), size)}
+    ${court.map(small).join('')}
     ${inked(shape('M58 246L46 259L58 272H142L154 259L142 246z', gold))}${line('M62 250.5H138M62 267.5H138', '#fffbe0', 1.6, 'stroke-dasharray="3 4" stroke-linecap="round"')}
-    <g transform="translate(100 260.5) scale(.86)" fill="#7c1431" color="#7c1431">${CREST}</g>${spark(66, 259, 0.7, '#7c1431')}${spark(134, 259, 0.7, '#7c1431')}
+    <g transform="translate(100 260.5) scale(.86)" fill="${label}" color="${label}">${crest}</g>${spark(66, 259, 0.7, label)}${spark(134, 259, 0.7, label)}
     ${spark(166, 62, 1.3)}${spark(36, 84, 0.8)}${spark(152, 34, 0.7)}${spark(52, 38, 0.6)}`;
 }
 
 /** A pattern on brown paper: the creature is still to be sewn. */
 function missing(from: EnemyKind, rare: boolean, id: string): string {
   const [x, y, size] = STAND[from].day;
-  const king = from === 'rei';
+  const [pale, deep, body] = isBoss(from) ? COURTS[from as BossKind].paper : rare ? ['#d9a95c', '#a8742f', '#5a3820'] : ['#d3a875', '#a67a4c', '#5a3820'];
   const chalk = rare ? '#ffdf7a' : '#fff4dc';
   const marks = Array.from({ length: 12 }, (_, i) => `M10 ${26 + i * 20.5}h${i % 2 ? 6 : 11}`).join('');
-  return `<defs>${linear(`${id}paper`, king ? ['#c4566c', '#7a2440'] : rare ? ['#d9a95c', '#a8742f'] : ['#d3a875', '#a67a4c'])}
-      <filter id="${id}cut" x="-10%" y="-10%" width="120%" height="120%"><feMorphology in="SourceAlpha" operator="dilate" radius="3.2" result="wide"/><feFlood flood-color="${chalk}"/><feComposite in2="wide" operator="in" result="edge"/><feFlood flood-color="${king ? '#430f24' : '#5a3820'}"/><feComposite in2="SourceAlpha" operator="in" result="body"/><feMerge><feMergeNode in="edge"/><feMergeNode in="body"/></feMerge></filter></defs>
+  return `<defs>${linear(`${id}paper`, [pale, deep])}
+      <filter id="${id}cut" x="-10%" y="-10%" width="120%" height="120%"><feMorphology in="SourceAlpha" operator="dilate" radius="3.2" result="wide"/><feFlood flood-color="${chalk}"/><feComposite in2="wide" operator="in" result="edge"/><feFlood flood-color="${body}"/><feComposite in2="SourceAlpha" operator="in" result="body"/><feMerge><feMergeNode in="edge"/><feMergeNode in="body"/></feMerge></filter></defs>
     ${box(3, 17, `fill="url(#${id}paper)" stroke="${INK}" stroke-width="5"`)}
     ${line('M20 60C70 40 130 96 184 52M20 226C80 206 120 246 184 214M44 12V268M156 12V268', chalk, 1.6, 'opacity=".35" stroke-dasharray="7 6"')}
     ${line(marks, chalk, 2, 'opacity=".55"')}${box(10.5, 12, `fill="none" stroke="${chalk}" stroke-width="2.2" stroke-dasharray="9 6" opacity=".7"`)}
@@ -437,12 +385,12 @@ let drawings = 0;
 export function cardArt(card: CardId, found: boolean): string {
   const { from, golden: rare } = CARDS[card];
   const id = `card${++drawings}`;
-  const picture = !found ? missing(from, rare, id) : isBoss(from) ? royal(id) : rare ? golden(from as HordeKind, id) : common(from as HordeKind, id);
+  const picture = !found ? missing(from, rare, id) : isBoss(from) ? royal(from as BossKind, id) : rare ? golden(from as HordeKind, id) : common(from as HordeKind, id);
   return `<svg xmlns="http://www.w3.org/2000/svg" class="card-art" viewBox="0 0 200 280" aria-hidden="true">${picture}</svg>`;
 }
 
 /** Where the face of each creature is, from its middle, and how much of it a small picture shows. */
-const CLOSE_UP: Record<EnemyKind, [number, number, number]> = { bulim: [0, -4, 62], novelo: [4, -8, 60], relojim: [22, -4, 68], rei: [0, -40, 68], valete: [22, -4, 68], lebre: [4, -8, 60], sopeira: [0, -4, 62], marionete: [0, -40, 68] };
+const CLOSE_UP: Record<EnemyKind, [number, number, number]> = { bulim: [0, -4, 62], novelo: [4, -8, 60], relojim: [22, -4, 68], rei: [0, -40, 68], valete: [0, -20, 62], lebre: [0, -16, 62], sopeira: [0, -26, 72], marionete: [2, -72, 50] };
 
 /** The creature of a card alone, on a square, for the small places of the interface. */
 export function cardFace(card: CardId): string {
