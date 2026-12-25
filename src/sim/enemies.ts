@@ -6,6 +6,7 @@ import {
   CONTACT_COOLDOWN,
   ENEMIES,
   ENEMY_HP_GROWTH_PER_MINUTE,
+  hardness,
   HERO,
   HERO_RADIUS,
   HIS_LANE,
@@ -46,12 +47,12 @@ const grid = new Grid();
 
 /** Creatures per second at time t. */
 export function spawnRate(t: number): number {
-  return SPAWN.baseRate + (SPAWN.ratePerMinute * t) / 60;
+  return SPAWN.baseRate + (SPAWN.ratePerMinute * hardness(t)) / 60;
 }
 
 export function enemyHp(kind: EnemyKind, t: number): number {
   if (isBoss(kind)) return ENEMIES[kind].hp;
-  return Math.round(ENEMIES[kind].hp * ENEMY_HP_GROWTH_PER_MINUTE ** (t / 60));
+  return Math.round(ENEMIES[kind].hp * ENEMY_HP_GROWTH_PER_MINUTE ** (hardness(t) / 60));
 }
 
 export function spawnEnemy(w: World, kind: EnemyKind, pos: Vec): Enemy {
@@ -147,7 +148,7 @@ function spawnOwnPace(w: World): void {
   for (const kind of ['valete', 'lebre', 'sopeira'] as const) {
     if (w.time < w.next[kind]) continue;
     const { every, faster, least, most } = SPECIAL[kind];
-    const minutes = (w.time - ENEMIES[kind].unlockAt) / 60;
+    const minutes = (hardness(w.time) - ENEMIES[kind].unlockAt) / 60;
     w.next[kind] = w.time + Math.max(least, every - faster * minutes) / pace(w);
     const alive = w.enemies.reduce((n, e) => n + (e.kind === kind ? 1 : 0), 0);
     const size = kind === 'valete' ? VALETE.row : 1;
@@ -186,7 +187,7 @@ function setPhase(e: Enemy, phase: Enemy['phase'], time: number): void {
 
 /** What a blow of this creature takes. */
 const grown = (w: World) =>
-  1 + HORDE_DAMAGE_GROWTH.perMinute * Math.max(0, (w.time - HORDE_DAMAGE_GROWTH.from) / 60);
+  1 + HORDE_DAMAGE_GROWTH.perMinute * Math.max(0, (hardness(w.time) - HORDE_DAMAGE_GROWTH.from) / 60);
 const blow = (w: World, e: Enemy, damage: number) => damage * grown(w) * (e.champion ? CHAMPION.damage : 1);
 
 /** Says in an event that this is a boss that came back. */

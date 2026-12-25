@@ -112,9 +112,9 @@ describe('ranking de tempo', () => {
     expect(save.addRun(run({ time: 10 }))).toMatchObject({ overall: 0, ofClass: 0 });
   });
 
-  it('uma vitória vale 10 minutos, mesmo que o passo tenha passado um pouco', () => {
+  it('uma vitória vale 15 minutos, mesmo que o passo tenha passado um pouco', () => {
     const save = createSave();
-    expect(save.addRun(run({ time: 600.01 })).run.time).toBe(600);
+    expect(save.addRun(run({ time: 900.01 })).run.time).toBe(900);
   });
 
   it('um save antigo continua com as cartas e ganha o ranking vazio', () => {

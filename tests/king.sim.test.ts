@@ -421,7 +421,7 @@ describe('o fim do Rei', () => {
       run(w, 0.5);
       expect(w.hangers.length).toBeGreaterThan(0);
       if (end === 'lost') w.player.hp = 0;
-      else w.time = 600;
+      else w.time = MATCH_DURATION;
       step(w, still, STEP);
       expect(w.status).toBe(end);
       expect(w.hangers).toEqual([]);

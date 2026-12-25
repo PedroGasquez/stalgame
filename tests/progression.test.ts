@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { hitEnemy } from '../src/sim/combat';
 import { spawnEnemy } from '../src/sim/enemies';
 import { dropItem, updateDrops } from '../src/sim/drops';
-import { CLASSES, LEVELING } from '../src/sim/data';
+import { CLASSES, LEVELING, MATCH_DURATION } from '../src/sim/data';
 import { baseXpToNext, choose, classXpToNext, gainXp } from '../src/sim/progression';
 import type { ClassId, SkillId, Stat, World } from '../src/sim/types';
 import { createWorld, step } from '../src/sim/world';
@@ -409,7 +409,7 @@ describe('XP na partida', () => {
 
   it('subir de nível no último passo não impede a vitória', () => {
     const w = createWorld(1);
-    w.time = 599.999;
+    w.time = MATCH_DURATION - 0.001;
     w.player.baseXp = 24;
     dropItem(w, 'xp', 3, { x: 0, z: 0 });
     step(w, { move: { x: 0, z: 0 }, cast: [false, false] }, 1 / 60);

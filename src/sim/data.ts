@@ -15,7 +15,7 @@ export const HERO = {
 export const ARENA_RADIUS = 60;
 
 /** Seconds a match lasts. */
-export const MATCH_DURATION = 600;
+export const MATCH_DURATION = 900;
 
 /** Body radius of the hero, used for contact with creatures. */
 export const HERO_RADIUS = 0.5;
@@ -173,6 +173,14 @@ export const KING = {
   reward: { sucata: 40, piles: 10, cardChance: 0.2, after: 1.3, cardAt: 3.2, cardWait: 0.6 },
 };
 
+/**
+ * The horde gets harder with the clock of the match until `from`, and from then on at this share of that pace: in
+ * its life, its blows, its number and how often the ones with a pace of their own come.
+ */
+export const LATE = { from: 480, pace: 0.42 };
+/** The time that says how hard the horde is, at time t of the match. */
+export const hardness = (t: number) => (t <= LATE.from ? t : LATE.from + (t - LATE.from) * LATE.pace);
+
 /** The blows of the horde grow by this share every minute from `from` on: the start stays gentle. */
 export const HORDE_DAMAGE_GROWTH = { from: 240, perMinute: 0.31 };
 
@@ -227,7 +235,7 @@ export const CLASSES: Record<ClassId, ClassData> = {
   espadachim: {
     stat: 'forca',
     attack: { range: 3, mult: 1.4, arc: 2.4 },
-    damageTaken: 0.4,
+    damageTaken: 0.45,
     autos: ['redemoinho', 'corteDeVento'],
     buttons: ['pancada', 'muralha'],
   },
