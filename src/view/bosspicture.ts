@@ -15,6 +15,24 @@ const PATIENCE = 3;
 export type Renderer = { initTexture(texture: THREE.Texture): void; getContext?(): { getContextAttributes(): WebGLContextAttributes | null } };
 export type Load<Name extends string> = (name: Name) => Promise<SheetArt>;
 
+/** How a boss that came back is told from the one it was: its size next to it, and the light on it. */
+export type Look = { size: number; tint: THREE.Color };
+export const WHOLE: Look = { size: 1, tint: new THREE.Color(1, 1, 1) };
+
+/** The pictures of a boss are read once, for it and for what it comes back as. One that failed is asked for again. */
+export function once<Name extends string>(load: Load<Name>): Load<Name> {
+  const read = new Map<Name, Promise<SheetArt>>();
+  return (name) => {
+    let art = read.get(name);
+    if (!art) {
+      art = load(name);
+      read.set(name, art);
+      art.catch(() => read.delete(name));
+    }
+    return art;
+  };
+}
+
 /** The pictures of a boss take some 30 MB of the graphics card, so they are there only while it is needed. */
 export class Pictures<Name extends string> {
   readonly textures: Partial<Record<Name, THREE.Texture>> = {};
@@ -97,6 +115,7 @@ const vertexOf = ({ floor, height, weigh, vertex }: Bend<Record<string, THREE.IU
   uniform vec3 pullX, pullY; // where each point of the picture goes
   uniform vec2 late;         // how far the top still has to go
   uniform float closer;
+  uniform float size;        // how big it is, next to the boss itself
   varying vec2 vUv;
   ${vertex?.head ?? ''}
   #include <fog_pars_vertex>
@@ -107,6 +126,7 @@ const vertexOf = ({ floor, height, weigh, vertex }: Bend<Record<string, THREE.IU
     vec2 at = vec2(dot(pullX, p), dot(pullY, p));
     float high = clamp((p.y - ${floor.toFixed(2)}) / ${height.toFixed(2)}, 0.0, 1.1);
     at += late * ${weigh};
+    at *= size;
     vec4 mvPosition = viewMatrix * vec4(ground, 1.0);
     mvPosition.xy += at;
     gl_Position = projectionMatrix * mvPosition;
@@ -171,6 +191,7 @@ export function pictureMesh<Uniforms extends Record<string, THREE.IUniform>>(sce
     pullY: { value: new THREE.Vector3() },
     late: { value: new THREE.Vector2() },
     closer: { value: CLOSER },
+    size: { value: 1 },
     ...bend.uniforms!,
   };
   const material = new THREE.ShaderMaterial({

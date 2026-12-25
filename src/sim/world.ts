@@ -65,6 +65,7 @@ export function createWorld(seed: number, cards: CardId[] = [], gear?: Gear): Wo
     puddleTimer: 0,
     streak: { count: 0, tier: 0, left: 0, xpRest: 0 },
     next: { valete: ENEMIES.valete.unlockAt, lebre: ENEMIES.lebre.unlockAt, sopeira: ENEMIES.sopeira.unlockAt, champion: CHAMPION.first, magnet: MAGNET.gap.from },
+    returns: { fiapoDesfiada: null, reiDesmontado: null },
     champions: 0,
     push: null,
     herGrace: 0,

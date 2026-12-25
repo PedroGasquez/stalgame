@@ -166,9 +166,12 @@ describe('cada criatura nova se desfaz à sua maneira', () => {
 
   it('os pedaços caem, ficam um instante no chão e somem', () => {
     left('sopeira', 1);
+    // At any single moment all of them may be in the middle of a bounce.
     let lowest = Infinity;
-    for (let t = 0; t < 0.8; t += 1 / 60) draw(1 / 60);
-    for (const { y } of marked) lowest = Math.min(lowest, y);
+    for (let t = 0; t < 0.8; t += 1 / 60) {
+      draw(1 / 60);
+      for (const { y } of marked) lowest = Math.min(lowest, y);
+    }
     expect(lowest).toBeCloseTo(0.07, 1);
     for (let t = 0; t < 2; t += 1 / 60) draw(1 / 60);
     expect(marked).toEqual([]);

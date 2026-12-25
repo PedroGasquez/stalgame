@@ -1,6 +1,6 @@
 // Every balance number of the game lives in this file.
 import type {
-  BossKind, ButtonSkillId, CardEffect, CardId, ClassId, EnemyKind, HordeKind, ItemEffect, ItemId, ItemPlace, SkillId, Stat,
+  BossKind, ButtonSkillId, CardEffect, CardId, CardSource, ClassId, EchoKind, EnemyKind, HordeKind, ItemEffect, ItemId, ItemPlace, SkillId, Stat,
 } from './types';
 
 export const HERO = {
@@ -33,6 +33,9 @@ export const ENEMIES = {
   rei: { hp: 125000, speed: 2.2, damage: 12, xp: 400, radius: 1.7, unlockAt: Infinity, rest: 0, dash: 0 },
   // The same for Dona Fiapo; the rest of her is in PUPPET, her blows too.
   marionete: { hp: 83000, speed: 2.6, damage: 0, xp: 200, radius: 1.3, unlockAt: Infinity, rest: 0, dash: 0 },
+  // The two of them once beaten: they come by ECHO, and their life grows with time like that of the horde.
+  fiapoDesfiada: { hp: 800, speed: 2.5, damage: 6, xp: 60, radius: 0.8, unlockAt: Infinity, rest: 0, dash: 0 },
+  reiDesmontado: { hp: 750, speed: 2.3, damage: 6, xp: 90, radius: 1, unlockAt: Infinity, rest: 0, dash: 0 },
 };
 
 /** Valete Rasgado: a row of them marches together, stops, aims (the lane is on the floor) and dashes. */
@@ -78,6 +81,21 @@ export const SOPEIRA = {
 };
 
 export const PUDDLE = { radius: 2.2, time: 4.6, arm: 0.6, damage: 11, every: 0.5, most: 24 };
+
+/** A beaten boss that comes back, one of each at a time. Its blows grow with time like those of the horde. */
+export const ECHO = {
+  /** Its size next to the boss it was. */
+  size: 0.6,
+  /** Seconds from the defeat of the boss to its first return, and from each fall to the next. */
+  first: 20, again: 22,
+  /** What it leaves, in piles, always with a potion, and the chance of the card of the boss. */
+  sucata: 10, piles: 5, cardChance: 0.02,
+};
+
+/** Dona Fiapo's fall onto a shadow, that she keeps. Same meanings as in LEBRE. */
+const HER_LEAP = { range: 10, warn: 1.2, flight: 0.42, radius: 2.3, damage: 14, lead: 0.5, rest: 1.6, pause: 2.6 };
+/** The Rei's charge, that he keeps. Same meanings as in VALETE; pause: seconds of walking between two charges. */
+export const HIS_LANE = { at: 8, aim: 1, length: 12, width: 2.2, dashSpeed: 16, damage: 14, rest: 1.8, pause: 2.6 };
 
 /** A crowned creature, every so often. */
 export const CHAMPION = {
@@ -372,7 +390,7 @@ export const FORGE = {
 /** Retalhos given for a spare card. */
 export const SCRAP = { common: 1, golden: 5, rei: 10, marionete: 10 };
 
-export const CARDS: Record<CardId, { from: EnemyKind; golden: boolean; effect: CardEffect }> = {
+export const CARDS: Record<CardId, { from: CardSource; golden: boolean; effect: CardEffect }> = {
   bulim: { from: 'bulim', golden: false, effect: { maxHp: 30 } },
   bulimDourado: { from: 'bulim', golden: true, effect: { lifeOnKill: 0.125 } },
   novelo: { from: 'novelo', golden: false, effect: { moveSpeed: 0.08 } },
@@ -485,6 +503,11 @@ export const CASTING = {
 };
 
 export const isBoss = (kind: EnemyKind): kind is BossKind => kind === 'rei' || kind === 'marionete';
+
+export const isEcho = (kind: EnemyKind): kind is EchoKind => kind === 'fiapoDesfiada' || kind === 'reiDesmontado';
+/** How a creature that leaps does it, and how one that dashes does. */
+export const leapOf = (kind: EnemyKind) => (kind === 'fiapoDesfiada' ? HER_LEAP : LEBRE);
+export const laneOf = (kind: EnemyKind) => (kind === 'reiDesmontado' ? HIS_LANE : VALETE);
 
 /** The body of a creature: a champion is bigger. */
 export const radiusOf = ({ kind, champion }: { kind: EnemyKind; champion?: boolean }): number =>

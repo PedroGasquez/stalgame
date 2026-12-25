@@ -178,7 +178,14 @@ export type Player = {
 export type HordeKind = 'bulim' | 'novelo' | 'relojim' | 'valete' | 'lebre' | 'sopeira';
 /** The bosses, each one per match and moved by its own rules: marionete is Dona Fiapo, rei the Rei Guarda-Roupa. */
 export type BossKind = 'rei' | 'marionete';
-export type EnemyKind = HordeKind | BossKind;
+/**
+ * What a beaten boss comes back as in the same match: smaller, weaker, with one of its blows, and again each time it
+ * falls. fiapoDesfiada leaps like a lebre; reiDesmontado charges along a lane like a valete.
+ */
+export type EchoKind = 'fiapoDesfiada' | 'reiDesmontado';
+/** The ones that have cards. */
+export type CardSource = HordeKind | BossKind;
+export type EnemyKind = CardSource | EchoKind;
 
 /**
  * What a creature of the horde with a move of its own is doing; the others stay in 'anda'.
@@ -327,13 +334,15 @@ export type GameEvent =
   /** A parcel with a golden ribbon fell: takes of its items will be taken. */
   | { type: 'luckyParcel'; pos: Vec; takes: number }
   /** A valete stops and aims: the lane, from pos along dir, is on the ground for time seconds. One per valete. */
-  | { type: 'lanceAim'; enemyId: number; row: number; pos: Vec; dir: Vec; length: number; width: number; time: number }
-  | { type: 'lanceDash'; enemyId: number; row: number; pos: Vec; dir: Vec; length: number; time: number }
+  | { type: 'lanceAim'; enemyId: number; row: number; pos: Vec; dir: Vec; length: number; width: number; time: number; echo?: EchoKind }
+  | { type: 'lanceDash'; enemyId: number; row: number; pos: Vec; dir: Vec; length: number; time: number; echo?: EchoKind }
   /** A lebre crouches: it lands on the circle at pos in time seconds. */
-  | { type: 'leapAim'; enemyId: number; pos: Vec; from: Vec; radius: number; time: number }
-  | { type: 'leapLand'; enemyId: number; pos: Vec; radius: number }
+  | { type: 'leapAim'; enemyId: number; pos: Vec; from: Vec; radius: number; time: number; echo?: EchoKind }
+  | { type: 'leapLand'; enemyId: number; pos: Vec; radius: number; echo?: EchoKind }
   /** A puddle of the Sopeira, on the floor for time seconds. */
   | { type: 'puddle'; id: number; pos: Vec; radius: number; time: number }
+  /** A beaten boss is back, small. */
+  | { type: 'echoSpawn'; enemyId: number; kind: EchoKind; pos: Vec }
   | { type: 'championSpawn'; enemyId: number; kind: HordeKind; pos: Vec }
   | { type: 'championDown'; kind: HordeKind; pos: Vec }
   /** Dona Fiapo comes down at pos in time seconds. */
@@ -439,6 +448,8 @@ export type World = {
   streak: Streak;
   /** The times of the next row of valetes, lebre, sopeira, champion and golden magnet. */
   next: { valete: number; lebre: number; sopeira: number; champion: number; magnet: number };
+  /** When each beaten boss comes back. Null while it is not beaten, or is already back. */
+  returns: Record<EchoKind, number | null>;
   /** Champions fallen. */
   champions: number;
   /** The push of a level up in progress, or about to start. */

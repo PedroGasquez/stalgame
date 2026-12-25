@@ -96,7 +96,7 @@ const risen = (age: number) => 0.3 * clamp01(age / 0.05) + 72 * Math.max(0, age)
 /** Height from which she still falls, that many seconds before the ground. */
 export const falls = (left: number) => UNSEEN * (1 - (1 - clamp01(left / PLUNGE)) ** 2);
 /** What is left of the spring of something that was just stopped, going from 1 through 0 and back. */
-const settle = (age: number, beat: number, damp: number) => Math.exp(-age * damp) * Math.cos(age * beat);
+const settle = (age: number, beat: number, damp: number) => (age === Infinity ? 0 : Math.exp(-age * damp) * Math.cos(age * beat));
 
 export function puppetAct(pose: PuppetPose): PuppetAct {
   const { move, age, time, walked, rage, fallen, steady } = pose;

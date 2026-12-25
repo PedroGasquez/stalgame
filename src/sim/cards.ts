@@ -1,5 +1,5 @@
 import { CARDS } from './data';
-import type { CardEffect, CardId, EnemyKind, Player, World } from './types';
+import type { CardEffect, CardId, CardSource, Player, World } from './types';
 
 /** What the equipped cards add to one effect. */
 export function cardBonus({ cards }: Player, effect: keyof CardEffect): number {
@@ -8,7 +8,7 @@ export function cardBonus({ cards }: Player, effect: keyof CardEffect): number {
   return sum;
 }
 
-export function cardOf(kind: EnemyKind, golden: boolean): CardId {
+export function cardOf(kind: CardSource, golden: boolean): CardId {
   return (Object.keys(CARDS) as CardId[]).find((id) => CARDS[id].from === kind && CARDS[id].golden === golden)!;
 }
 

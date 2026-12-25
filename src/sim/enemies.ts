@@ -8,9 +8,13 @@ import {
   ENEMY_HP_GROWTH_PER_MINUTE,
   HERO,
   HERO_RADIUS,
+  HIS_LANE,
   HORDE_DAMAGE_GROWTH,
   isBoss,
+  isEcho,
   KING,
+  laneOf,
+  leapOf,
   LEBRE,
   LEVEL_PUSH,
   PUDDLE,
@@ -21,13 +25,14 @@ import {
   VALETE,
 } from './data';
 import { Grid } from './grid';
-import type { Enemy, EnemyKind, HordeKind, Vec, World } from './types';
+import type { EchoKind, Enemy, EnemyKind, HordeKind, Vec, World } from './types';
 
 /** The ones that come by the spawn rate. */
 const KINDS: HordeKind[] = ['bulim', 'novelo', 'relojim'];
 /** Those with a move of their own come each at its own pace. */
 const SPECIAL = { valete: VALETE, lebre: LEBRE, sopeira: SOPEIRA };
 const ALL_KINDS: HordeKind[] = [...KINDS, 'valete', 'lebre', 'sopeira'];
+const ECHOES: EchoKind[] = ['fiapoDesfiada', 'reiDesmontado'];
 const MAX_RADIUS = Math.max(...ALL_KINDS.map((k) => ENEMIES[k].radius)) * CHAMPION.size;
 /** The biggest body of most of the crowd. */
 const COMMON_RADIUS = ENEMIES.relojim.radius;
@@ -67,6 +72,14 @@ export function spawnChampion(w: World, kind: HordeKind, pos: Vec): Enemy {
   if (kind === 'valete') e.row = e.id;
   e.hp = e.maxHp = e.maxHp * CHAMPION.hp;
   w.events.push({ type: 'championSpawn', enemyId: e.id, kind, pos: { ...pos } });
+  return e;
+}
+
+/** A beaten boss, back and small. */
+export function spawnEcho(w: World, kind: EchoKind, pos: Vec): Enemy {
+  const e = spawnEnemy(w, kind, pos);
+  w.returns[kind] = null;
+  w.events.push({ type: 'echoSpawn', enemyId: e.id, kind, pos: { ...pos } });
   return e;
 }
 
@@ -123,10 +136,14 @@ function spawn(w: World, dt: number): void {
   }
 }
 
-/** Rows of valetes, lebres, sopeiras and champions, each when its time comes. */
+/** Beaten bosses, rows of valetes, lebres, sopeiras and champions, each when its time comes. */
 function spawnOwnPace(w: World): void {
   // A boss fight has the floor to itself: they wait.
   if (w.king || w.puppet || w.kingFall || w.puppetFall) return;
+  for (const kind of ECHOES) {
+    const due = w.returns[kind];
+    if (due !== null && w.time >= due && w.enemies.length < SPAWN.maxAlive) spawnEcho(w, kind, spawnPoint(w));
+  }
   for (const kind of ['valete', 'lebre', 'sopeira'] as const) {
     if (w.time < w.next[kind]) continue;
     const { every, faster, least, most } = SPECIAL[kind];
@@ -172,6 +189,9 @@ const grown = (w: World) =>
   1 + HORDE_DAMAGE_GROWTH.perMinute * Math.max(0, (w.time - HORDE_DAMAGE_GROWTH.from) / 60);
 const blow = (w: World, e: Enemy, damage: number) => damage * grown(w) * (e.champion ? CHAMPION.damage : 1);
 
+/** Says in an event that this is a boss that came back. */
+const echo = ({ kind }: Enemy) => (isEcho(kind) ? { echo: kind } : {});
+
 /** Stops and aims: the lane is on the floor for `time` seconds, and then it dashes along it. */
 export function aimLane(w: World, e: Enemy, dir: Vec, time: number): void {
   setPhase(e, 'mira', time);
@@ -180,7 +200,7 @@ export function aimLane(w: World, e: Enemy, dir: Vec, time: number): void {
   e.struck = false;
   w.events.push({
     type: 'lanceAim', enemyId: e.id, row: e.row, pos: { ...e.pos }, dir: { ...dir },
-    length: VALETE.length, width: VALETE.width * (e.champion ? CHAMPION.size : 1), time,
+    length: laneOf(e.kind).length, width: laneOf(e.kind).width * (e.champion ? CHAMPION.size : 1), time, ...echo(e),
   });
 }
 
@@ -211,18 +231,19 @@ function march(w: World, row: Enemy[], dt: number): void {
 
 /** The dash along the lane: everything swept in this step counts, and a row hurts only once. */
 function lunge(w: World, e: Enemy, row: Enemy[], dt: number): void {
+  const { dashSpeed, width, damage } = laneOf(e.kind);
   const before = { ...e.pos };
-  const move = VALETE.dashSpeed * Math.min(dt, e.left);
+  const move = dashSpeed * Math.min(dt, e.left);
   e.pos.x += e.aim.x * move;
   e.pos.z += e.aim.z * move;
   if (e.struck) return;
   const hero = w.player.pos;
   const along = Math.min(move, Math.max(0, (hero.x - before.x) * e.aim.x + (hero.z - before.z) * e.aim.z));
   const off = Math.hypot(hero.x - before.x - e.aim.x * along, hero.z - before.z - e.aim.z * along);
-  if (off > (VALETE.width / 2) * (e.champion ? CHAMPION.size : 1)) return;
+  if (off > (width / 2) * (e.champion ? CHAMPION.size : 1)) return;
   for (const other of row) other.struck = true;
   e.contactTimer = CONTACT_COOLDOWN;
-  if (e.kind === 'valete') hurtHero(w, blow(w, e, VALETE.damage), false, 'avanco');
+  if (e.kind === 'valete' || isEcho(e.kind)) hurtHero(w, blow(w, e, damage), false, e.kind === 'valete' ? 'avanco' : 'avancoDoRei');
   else hurtByHer(w, PUPPET.bind.share, 'presas');
 }
 
@@ -242,22 +263,35 @@ function updateRows(w: World, horde: Enemy[], dt: number): void {
     for (const e of row) runLane(w, e, row, dt);
   }
   // Those Dona Fiapo sent charging, who share one blow.
-  const bound = horde.filter((e) => e.kind !== 'valete' && e.kind !== 'lebre' && e.phase !== 'anda' && e.hp > 0);
+  const bound = horde.filter((e) => e.kind !== 'valete' && e.kind !== 'lebre' && !isEcho(e.kind) && e.phase !== 'anda' && e.hp > 0);
   for (const e of bound) runLane(w, e, bound, dt);
+}
+
+/** The Rei that came back: he walks, and from close enough charges along his lane. */
+function charge(w: World, e: Enemy, dt: number): void {
+  if (e.phase !== 'anda') return runLane(w, e, [e], dt);
+  const hero = w.player.pos;
+  chase(e, hero, dt);
+  const { at, aim, pause } = HIS_LANE;
+  const gap = gapTo(e.pos, hero);
+  if (e.timer < pause || gap > at || gap === 0) return;
+  e.timer = 0;
+  aimLane(w, e, { x: (hero.x - e.pos.x) / gap, z: (hero.z - e.pos.z) / gap }, aim);
 }
 
 /** Aim, dash and rest. group: whoever is hurt for, once. */
 function runLane(w: World, e: Enemy, group: Enemy[], dt: number): void {
+  const { length, dashSpeed, rest } = laneOf(e.kind);
   if (e.phase === 'avanca') lunge(w, e, group, dt);
   e.left -= dt;
   if (e.left > EPSILON) return;
   if (e.phase === 'mira') {
-    const time = VALETE.length / VALETE.dashSpeed;
+    const time = length / dashSpeed;
     setPhase(e, 'avanca', time);
     w.events.push({
-      type: 'lanceDash', enemyId: e.id, row: e.row, pos: { ...e.pos }, dir: { ...e.aim }, length: VALETE.length, time,
+      type: 'lanceDash', enemyId: e.id, row: e.row, pos: { ...e.pos }, dir: { ...e.aim }, length, time, ...echo(e),
     });
-  } else if (e.phase === 'avanca') setPhase(e, 'para', VALETE.rest);
+  } else if (e.phase === 'avanca') setPhase(e, 'para', rest);
   else {
     setPhase(e, 'anda', 0);
     // A moment to step away from the one that ran at the hero.
@@ -268,18 +302,19 @@ function runLane(w: World, e: Enemy, group: Enemy[], dt: number): void {
 /** Walks up, shows the circle, crouches, flies and rests. move: where the hero is walking. */
 function leap(w: World, e: Enemy, move: Vec, dt: number): void {
   const hero = w.player.pos;
-  const radius = LEBRE.radius * (e.champion ? CHAMPION.size : 1);
+  const spec = leapOf(e.kind);
+  const radius = spec.radius * (e.champion ? CHAMPION.size : 1);
   if (e.phase === 'anda') {
     chase(e, hero, dt);
-    if (e.timer < LEBRE.pause || gapTo(e.pos, hero) > LEBRE.range) return;
-    const ahead = (HERO.speed * LEBRE.lead * w.rng()) / Math.max(1, Math.hypot(move.x, move.z));
+    if (e.timer < spec.pause || gapTo(e.pos, hero) > spec.range) return;
+    const ahead = (HERO.speed * spec.lead * w.rng()) / Math.max(1, Math.hypot(move.x, move.z));
     const x = hero.x + move.x * ahead;
     const z = hero.z + move.z * ahead;
     const outside = Math.max(1, Math.hypot(x, z) / ARENA_RADIUS);
     e.aim = { x: x / outside, z: z / outside };
     e.from = { ...e.pos };
-    setPhase(e, 'salta', LEBRE.warn);
-    w.events.push({ type: 'leapAim', enemyId: e.id, pos: { ...e.aim }, from: { ...e.from }, radius, time: LEBRE.warn });
+    setPhase(e, 'salta', spec.warn);
+    w.events.push({ type: 'leapAim', enemyId: e.id, pos: { ...e.aim }, from: { ...e.from }, radius, time: spec.warn, ...echo(e) });
     return;
   }
   e.left -= dt;
@@ -287,17 +322,18 @@ function leap(w: World, e: Enemy, move: Vec, dt: number): void {
     if (e.left > EPSILON) return;
     e.timer = 0;
     setPhase(e, 'anda', 0);
+    if (isEcho(e.kind)) e.contactTimer = CONTACT_COOLDOWN;
     return;
   }
-  if (e.left < LEBRE.flight) {
-    const share = 1 - Math.max(0, e.left) / LEBRE.flight;
+  if (e.left < spec.flight) {
+    const share = 1 - Math.max(0, e.left) / spec.flight;
     e.pos.x = e.from.x + (e.aim.x - e.from.x) * share;
     e.pos.z = e.from.z + (e.aim.z - e.from.z) * share;
   }
   if (e.left > EPSILON) return;
-  setPhase(e, 'descansa', LEBRE.rest);
-  w.events.push({ type: 'leapLand', enemyId: e.id, pos: { ...e.pos }, radius });
-  if (gapTo(e.pos, hero) <= radius) hurtHero(w, blow(w, e, LEBRE.damage), false, 'salto');
+  setPhase(e, 'descansa', spec.rest);
+  w.events.push({ type: 'leapLand', enemyId: e.id, pos: { ...e.pos }, radius, ...echo(e) });
+  if (gapTo(e.pos, hero) <= radius) hurtHero(w, blow(w, e, spec.damage), false, e.kind === 'lebre' ? 'salto' : 'saltoDela');
 }
 
 /** Slow, and every so often it leaves a puddle where it is. */
@@ -435,6 +471,8 @@ function touch(w: World, e: Enemy, dt: number): void {
   // harmless while it rests.
   if (e.calm || e.contactTimer > 0 || player.hp <= 0 || e.phase === 'avanca' || e.phase === 'salta') return;
   if (e.phase === 'para' && e.kind !== 'valete') return;
+  // The same for Dona Fiapo back from the air: her fall was the blow.
+  if (e.phase === 'descansa' && isEcho(e.kind)) return;
   const distance = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
   if (distance > radiusOf(e) + HERO_RADIUS + CONTACT_SLACK) return;
   e.contactTimer = CONTACT_COOLDOWN;
@@ -449,7 +487,8 @@ export function updateEnemies(w: World, dt: number, move: Vec = { x: 0, z: 0 }):
   for (const e of horde) {
     if (e.bound > 0) e.bound = Math.max(0, e.bound - dt);
     if (e.calm) stroll(e, dt);
-    else if (e.kind === 'lebre') leap(w, e, move, dt);
+    else if (e.kind === 'lebre' || e.kind === 'fiapoDesfiada') leap(w, e, move, dt);
+    else if (e.kind === 'reiDesmontado') charge(w, e, dt);
     else if (e.kind === 'valete' || e.phase !== 'anda') continue; // moved by its lane
     else if (e.kind === 'sopeira') simmer(w, e, dt);
     else chase(e, w.player.pos, dt);

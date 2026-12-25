@@ -1,7 +1,7 @@
 // Items: the parcels that creatures drop, the choice inside them and what the items do.
 import { cardBonus } from './cards';
 import { hitEnemy } from './combat';
-import { ARENA_RADIUS, DROPS, isBoss, ITEMS, LUCK, PARCELS, radiusOf, SKILLS } from './data';
+import { ARENA_RADIUS, DROPS, isBoss, isEcho, ITEMS, LUCK, PARCELS, radiusOf, SKILLS } from './data';
 import { ITEM_NAMES } from './names';
 import { roll } from './rng';
 import { densestTarget, EPSILON, hitAround, mainStat } from './skills/shared';
@@ -64,7 +64,7 @@ export function dropParcel(w: World, at: Vec, levels: number, id: number, takes 
 /** A creature of the horde fell: it may leave a parcel. Once one is due, the chance grows until it is certain. */
 export function parcelOnKill(w: World, e: Enemy): void {
   const { parcels } = w;
-  if (isBoss(e.kind) || parcels.fallen >= PARCELS.max) return;
+  if (isBoss(e.kind) || isEcho(e.kind) || parcels.fallen >= PARCELS.max) return;
   const wait = parcels.fallen ? PARCELS.gap : PARCELS.first;
   const waited = w.time - parcels.lastAt;
   if (waited < wait.from) return;

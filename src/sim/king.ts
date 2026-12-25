@@ -1,7 +1,7 @@
 // Rei Guarda-Roupa: one per match, a creature of World.enemies moved by these rules instead of the horde's.
 import { cardOf } from './cards';
 import { hurtHero } from './combat';
-import { ARENA_RADIUS, CONTACT_COOLDOWN, DROPS, ENEMIES, HERO, HERO_RADIUS, KING, PARCELS, SPAWN } from './data';
+import { ARENA_RADIUS, CONTACT_COOLDOWN, DROPS, ECHO, ENEMIES, HERO, HERO_RADIUS, KING, PARCELS, SPAWN } from './data';
 import { collect, dropItem } from './drops';
 import { dropParcel } from './items';
 import { spawnEnemy } from './enemies';
@@ -328,6 +328,7 @@ export function shower(w: World, kind: 'xp' | 'sucata', amount: number, pos: Vec
 export function defeatKing(w: World, e: Enemy): void {
   w.kingStage = 'derrotado';
   w.king = null;
+  w.returns.reiDesmontado = w.time + ECHO.first;
   w.hangers = [];
   w.kingReward = { pos: { ...e.pos }, left: KING.reward.after };
   w.events.push({ type: 'kingDefeated', pos: { ...e.pos } });
