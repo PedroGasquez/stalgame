@@ -7,7 +7,7 @@ Estado em 24/12/2026. Leia isto, o `README.md` e os desenhos em `docs/superpower
 Roguelite de sobrevivência em português, no navegador, com a nostalgia dos MMORPGs antigos. Three.js e TypeScript.
 Pronto e na página: três classes, vila com forja e ateliê, cartas, 15 itens por embrulho, seis criaturas, campeões,
 sequência de derrotas, ímã dourado, chefes vencidos que voltam menores na mesma partida, dois chefes (Dona Fiapo aos 5 min, Rei Guarda-Roupa aos 8), ranking local, sons e música.
-Nada está pela metade. Todo o código está na branch `claude/admiring-gates-vy8o2s`; o pull request é https://github.com/PedroGasquez/stalgame/pull/1.
+Nada está pela metade. Todo o código está na branch `claude/admiring-gates-vy8o2s`; o pull request 1 já foi juntado, e os chefes que voltam estão em https://github.com/PedroGasquez/stalgame/pull/2.
 
 ## O que a pessoa pediu e vale sempre
 
