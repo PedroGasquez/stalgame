@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { damageRoll, damageTaken, hitEnemy, nearestEnemy, updateBasicAttack } from '../src/sim/combat';
-import { CLASSES, DAMAGE, ENEMIES, SKILLS } from '../src/sim/data';
+import { CLASSES, DAMAGE, ENEMIES, ENEMY_HP_GROWTH_PER_MINUTE, LATE, MATCH_DURATION, SKILLS } from '../src/sim/data';
 import { enemyHp, spawnEnemy, spawnRate } from '../src/sim/enemies';
 import { Grid } from '../src/sim/grid';
 import { choose } from '../src/sim/progression';
@@ -221,9 +221,19 @@ describe('ataque básico', () => {
 describe('criaturas', () => {
   it('ritmo de nascimento e HP sobem com o tempo', () => {
     expect(spawnRate(0)).toBe(0.4);
-    expect(spawnRate(600)).toBe(12.4);
+    expect(spawnRate(LATE.from)).toBe(10);
     expect(enemyHp('bulim', 0)).toBe(10);
     expect(enemyHp('relojim', 60)).toBe(63);
+  });
+
+  it('depois de um ponto a horda continua a apertar, mas mais devagar', () => {
+    const before = spawnRate(LATE.from) - spawnRate(LATE.from - 60);
+    const after = spawnRate(LATE.from + 60) - spawnRate(LATE.from);
+    expect(after).toBeCloseTo(before * LATE.pace);
+    expect(after).toBeGreaterThan(0);
+    expect(enemyHp('bulim', MATCH_DURATION)).toBeGreaterThan(enemyHp('bulim', LATE.from));
+    const slowed = LATE.from + (MATCH_DURATION - LATE.from) * LATE.pace;
+    expect(enemyHp('bulim', MATCH_DURATION)).toBe(Math.round(10 * ENEMY_HP_GROWTH_PER_MINUTE ** (slowed / 60)));
   });
 
   it('nascem num anel de 16 a 20 e dentro da arena, mesmo na borda', () => {
@@ -368,9 +378,10 @@ describe('vida e fim de partida', () => {
     expect(w.player.hp).toBe(0);
   });
 
-  it('600 s vivo vira "won"', () => {
+  it('15 minutos vivo vira "won"', () => {
     const w = createWorld(1);
-    w.time = 599.9;
+    expect(MATCH_DURATION).toBe(900);
+    w.time = MATCH_DURATION - 0.1;
     run(w, 0.05);
     expect(w.status).toBe('playing');
     run(w, 0.1);

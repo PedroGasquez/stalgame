@@ -48,19 +48,19 @@ describe('o que se compra na vila', () => {
   });
 });
 
-// Taken with no gear and no parcel taken, with the creatures and the balance of the torn deck and the bosses that come back. It guards against
+// Taken with no gear and no parcel taken, with the creatures and the balance of the torn deck, the bosses that come back and the match of 15 minutes. It guards against
 // a change to the match that nobody meant: record it again only after one that was.
 describe('sem nada comprado a partida não muda sem se perceber', () => {
   it.each<[number, ClassId, CardId[], object]>([
     [3, 'espadachim', [], {
-      time: 368.5833333333268, baseLevel: 16, classLevel: 19, classTenAt: 121.41666666666106,
-      classFifteenAt: 209.5500000000589, kills: 1227, maxHit: 2958, won: false, cardsFound: 2,
+      time: 366.49999999999534, baseLevel: 16, classLevel: 19, classTenAt: 121.41666666666106,
+      classFifteenAt: 209.5500000000589, kills: 1221, maxHit: 2958, won: false, cardsFound: 2,
       kingBeaten: false, kingFight: null,
     }],
     [6, 'mago', ['relojim', 'novelo'], {
-      time: 575.0666666664723, baseLevel: 19, classLevel: 22, classTenAt: 109.03333333332843,
-      classFifteenAt: 201.9166666667195, kills: 2944, maxHit: 2403, won: false, cardsFound: 2,
-      kingBeaten: true, kingFight: 61.24999999994429,
+      time: 900.0166666661768, baseLevel: 22, classLevel: 25, classTenAt: 109.03333333332843,
+      classFifteenAt: 201.9166666667195, kills: 5396, maxHit: 3168, won: true, cardsFound: 5,
+      kingBeaten: true, kingFight: 74.93333333326518,
     }],
     [7, 'arqueiro', ['bulimDourado', 'bulim', 'rei'], {
       time: 484.2666666665549, baseLevel: 18, classLevel: 21, classTenAt: 112.68333333332822,

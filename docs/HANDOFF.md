@@ -7,7 +7,7 @@ Estado em 24/12/2026. Leia isto, o `README.md` e os desenhos em `docs/superpower
 Roguelite de sobrevivência em português, no navegador, com a nostalgia dos MMORPGs antigos. Three.js e TypeScript.
 Pronto e na página: três classes, vila com forja e ateliê, cartas, 15 itens por embrulho, seis criaturas, campeões,
 sequência de derrotas, ímã dourado, chefes vencidos que voltam menores na mesma partida, dois chefes (Dona Fiapo aos 5 min, Rei Guarda-Roupa aos 8), ranking local, sons e música.
-Nada está pela metade. Todo o código está na branch `claude/admiring-gates-vy8o2s`; o pull request 1 já foi juntado, e os chefes que voltam estão em https://github.com/PedroGasquez/stalgame/pull/2.
+Nada está pela metade. Todo o código está na branch `claude/admiring-gates-vy8o2s`; os pull requests 1 e 2 já foram juntados, e a partida de 15 minutos veio depois deles.
 
 ## O que a pessoa pediu e vale sempre
 
@@ -34,7 +34,7 @@ Nada está pela metade. Todo o código está na branch `claude/admiring-gates-vy
 
 ## Trabalhar
 
-- `npm ci`, `npm test` (1012 testes), `npm run build`.
+- `npm ci`, `npm test` (1013 testes), `npm run build`.
 - `npm run smoke` joga tudo no navegador. É longo: depois do build, rode `node scripts/smoke.mjs` em partes com
   `SMOKE_ONLY` (lista no topo do arquivo), poucas ao mesmo tempo. Sem placa de vídeo, `SMOKE_PATIENCE=45000` evita falhas por lentidão.
 - `npm run balance` mede a dificuldade com o jogador automático. Use sementes novas para os números finais.
@@ -52,7 +52,7 @@ A página é um artefato do Claude, um único arquivo HTML, e é pública. O end
 
 O arquivo está com 9,85 MB, acima dos 9,5 MB que o desenho queria. O limite do artefato é 16 MB.
 
-## Dificuldade medida (jogador automático, sem cartas, 192 partidas por classe)
+## Dificuldade medida, ainda com partida de 10 minutos (jogador automático, sem cartas, 192 partidas por classe)
 
 | Classe | Vence, arma +0 | Vence, arma +4 | Vence Dona Fiapo |
 |---|---|---|---|
@@ -60,8 +60,10 @@ O arquivo está com 9,85 MB, acima dos 9,5 MB que o desenho queria. O limite do 
 | Mago | 24% | 48% | 80% |
 | Arqueiro | 31% | 44% | 74% |
 
-Depois dos chefes que voltam, 48 partidas por classe (sementes 420001 a 420048), Espadachim/Mago/Arqueiro:
-arma +0 29/27/21%, arma +4 52/40/42%. Entre conjuntos de 48 as taxas variam uns 12 pontos. O +10 não foi medido de novo com eles.
+A partida dura 15 minutos. Depois de 8:00 a horda cresce a 42% da velocidade de antes (`LATE`, em `src/sim/data.ts`), e o
+Espadachim recebe 45% do dano, não 40%. 96 partidas por classe (sementes 620001 a 620096), Espadachim/Mago/Arqueiro:
+arma +0 27/33/26%, arma +4 60/57/44%. O +10 não foi medido com 15 minutos. Entre o Rei (8:00) e o fim não há chefe novo:
+só os que voltam.
 
 ## Em aberto
 

@@ -1,6 +1,6 @@
 # Stalgame (nome provisório)
 
-Roguelite de sobrevivência contra hordas que roda no navegador. No Vale do Sótão, objetos esquecidos ganham vida: você é um Aprendiz com uma lanterna e precisa resistir por 10 minutos, juntando XP, subindo de nível e vendo o dano ir de dezenas a milhares. Mundo, nomes e arte são originais.
+Roguelite de sobrevivência contra hordas que roda no navegador. No Vale do Sótão, objetos esquecidos ganham vida: você é um Aprendiz com uma lanterna e precisa resistir por 15 minutos, juntando XP, subindo de nível e vendo o dano ir de dezenas a milhares. Mundo, nomes e arte são originais.
 
 Esta é a primeira etapa: o combate, com o herói (nas quatro classes) e as criaturas do sótão. Você começa como Aprendiz e escolhe entre três classes (Espadachim, Mago e Arqueiro). Já existem 13 skills e seis criaturas (Bulim, Novelo, Relojim, Valete Rasgado, Lebre Remendada e Sopeira de Garfos). Há um campo de dia com criaturas calmas, dois chefes (a marionete Dona Fiapo no meio e o Rei Guarda-Roupa no fim), cartas de monstro, itens que caem em embrulhos, efeitos sonoros, música, ranking de tempo progresso guardado no aparelho e uma vila, a Vila Retalho, onde se gasta o que se juntou. O plano completo está em `docs/superpowers/specs/`.
 
@@ -184,7 +184,7 @@ Aos 7:50 o campo escurece um pouco e batem na madeira: o Rei Guarda-Roupa está 
 | Chuva de cabides | círculos no chão e assobios | não fique no círculo |
 | Invocação de Novelos | as portas tremem e rangem | limpe ou corra |
 
-Depois da investida ele fica **tonto** por uns 2 segundos e leva 50% a mais de dano: é a hora de bater. Com metade da vida ele entra em **fúria**, uma vez: os intervalos diminuem, são duas investidas seguidas e mais cabides. Ao ser derrotado ele deixa XP, sucata, uma poção e sempre uma carta. A partida continua até os 10:00, e sobreviver continua sendo vitória. Se o tempo acaba com ele vivo, ele volta para o sótão.
+Depois da investida ele fica **tonto** por uns 2 segundos e leva 50% a mais de dano: é a hora de bater. Com metade da vida ele entra em **fúria**, uma vez: os intervalos diminuem, são duas investidas seguidas e mais cabides. Ao ser derrotado ele deixa XP, sucata, uma poção e sempre uma carta. A partida continua até os 15:00, e sobreviver continua sendo vitória. Se o tempo acaba com ele vivo, ele volta para o sótão.
 
 Para enfrentá-lo sem esperar 8 minutos, abra o jogo com `?teste` no fim do endereço (veja [Como medir a fluidez](#como-medir-a-fluidez-fps)) e aperte **Chamar o Rei**: começa uma partida nova, pouco antes do aviso, com um herói de nível 20 e uma classe sorteada (quem já tem classe continua com ela). Essa partida não entra no ranking, mas as cartas achadas nela são guardadas.
 
@@ -219,7 +219,7 @@ O álbum, as cartas encaixadas, a sucata, os retalhos, os lugares de carta, o n�
 
 ### Ranking de tempo
 
-Cada partida terminada entra no ranking guardado no aparelho: os 10 melhores no geral e os 10 de cada classe. Vale o maior tempo de sobrevivência; no empate (toda vitória é 10:00), vem primeiro quem derrotou o Rei, depois mais mortes e depois o maior golpe. A linha de quem o derrotou leva uma coroa; os resultados de antes dele continuam valendo, sem coroa. No fim da partida a sua linha aparece em destaque, com aviso de recorde quando for o caso; o ranking também se abre pela tela inicial. Partidas em que o botão **+150 criaturas**, **Chamar o Rei**, **Embrulho** ou um dos de **Novidades** (Dona Fiapo, Campeão, Valetes, Ímã, Sorte) do modo de teste foi usado não contam. Não existe ranking entre jogadores pela internet.
+Cada partida terminada entra no ranking guardado no aparelho: os 10 melhores no geral e os 10 de cada classe. Vale o maior tempo de sobrevivência; no empate (toda vitória é 15:00; as de quando a partida tinha 10 minutos continuam guardadas como 10:00), vem primeiro quem derrotou o Rei, depois mais mortes e depois o maior golpe. A linha de quem o derrotou leva uma coroa; os resultados de antes dele continuam valendo, sem coroa. No fim da partida a sua linha aparece em destaque, com aviso de recorde quando for o caso; o ranking também se abre pela tela inicial. Partidas em que o botão **+150 criaturas**, **Chamar o Rei**, **Embrulho** ou um dos de **Novidades** (Dona Fiapo, Campeão, Valetes, Ímã, Sorte) do modo de teste foi usado não contam. Não existe ranking entre jogadores pela internet.
 
 ### Sons
 
@@ -310,11 +310,12 @@ Todos os números ficam em `src/sim/data.ts`. Valores finais desta etapa:
 | Campeão | a cada 60 a 80 s desde 1:00: 8x a vida, 1,45x o tamanho, 1,4x o dano |
 | Vida das criaturas | x1,41 por minuto |
 | Golpes da horda (toque, avanço, salto e poça) | crescem 31% do valor por minuto depois de 4:00 |
+| Depois de 8:00 | tudo o que cresce com o tempo na horda (vida, golpes, número e ritmo) cresce a 42% da velocidade de antes |
 | Criaturas por segundo | 0,4 no início, +1,2 por minuto, até 300 vivas |
 | Dano do herói | 12, x1,2 por nível de base e +10% por ponto do atributo |
 | Crítico | 5% +1% por Sorte, dano em dobro |
 | XP para subir | base: 25, x1,35 por nível; classe: 12, x1,34 por nível |
-| Dano recebido | Espadachim 40%, Arqueiro 75%, Mago e Aprendiz 100% |
+| Dano recebido | Espadachim 45%, Arqueiro 75%, Mago e Aprendiz 100% |
 | Dona Fiapo (de 5:00 a 7:30) | 83.000 de vida, 200 de XP; o Arqueiro causa 55% do dano nela e o Mago 88% |
 | Golpes dela, em parte da vida máxima (igual para toda classe; só a Muralha e a proteção de cartas e itens reduzem) | toque 8%, queda 15%, fios 28%, puxão 38%, avanço das presas 18%; depois de um golpe, 0,8 s sem outro dela |
 | Como ela luta | fios em pares cruzados (8, ou 10 na fúria) com poucas saídas; na fúria, uma segunda queda que persegue e para 0,8 s antes; criaturas presas miram 0,8 s e avançam; 0,4 s entre um golpe e outro (0,2 na fúria) |
@@ -326,7 +327,17 @@ Todos os números ficam em `src/sim/data.ts`. Valores finais desta etapa:
 
 O jogador automático mantém distância das criaturas (o Espadachim chega perto o bastante para cortar), recolhe itens quando está livre, vai atrás de cartas, embrulhos e, com o chão cheio, do ímã dourado, e usa as skills assim que ficam prontas. Do que é avisado (faixas, círculos, sombras, fios e poças) ele sai depois de um tempo de reação (0,2 a 0,4 s): como uma pessoa razoável, não perfeita.
 
-Sem cartas nem forja, em 192 partidas por classe com sementes novas (161001 a 161048, e o mesmo a partir de 171001, 181001 e 191001):
+Com a partida de 15 minutos e os chefes que voltam, 96 partidas por classe (sementes 620001 a 620096), sem cartas:
+
+| Classe | Arma +0 (meta 20% a 30%) | Arma +4 (meta 45% a 55%) |
+|---|---|---|
+| Espadachim | 27% | 60% |
+| Mago | 33% | 57% |
+| Arqueiro | 26% | 44% |
+
+Nenhuma derrota veio de um golpe só com mais de 50% da vida. O Rei cai em 72% a 88% dos encontros com a arma +0 e em uns 95% com a +4. O +10 não foi medido com a partida de 15 minutos.
+
+As medidas daqui para baixo são de quando a partida tinha 10 minutos. Sem cartas nem forja, em 192 partidas por classe com sementes novas (161001 a 161048, e o mesmo a partir de 171001, 181001 e 191001):
 
 | Classe | Vitórias (meta 20% a 30%) | Venceram Dona Fiapo (teto 85%) |
 |---|---|---|
